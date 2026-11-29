@@ -2,6 +2,8 @@
 #include "path.h"
 #include "streaming/sessiontrace.h"
 
+#include <Limelight.h>
+
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -578,8 +580,16 @@ void PacerTrace::writeFooter()
     m_Stream << "#\n# Summary\n"
              << "# frames presented: " << m_Rows << " over " << seconds << " s (" << m_LearningRows
              << " while learning the host's cadence, " << pacedRows << " paced), rows lost by the writer: "
-             << m_DroppedRows << "\n"
-             << "# frames never shown (dropped behind a backlog or evicted from a full queue): " << m_DroppedFrames << "\n"
+             << m_DroppedRows << "\n";
+
+    // How fast the host's clock ran against ours, from clock sync, once it has spanned 30 s
+    double clockPpm, clockSeconds;
+    if (LiGetHostClockRate(&clockPpm, &clockSeconds)) {
+        m_Stream << "# host clock rate: " << QString::number(clockPpm, 'f', 2) << " ppm over "
+                 << QString::number(clockSeconds, 'f', 1) << " s\n";
+    }
+
+    m_Stream << "# frames never shown (dropped behind a backlog or evicted from a full queue): " << m_DroppedFrames << "\n"
              << "# spacing error |present interval - host interval|, paced pairs: " << m_Spacing.describe() << "\n"
              << "# stutters: " << m_LongFrames << " frames held more than half a refresh longer than the host held them, "
              << m_ShortFrames << " shown more than half a refresh sooner; host stalls excluded: " << m_SourceStalls << "\n"
