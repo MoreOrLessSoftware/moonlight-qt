@@ -1,5 +1,6 @@
 #include "pacertrace.h"
 #include "path.h"
+#include "streaming/sessiontrace.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -125,7 +126,10 @@ PacerTrace::PacerTrace(int displayHz, int streamFps) :
 
 PacerTrace* PacerTrace::startIfRequested(int displayHz, int streamFps, const QString& settings)
 {
-    QString request = qEnvironmentVariable("ML_PACING_TRACE");
+    // A session the host is tracing gets its trace under the host's ID, to send it there.
+    // The setting asks for it, so ML_PACING_TRACE doesn't turn it off.
+    QString traceId = SessionTrace::activeTraceId();
+    QString request = traceId.isEmpty() ? qEnvironmentVariable("ML_PACING_TRACE") : SessionTrace::nextPacingPath();
     if (request.isEmpty() || request == QLatin1String("0")) {
         return nullptr;
     }
@@ -160,7 +164,11 @@ PacerTrace* PacerTrace::startIfRequested(int displayHz, int streamFps, const QSt
     trace->m_Stream.setDevice(&trace->m_File);
     trace->m_Stream << "# Moonlight frame pacing trace\n"
                     << "# display " << displayHz << " Hz (" << trace->m_PeriodUs << " us refresh period), stream "
-                    << streamFps << " FPS, " << settings << "\n"
+                    << streamFps << " FPS, " << settings << "\n";
+    if (!traceId.isEmpty()) {
+        trace->m_Stream << "# session trace " << traceId << "\n";
+    }
+    trace->m_Stream
                     << "# All times are microseconds. host_us and smoothed_us are on the host's clock, everything else on ours.\n"
                     << "# host_interval_us, present_interval_us: time since the previous row, on each clock.\n"
                     << "# spacing_error_us = present_interval_us - host_interval_us. Positive: the previous frame stayed\n"

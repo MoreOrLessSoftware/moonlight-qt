@@ -464,6 +464,7 @@ int MoonlightApp::run(int argc, char *argv[], const QString& logPrefix, const Ru
         if (s_LoggerFile->open(QIODevice::WriteOnly | QIODevice::Text)) {
             QTextStream(stderr) << "Redirecting log output to " << s_LoggerFile->fileName() << Qt::endl;
             s_LoggerStream.setDevice(s_LoggerFile);
+            Path::setLogFile(s_LoggerFile->fileName());
         }
     }
 #endif

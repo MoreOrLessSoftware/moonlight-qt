@@ -55,6 +55,7 @@ CORE_SOURCES += \
     streaming/overlaymenu.cpp \
     streaming/sessionoverlaymenu.cpp \
     streaming/hostcommands.cpp \
+    streaming/sessiontrace.cpp \
     backend/systemproperties.cpp \
     wm.cpp \
     appmain.cpp
@@ -100,6 +101,7 @@ CORE_HEADERS += \
     streaming/video/overlaymanager.h \
     streaming/overlaymenu.h \
     streaming/hostcommands.h \
+    streaming/sessiontrace.h \
     backend/systemproperties.h \
     appmain.h
 

@@ -3,6 +3,7 @@
 #include "settings/streamingpreferences.h"
 #include "streaming/session.h"
 #include "streaming/streamprocess.h"
+#include "streaming/sessiontrace.h"
 
 #include <QCoreApplication>
 #include <QScreen>
@@ -119,6 +120,9 @@ void StreamHandoff::onProcessExited()
     CloseHandle(m_ProcessHandle);
     m_ProcessHandle = nullptr;
     closeEndingEvent();
+
+    // A traced session left its trace for us to send
+    SessionTrace::uploadPending();
 
     emit streamFinished(exitCode == (DWORD)StreamProcess::k_ExitCodeQuitAndExit);
 #endif

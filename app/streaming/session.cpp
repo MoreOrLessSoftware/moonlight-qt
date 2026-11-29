@@ -6,6 +6,7 @@
 #include <Limelight.h>
 #include "SDL_compat.h"
 #include "utils.h"
+#include "sessiontrace.h"
 
 #ifdef HAVE_FFMPEG
 #include "video/ffmpeg.h"
@@ -1417,6 +1418,15 @@ private:
         // Finish cleanup of the connection state
         LiStopConnection();
 
+        // The pacing trace closed with the decoder, so the session's trace can go to the host
+        if (!m_Session->m_SessionTraceId.isEmpty()) {
+            SessionTrace::queueUpload(m_Session->m_Computer, m_Session->m_SessionTraceId);
+            SessionTrace::setActiveTrace(QString());
+            if (!SessionTrace::uploadsDeferred()) {
+                QMetaObject::invokeMethod(QCoreApplication::instance(), [] { SessionTrace::uploadPending(); }, Qt::QueuedConnection);
+            }
+        }
+
         // Perform a best-effort app quit
         if (shouldQuit) {
             NvHTTP http(m_Session->m_Computer);
@@ -1759,13 +1769,27 @@ bool Session::startConnectionAsync()
                       m_Preferences->playAudioOnHost,
                       m_InputHandler->getAttachedGamepadMask(),
                       !m_Preferences->multiController,
-                      rtspSessionUrl);
+                      rtspSessionUrl,
+                      m_Preferences->sessionTracing && !m_Computer->isNvidiaServerSoftware,
+                      m_SessionTraceId);
     } catch (const GfeHttpResponseException& e) {
         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
         return false;
     } catch (const QtNetworkReplyException& e) {
         emit displayLaunchError(e.toQString());
         return false;
+    }
+
+    // Also clears the trace of an earlier session that never got as far as ending
+    SessionTrace::setActiveTrace(m_SessionTraceId);
+    if (!m_SessionTraceId.isEmpty()) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "The host is tracing this session as %s",
+                    qPrintable(m_SessionTraceId));
+    }
+    else if (m_Preferences->sessionTracing) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "The host doesn't trace sessions");
     }
 
     QByteArray hostnameStr = m_Computer->activeAddress.address().toUtf8();

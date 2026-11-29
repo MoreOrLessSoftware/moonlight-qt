@@ -417,6 +417,9 @@ private:
     bool m_HostCommandsFetching = false;
     // The menu button of the host command running, for its result
     QString m_HostCommandRunningId;
+
+    // The host's ID for this session's trace, when it traces it. See sessiontrace.h.
+    QString m_SessionTraceId;
     int m_HostCommandRunningAction = OverlayMenu::ActionNone;
     bool m_HostCommandRunningCloses = false;
     // Counts the host commands run, so a spinner's redraws stop with the run they're for

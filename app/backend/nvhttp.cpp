@@ -205,7 +205,9 @@ NvHTTP::startApp(QString verb,
                  bool localAudio,
                  int gamepadMask,
                  bool persistGameControllersOnDisconnect,
-                 QString& rtspSessionUrl)
+                 QString& rtspSessionUrl,
+                 bool requestSessionTrace,
+                 QString& sessionTraceId)
 {
     int riKeyId;
 
@@ -234,6 +236,8 @@ NvHTTP::startApp(QString verb,
                                    "&remoteControllersBitmap="+QString::number(gamepadMask)+
                                    "&gcmap="+QString::number(gamepadMask)+
                                    "&gcpersist="+QString::number(persistGameControllersOnDisconnect ? 1 : 0)+
+                                   // Hosts that trace sessions answer with the trace's ID; others ignore it
+                                   (requestSessionTrace ? "&sessionTrace=1" : "")+
                                    LiGetLaunchUrlQueryParameters(),
                                    LAUNCH_TIMEOUT_MS);
 
@@ -243,6 +247,7 @@ NvHTTP::startApp(QString verb,
     verifyResponseStatus(response);
 
     rtspSessionUrl = getXmlString(response, "sessionUrl0");
+    sessionTraceId = requestSessionTrace ? getXmlString(response, "sessionTraceId") : QString();
 }
 
 void
@@ -458,7 +463,9 @@ int
 NvHTTP::requestHttps(QString command,
                      QString arguments,
                      int timeoutMs,
-                     QByteArray& body)
+                     QByteArray& body,
+                     const QByteArray* postData,
+                     const QByteArray& contentEncoding)
 {
     body.clear();
 
@@ -478,7 +485,17 @@ NvHTTP::requestHttps(QString command,
 #endif
 
     auto sslErrorsConnection = connect(m_Nam, &QNetworkAccessManager::sslErrors, this, &NvHTTP::handleSslErrors);
-    QNetworkReply* reply = m_Nam->get(request);
+    QNetworkReply* reply;
+    if (postData != nullptr) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+        if (!contentEncoding.isEmpty()) {
+            request.setRawHeader("Content-Encoding", contentEncoding);
+        }
+        reply = m_Nam->post(request, *postData);
+    }
+    else {
+        reply = m_Nam->get(request);
+    }
 
     QEventLoop loop;
     connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);

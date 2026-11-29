@@ -50,6 +50,7 @@
 #define SER_DEFAULTVER "defaultver"
 #define SER_PACKETSIZE "packetsize"
 #define SER_DETECTNETBLOCKING "detectnetblocking"
+#define SER_SESSIONTRACING "sessiontracing"
 #define SER_SHOWPERFOVERLAY "showperfoverlay"
 #define SER_PERFOVERLAYMODE "perfoverlaymode"
 #define SER_OVERLAYCOLOR "overlaycolor"
@@ -166,6 +167,7 @@ void StreamingPreferences::reload()
     richPresence = settings.value(SER_RICHPRESENCE, true).toBool();
     gamepadMouse = settings.value(SER_GAMEPADMOUSE, true).toBool();
     detectNetworkBlocking = settings.value(SER_DETECTNETBLOCKING, true).toBool();
+    sessionTracing = settings.value(SER_SESSIONTRACING, false).toBool();
     // From the old on/off setting the first time, where on was the detailed layout
     perfOverlayMode = static_cast<PerfOverlayMode>(settings.value(SER_PERFOVERLAYMODE,
                                                    static_cast<int>(settings.value(SER_SHOWPERFOVERLAY, false).toBool() ?
@@ -385,6 +387,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_GAMEPADMOUSE, gamepadMouse);
     settings.setValue(SER_PACKETSIZE, packetSize);
     settings.setValue(SER_DETECTNETBLOCKING, detectNetworkBlocking);
+    settings.setValue(SER_SESSIONTRACING, sessionTracing);
     settings.setValue(SER_PERFOVERLAYMODE, static_cast<int>(perfOverlayMode));
     settings.remove(SER_SHOWPERFOVERLAY);
     settings.setValue(SER_OVERLAYCOLOR, static_cast<int>(overlayColor));

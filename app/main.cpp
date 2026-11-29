@@ -32,6 +32,7 @@
 #include "backend/computermanager.h"
 #include "backend/systemproperties.h"
 #include "streaming/session.h"
+#include "streaming/sessiontrace.h"
 #include "streaming/streamprocess.h"
 #include "streaming/streamprocessmain.h"
 #include "settings/streamingpreferences.h"
@@ -44,6 +45,8 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
         // as they would from the GUI
         int exitCode;
         if (StreamProcess::forwardStream(app.arguments(), &exitCode)) {
+            // A traced session left its trace for us to send
+            SessionTrace::uploadPendingNow();
             return exitCode;
         }
 
@@ -180,6 +183,9 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
         if (engine.rootObjects().isEmpty())
             return -1;
     }
+
+    // Traces of sessions that ended while we weren't running to send them
+    SessionTrace::uploadPending();
 
     int err = app.exec();
 

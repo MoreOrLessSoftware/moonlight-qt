@@ -56,9 +56,11 @@ typedef struct _PACER_TRACE_ROW {
 class PacerTrace
 {
 public:
-    // Returns a running trace when ML_PACING_TRACE asks for one, otherwise nullptr.
-    // 1 writes beside the log, a folder gets a file named after the session start,
-    // and anything else is used as the file path.
+    // Returns a running trace when ML_PACING_TRACE asks for one, or the host is tracing the
+    // session (see sessiontrace.h), otherwise nullptr. A traced session's trace goes to its
+    // file under the host's ID, to be sent to the host. Otherwise 1 writes beside the log, a
+    // folder gets a file named after the session start, and anything else is used as the
+    // file path.
     static PacerTrace* startIfRequested(int displayHz, int streamFps, const QString& settings);
 
     ~PacerTrace();

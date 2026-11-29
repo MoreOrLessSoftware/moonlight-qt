@@ -3507,6 +3507,22 @@ Item {
                                 StreamingPreferences.detectNetworkBlocking = checked
                             }
                         }
+
+                        CheckBox {
+                            id: sessionTracingCheck
+                            width: parent.width
+                            text: qsTr("Trace sessions on hosts that support it")
+                            font.pointSize: 12
+                            checked: StreamingPreferences.sessionTracing
+                            onCheckedChanged: {
+                                StreamingPreferences.sessionTracing = checked
+                            }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 8000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Asks the host to trace each session, and sends it this PC's frame pacing trace and log once the stream ends, so they're kept with the host's own trace of the session. The pacing trace is recorded while frame pacing follows the host. Supported by Sunshine hosts that list Session Traces on their Troubleshooting page.")
+                        }
                     }
                 }
             }

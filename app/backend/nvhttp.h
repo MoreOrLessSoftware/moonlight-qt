@@ -136,12 +136,15 @@ public:
 
     // Makes an HTTPS request without throwing, for responses whose body matters even with an
     // error status (like Sunshine's JSON answers). Returns the HTTP status, or 0 if no
-    // response came, and the body in body.
+    // response came, and the body in body. With postData, it's a POST of that data, with
+    // contentEncoding as its Content-Encoding when it's compressed.
     int
     requestHttps(QString command,
                  QString arguments,
                  int timeoutMs,
-                 QByteArray& body);
+                 QByteArray& body,
+                 const QByteArray* postData = nullptr,
+                 const QByteArray& contentEncoding = QByteArray());
 
     QString
     openConnectionToString(QUrl baseUrl,
@@ -179,7 +182,9 @@ public:
              bool localAudio,
              int gamepadMask,
              bool persistGameControllersOnDisconnect,
-             QString& rtspSessionUrl);
+             QString& rtspSessionUrl,
+             bool requestSessionTrace,
+             QString& sessionTraceId);
 
     QVector<NvApp>
     getAppList();

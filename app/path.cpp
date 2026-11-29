@@ -8,6 +8,7 @@
 
 QString Path::s_CacheDir;
 QString Path::s_LogDir;
+QString Path::s_LogFile;
 QString Path::s_BoxArtCacheDir;
 QString Path::s_QmlCacheDir;
 QString Path::s_OverlayMenuIconDir;
@@ -16,6 +17,16 @@ QString Path::getLogDir()
 {
     Q_ASSERT(!s_LogDir.isEmpty());
     return s_LogDir;
+}
+
+QString Path::getLogFile()
+{
+    return s_LogFile;
+}
+
+void Path::setLogFile(const QString& path)
+{
+    s_LogFile = path;
 }
 
 QString Path::getBoxArtCacheDir()

@@ -1,6 +1,7 @@
 #include "streamprocessmain.h"
 
 #include "session.h"
+#include "sessiontrace.h"
 #include "streamprocess.h"
 #include "backend/computermanager.h"
 #include "cli/commandlineparser.h"
@@ -24,6 +25,9 @@ int StreamProcessController::run(QGuiApplication& app)
 {
     StreamingPreferences* preferences = StreamingPreferences::get();
     StreamCommandLineParser streamParser;
+
+    // The GUI sends session traces once we exit, so the stream never waits on it
+    SessionTrace::setUploadsDeferred(true);
     streamParser.parse(app.arguments(), preferences);
 
     QPoint displayOrigin;
