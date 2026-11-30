@@ -3511,7 +3511,7 @@ Item {
                         CheckBox {
                             id: sessionTracingCheck
                             width: parent.width
-                            text: qsTr("Trace sessions on hosts that support it")
+                            text: qsTr("Enable session performance tracing (requires supported host)")
                             font.pointSize: 12
                             checked: StreamingPreferences.sessionTracing
                             onCheckedChanged: {
