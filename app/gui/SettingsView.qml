@@ -1770,7 +1770,7 @@ Item {
                             CheckBox {
                                 id: enableHdr
                                 hoverEnabled: true
-                                text: qsTr("Enable HDR")
+                                text: qsTr("Enable HDR / 10-bit SDR")
                                 font.pointSize: 12
 
                                 enabled: SystemProperties.supportsHdr
@@ -1782,10 +1782,10 @@ Item {
                                 // Updating StreamingPreferences.videoCodecConfig is handled above
 
                                 ToolTip.delay: 1000
-                                ToolTip.timeout: 5000
+                                ToolTip.timeout: 10000
                                 ToolTip.visible: hovered
                                 ToolTip.text: enabled ?
-                                                  qsTr("The stream will be HDR-capable, but some games may require an HDR monitor on your host PC to enable HDR mode.")
+                                                  qsTr("The stream will use 10-bit color. It will be HDR when HDR is enabled on your host PC (some games may require an HDR monitor on the host), and 10-bit SDR otherwise, which reduces banding.")
                                                 :
                                                   qsTr("HDR streaming is not supported on this PC.")
                             }
@@ -2219,7 +2219,7 @@ Item {
                         CheckBox {
                             id: unlockBitrate
                             width: parent.width
-                            text: qsTr("Unlock bitrate limit (Experimental)")
+                            text: qsTr("Unlock bitrate limit")
                             font.pointSize: 12
 
                             checked: StreamingPreferences.unlockBitrate
@@ -3479,7 +3479,7 @@ Item {
                         CheckBox {
                             id: enableMdns
                             width: parent.width
-                            text: qsTr("Automatically find PCs on the local network (Recommended)")
+                            text: qsTr("Automatically find PCs on the local network")
                             font.pointSize: 12
                             checked: StreamingPreferences.enableMdns
                             onCheckedChanged: {
@@ -3500,7 +3500,7 @@ Item {
                         CheckBox {
                             id: detectNetworkBlocking
                             width: parent.width
-                            text: qsTr("Automatically detect blocked connections (Recommended)")
+                            text: qsTr("Automatically detect blocked connections")
                             font.pointSize: 12
                             checked: StreamingPreferences.detectNetworkBlocking
                             onCheckedChanged: {
