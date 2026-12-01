@@ -57,6 +57,9 @@ void Session::openOverlayMenu(int slot)
     m_OverlayMenuSlot = slot;
     m_InputHandler->notifyOverlayMenuOpened();
 
+    // The host's gamepads work the menu too while it's open, rather than the game
+    LiSendOverlayMenuState(true);
+
     // The host's commands can depend on what's running there now
     fetchHostCommands();
 
@@ -176,6 +179,58 @@ void Session::handleOverlayMenuInput(int buttons, int slot)
             }
             break;
         }
+    }
+}
+
+void Session::handleRemoteOverlayMenu(int action, int buttons, short leftStickX, short leftStickY)
+{
+    switch (action) {
+    case LI_REMOTE_MENU_TOGGLE:
+        if (m_OverlayMenu.isOpen()) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Closing the overlay menu from a gamepad on the host");
+            closeOverlayMenu();
+        }
+        else {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Opening the overlay menu from a gamepad on the host");
+            openOverlayMenu(-1);
+
+            // What's already held isn't a press, and a stick already pushed has to come back
+            // before it moves the selection
+            m_RemoteMenuButtons = buttons;
+            m_RemoteMenuStickDirection = SdlInputHandler::getOverlayMenuStickDirection(leftStickX, leftStickY, 0);
+        }
+        break;
+
+    case LI_REMOTE_MENU_CLOSE:
+        if (m_OverlayMenu.isOpen()) {
+            closeOverlayMenu();
+        }
+        break;
+
+    case LI_REMOTE_MENU_INPUT: {
+        int pressed = buttons & ~m_RemoteMenuButtons;
+        m_RemoteMenuButtons = buttons;
+
+        int direction = SdlInputHandler::getOverlayMenuStickDirection(leftStickX, leftStickY, m_RemoteMenuStickDirection);
+        if (direction != m_RemoteMenuStickDirection) {
+            m_RemoteMenuStickDirection = direction;
+            pressed |= direction;
+        }
+
+        // The host only sends input while it knows the menu is open, but it may have just closed
+        if (pressed != 0 && m_OverlayMenu.isOpen()) {
+            handleOverlayMenuInput(pressed, -1);
+        }
+        break;
+    }
+
+    default:
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "Unknown remote overlay menu action: %d",
+                    action);
+        break;
     }
 }
 

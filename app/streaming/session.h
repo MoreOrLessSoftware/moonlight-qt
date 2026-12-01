@@ -192,6 +192,9 @@ public:
     void openOverlayMenu(int slot);
     void closeOverlayMenu();
     void handleOverlayMenuInput(int buttons, int slot);
+    // A gamepad connected to the host working the menu (an LI_REMOTE_MENU_* action), with its
+    // buttons (Moonlight flags) and left stick as they are now
+    void handleRemoteOverlayMenu(int action, int buttons, short leftStickX, short leftStickY);
     // Mouse input in window coordinates, as SDL's events have it
     void handleOverlayMenuMouseButton(int x, int y, int button, bool pressed);
     void handleOverlayMenuMouseMotion(int x, int y);
@@ -327,6 +330,9 @@ private:
     void clSetControllerMicLED(uint16_t controllerNumber, uint8_t state);
 
     static
+    void clRemoteOverlayMenu(uint8_t action, uint32_t buttonFlags, int16_t leftStickX, int16_t leftStickY);
+
+    static
     int arInit(int audioConfiguration,
                const POPUS_MULTISTREAM_CONFIGURATION opusConfig,
                void* arContext, int arFlags);
@@ -397,6 +403,10 @@ private:
     bool m_OverlayMenuTestPending = qEnvironmentVariableIsSet("ML_OVERLAY_MENU_TEST");
     // The gamepad slot the menu's gamepad actions are for, or -1 for the first one
     int m_OverlayMenuSlot = -1;
+    // The host gamepad's buttons and stick direction as last seen, so only new presses work
+    // the menu
+    int m_RemoteMenuButtons = 0;
+    int m_RemoteMenuStickDirection = 0;
     // Whether opening the menu let go of the mouse, which is captured again as it closes
     bool m_OverlayMenuReleasedMouse = false;
     // Whether the left mouse button went down on one of the menu's buttons

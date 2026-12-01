@@ -140,6 +140,11 @@ struct DualSenseOutputReport{
 class SdlInputHandler
 {
 public:
+    // The menu button for the left stick's position: a D-pad flag once it's pushed far enough
+    // one way, then the same until it's back near the middle (so a push moves the selection once)
+    static
+    int getOverlayMenuStickDirection(short x, short y, int previous);
+
     explicit SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight);
 
     ~SdlInputHandler();
@@ -299,10 +304,6 @@ private:
     // gamepad's buttons. Main thread, or the GameInput thread for its gamepads.
     void updateOverlayMenuTrigger(GamepadState* state);
 
-    // The menu button for the left stick's position: a D-pad flag once it's pushed far enough
-    // one way, then the same until it's back near the middle (so a push moves the selection once)
-    static
-    int getOverlayMenuStickDirection(short x, short y, int previous);
 
     static
     Uint32 overlayMenuTriggerCallback(Uint32 interval, void* param);

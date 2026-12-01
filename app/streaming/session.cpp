@@ -32,6 +32,7 @@
 #define SDL_CODE_OVERLAY_MENU_TEST_MOVE 106
 #define SDL_CODE_GAMECONTROLLER_SET_PLAYER_LEDS 112
 #define SDL_CODE_GAMECONTROLLER_SET_MIC_LED 113
+#define SDL_CODE_REMOTE_OVERLAY_MENU 115
 
 #include <openssl/rand.h>
 
@@ -66,7 +67,8 @@ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
     Session::clSetControllerLED,
     Session::clSetAdaptiveTriggers,
     Session::clSetControllerPlayerLEDs,
-    Session::clSetControllerMicLED
+    Session::clSetControllerMicLED,
+    Session::clRemoteOverlayMenu
 };
 
 Session* Session::s_ActiveSession;
@@ -306,6 +308,18 @@ void Session::clSetControllerMicLED(uint16_t controllerNumber, uint8_t state)
     event.user.code = SDL_CODE_GAMECONTROLLER_SET_MIC_LED;
     event.user.data1 = (void*)(uintptr_t)controllerNumber;
     event.user.data2 = (void*)(uintptr_t)state;
+    SDL_PushEvent(&event);
+}
+
+void Session::clRemoteOverlayMenu(uint8_t action, uint32_t buttonFlags, int16_t leftStickX, int16_t leftStickY)
+{
+    // The menu lives on the main thread. The action goes with the buttons, which use 24 bits
+    // at most, so it all fits even where pointers are 32 bits.
+    SDL_Event event = {};
+    event.type = SDL_USEREVENT;
+    event.user.code = SDL_CODE_REMOTE_OVERLAY_MENU;
+    event.user.data1 = (void*)(uintptr_t)((uint32_t)action << 24 | (buttonFlags & 0xFFFFFF));
+    event.user.data2 = (void*)(uintptr_t)((uint32_t)(uint16_t)leftStickX << 16 | (uint16_t)leftStickY);
     SDL_PushEvent(&event);
 }
 
@@ -2182,6 +2196,11 @@ void Session::exec()
     m_OverlayMenu.setClosedHandler([this] {
         m_InputHandler->notifyOverlayMenuClosed();
 
+        // The host's gamepads go back to the game
+        LiSendOverlayMenuState(false);
+        m_RemoteMenuButtons = 0;
+        m_RemoteMenuStickDirection = 0;
+
         if (m_OverlayMenuReleasedMouse) {
             m_OverlayMenuReleasedMouse = false;
             m_InputHandler->setCaptureActive(true);
@@ -2335,6 +2354,15 @@ void Session::exec()
                 m_InputHandler->setControllerMicLED((uint16_t)(uintptr_t)event.user.data1,
                                                     (uint8_t)(uintptr_t)event.user.data2);
                 break;
+            case SDL_CODE_REMOTE_OVERLAY_MENU: {
+                uint32_t actionAndButtons = (uint32_t)(uintptr_t)event.user.data1;
+                uint32_t stick = (uint32_t)(uintptr_t)event.user.data2;
+                handleRemoteOverlayMenu((int)(actionAndButtons >> 24),
+                                        (int)(actionAndButtons & 0xFFFFFF),
+                                        (short)(int16_t)(uint16_t)(stick >> 16),
+                                        (short)(int16_t)(uint16_t)stick);
+                break;
+            }
             default:
                 // GameInput gamepad events (device arrival/removal, combos) on Windows
                 if (!m_InputHandler->handleUserEvent(event.user)) {
