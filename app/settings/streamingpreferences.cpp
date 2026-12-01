@@ -146,7 +146,8 @@ void StreamingPreferences::reload()
     height = settings.value(SER_HEIGHT, 720).toInt();
     fps = settings.value(SER_FPS, 60).toInt();
     enableYUV444 = settings.value(SER_YUV444, false).toBool();
-    bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444)).toInt();
+    bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444,
+                                                                settings.value(SER_VIDEOCFG, VCC_AUTO).toInt())).toInt();
     unlockBitrate = settings.value(SER_UNLOCK_BITRATE, false).toBool();
     autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
     enableVsync = settings.value(SER_VSYNC, true).toBool();
@@ -413,8 +414,18 @@ void StreamingPreferences::save()
     settings.setValue(SER_UIGAMEPADNAV, uiGamepadNavigation);
 }
 
-int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool yuv444)
+int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool yuv444, int videoCodecConfig)
 {
+    if (videoCodecConfig == VCC_FORCE_PYROWAVE) {
+        // PyroWave codes every frame on its own, and Sunshine gives each one bitrate / fps
+        // bytes, so the bitrate grows with pixels and frame rate alike for the same quality.
+        // Bits per pixel chosen for 1500 Mbps at 4K/120 4:4:4 and 1200 Mbps at 4:2:0,
+        // rounded to the bitrate slider's 5 Mbps steps and kept within what can be typed.
+        const double bitsPerPixel = yuv444 ? 1500e6 / (3840.0 * 2160 * 120) : 1200e6 / (3840.0 * 2160 * 120);
+        double mbps = (double)width * height * fps * bitsPerPixel / 1e6;
+        return qBound(5, (int)qRound(mbps / 5) * 5, 2500) * 1000;
+    }
+
     // Don't scale bitrate linearly beyond 60 FPS. It's definitely not a linear
     // bitrate increase for frame rate once we get to values that high.
     float frameRateFactor = (fps <= 60 ? fps : (qSqrt(fps / 60.f) * 60.f)) / 30.f;

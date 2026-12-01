@@ -898,7 +898,8 @@ Item {
                                             StreamingPreferences.bitrateKbps = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width,
                                                                                                                       StreamingPreferences.height,
                                                                                                                       StreamingPreferences.fps,
-                                                                                                                      StreamingPreferences.enableYUV444);
+                                                                                                                      StreamingPreferences.enableYUV444,
+                                                                                                                      StreamingPreferences.videoCodecConfig);
                                             slider.value = StreamingPreferences.bitrateKbps
                                         }
                                     }
@@ -1093,7 +1094,8 @@ Item {
                                             StreamingPreferences.bitrateKbps = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width,
                                                                                                                       StreamingPreferences.height,
                                                                                                                       StreamingPreferences.fps,
-                                                                                                                      StreamingPreferences.enableYUV444);
+                                                                                                                      StreamingPreferences.enableYUV444,
+                                                                                                                      StreamingPreferences.videoCodecConfig);
                                             slider.value = StreamingPreferences.bitrateKbps
                                         }
                                     }
@@ -1546,10 +1548,10 @@ Item {
 
                             Button {
                                 id: resetBitrateButton
-                                text: qsTr("Use Default (%1 Mbps)").arg(StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444) / 1000.0)
-                                visible: StreamingPreferences.bitrateKbps !== StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444)
+                                text: qsTr("Use Default (%1 Mbps)").arg(StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444, StreamingPreferences.videoCodecConfig) / 1000.0)
+                                visible: StreamingPreferences.bitrateKbps !== StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444, StreamingPreferences.videoCodecConfig)
                                 onClicked: {
-                                    var defaultBitrate = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444)
+                                    var defaultBitrate = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444, StreamingPreferences.videoCodecConfig)
                                     StreamingPreferences.bitrateKbps = defaultBitrate
                                     StreamingPreferences.autoAdjustBitrate = true
                                     slider.value = defaultBitrate
@@ -1635,7 +1637,22 @@ Item {
                             // ::onActivated must be used, as it only listens for when the index is changed by a human
                             onActivated : {
                                 if (enabled) {
-                                    StreamingPreferences.videoCodecConfig = codecListModel.get(currentIndex).val
+                                    var selectedVcc = codecListModel.get(currentIndex).val
+
+                                    // PyroWave has its own default bitrate. Only a change counts, as this
+                                    // also runs when the page loads.
+                                    if (StreamingPreferences.videoCodecConfig !== selectedVcc) {
+                                        StreamingPreferences.videoCodecConfig = selectedVcc
+
+                                        if (StreamingPreferences.autoAdjustBitrate) {
+                                            StreamingPreferences.bitrateKbps = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width,
+                                                                                                                      StreamingPreferences.height,
+                                                                                                                      StreamingPreferences.fps,
+                                                                                                                      StreamingPreferences.enableYUV444,
+                                                                                                                      StreamingPreferences.videoCodecConfig);
+                                            slider.value = StreamingPreferences.bitrateKbps
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1805,7 +1822,8 @@ Item {
                                             StreamingPreferences.bitrateKbps = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width,
                                                                                                                       StreamingPreferences.height,
                                                                                                                       StreamingPreferences.fps,
-                                                                                                                      StreamingPreferences.enableYUV444);
+                                                                                                                      StreamingPreferences.enableYUV444,
+                                                                                                                      StreamingPreferences.videoCodecConfig);
                                             slider.value = StreamingPreferences.bitrateKbps
                                         }
                                     }

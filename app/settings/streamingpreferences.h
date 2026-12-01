@@ -12,8 +12,9 @@ public:
     // qmlEngine is the GUI's QQmlEngine, retranslated when the language changes
     static StreamingPreferences* get(QObject *qmlEngine = nullptr);
 
+    // videoCodecConfig is a VideoCodecConfig, an int so QML can pass the enum's value
     Q_INVOKABLE static int
-    getDefaultBitrate(int width, int height, int fps, bool yuv444);
+    getDefaultBitrate(int width, int height, int fps, bool yuv444, int videoCodecConfig);
 
     Q_INVOKABLE void save();
 

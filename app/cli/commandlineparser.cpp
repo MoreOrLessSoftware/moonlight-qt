@@ -413,7 +413,6 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     parser.handleUnknownOptions();
 
     // Apply the video preset before any individual option so those can override it
-    bool presetApplied = false;
     if (parser.isSet("preset")) {
         QString requestedPreset = parser.value("preset");
         QStringList presetNames = preferences->videoPresetNames();
@@ -438,7 +437,7 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
                                   presetNames.isEmpty() ? QString("(none saved)") : presetNames.join(", ")));
         }
 
-        presetApplied = preferences->applyVideoPreset(presetName);
+        preferences->applyVideoPreset(presetName);
     }
 
     // Resolve display's width and height
@@ -472,18 +471,6 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
         if (!inRange(preferences->fps, 10, 480)) {
             fprintf(stderr, "Warning: FPS is out of the supported range (10 - 480 FPS). Performance may suffer!\n");
         }
-    }
-
-    // Resolve --bitrate option
-    if (parser.isSet("bitrate")) {
-        preferences->bitrateKbps = parser.getIntOption("bitrate");
-        if (!inRange(preferences->bitrateKbps, 500, 2500000)) {
-            fprintf(stderr, "Warning: Bitrate is out of the supported range (500 - 2500000 Kbps). Performance may suffer!\n");
-        }
-    } else if ((displaySet || parser.isSet("fps")) && (!presetApplied || preferences->autoAdjustBitrate)) {
-        // A preset with a hand-picked bitrate keeps it, since that was chosen on purpose
-        preferences->bitrateKbps = preferences->getDefaultBitrate(
-            preferences->width, preferences->height, preferences->fps, preferences->enableYUV444);
     }
 
     // Resolve --packet-size option
@@ -570,6 +557,22 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     // Resolve --video-codec option
     if (parser.isSet("video-codec")) {
         preferences->videoCodecConfig = mapValue(m_VideoCodecMap, parser.getChoiceOptionValue("video-codec"));
+    }
+
+    // Resolve --bitrate option, after the options its default depends on
+    if (parser.isSet("bitrate")) {
+        preferences->bitrateKbps = parser.getIntOption("bitrate");
+        if (!inRange(preferences->bitrateKbps, 500, 2500000)) {
+            fprintf(stderr, "Warning: Bitrate is out of the supported range (500 - 2500000 Kbps). Performance may suffer!\n");
+        }
+    } else if (preferences->autoAdjustBitrate &&
+               (displaySet || parser.isSet("fps") || parser.isSet("yuv444") || parser.isSet("no-yuv444") ||
+                parser.isSet("video-codec"))) {
+        // A bitrate that follows the default follows these options, as in the settings. One
+        // picked by hand, saved or from a preset, is kept.
+        preferences->bitrateKbps = preferences->getDefaultBitrate(
+            preferences->width, preferences->height, preferences->fps, preferences->enableYUV444,
+            preferences->videoCodecConfig);
     }
 
     // Resolve --video-decoder option
