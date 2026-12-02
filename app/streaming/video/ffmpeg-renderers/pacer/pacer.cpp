@@ -220,6 +220,8 @@ static_assert(PACER_MAX_OUTSTANDING_FRAMES == MAX_QUEUED_FRAMES + 2,
 // ML_PACING_PARTIAL_MIN_PCT and ML_PACING_PARTIAL_MARGIN_US set the other two.
 #define CADENCE_PARTIAL_READY_PERCENTILE 90
 #define CADENCE_PARTIAL_MIN_PERCENT 50
+// The minimum with the PyroWave late frames setting at Smoother
+#define CADENCE_PARTIAL_SMOOTHER_MIN_PERCENT 30
 #define CADENCE_PARTIAL_MARGIN_US 0
 #define CADENCE_PARTIAL_MIN_SAMPLES 16
 
@@ -574,6 +576,8 @@ bool Pacer::initialize(PDECODER_PARAMETERS params, bool enablePacing)
         m_ArrivalPercentile = qBound(50, params->pacingArrivalPercentile, 100);
         m_NoTearFraction = qBound(0, params->pacingTearPercent, 100) / 100.0;
 
+        setPyrowaveLateFrames(params->pyrowaveLateFrames);
+
         if (qEnvironmentVariableIsSet("ML_PACING_SMOOTH")) {
             m_SmoothGain = qBound(1, qEnvironmentVariableIntValue("ML_PACING_SMOOTH"), 100) / 100.0;
             m_TrackerEnabled = m_SmoothGain < 1.0;
@@ -666,7 +670,7 @@ bool Pacer::initialize(PDECODER_PARAMETERS params, bool enablePacing)
                 .arg(m_QueueDrainEnabled ? "on" : "off")
                 .arg(m_TearGuardUs)
                 .arg(m_PartialEnabled ?
-                         QString("with %1% of their packets in, %2 us margin").arg(m_PartialMinPercent).arg(m_PartialMarginUs) :
+                         QString("with %1% of their packets in, %2 us margin").arg(m_PartialMinPercent.load()).arg(m_PartialMarginUs) :
                          QString("off"))
                 .arg(!m_DrawAheadEnabled ? "drawing after the decode" :
                      m_VsyncRenderer->canPrepareBeforeDecode() ? "drawing ahead of the decode" :
@@ -812,6 +816,17 @@ void Pacer::redrawLastFrame()
 void Pacer::setArrivalPercentile(int percentile)
 {
     m_ArrivalPercentile = qBound(50, percentile, 100);
+}
+
+// The PyroWave late frames setting: Off never cuts, and Smoother cuts frames with less of
+// them in, showing more blurred frames rather than holding one on screen. Set as the pacer
+// starts, before ML_PACING_PARTIAL and ML_PACING_PARTIAL_MIN_PCT, and again from the
+// overlay menu, which wins over them.
+void Pacer::setPyrowaveLateFrames(int lateFrames)
+{
+    m_PartialEnabled = lateFrames != StreamingPreferences::PLF_OFF;
+    m_PartialMinPercent = lateFrames == StreamingPreferences::PLF_SMOOTHER ?
+                              CADENCE_PARTIAL_SMOOTHER_MIN_PERCENT : CADENCE_PARTIAL_MIN_PERCENT;
 }
 
 void Pacer::signalVsync()
@@ -1554,11 +1569,9 @@ int64_t Pacer::scheduleFrame(AVFrame* frame, PPACER_TRACE_ROW row)
 // host timestamp step, where frames aren't paced by their stamps.
 void Pacer::updatePartialDeadline(int64_t hostUs, bool paced)
 {
-    if (!m_PartialEnabled) {
-        return;
-    }
-
-    if (!paced || m_ReadyCostCount < CADENCE_PARTIAL_MIN_SAMPLES) {
+    // Turned off mid-session too (see setPyrowaveLateFrames()), so a deadline already set
+    // is cleared
+    if (!m_PartialEnabled || !paced || m_ReadyCostCount < CADENCE_PARTIAL_MIN_SAMPLES) {
         if (m_PartialDeadlineSet) {
             LiSetPartialFrameDeadline(false, 0, 0);
             m_PartialDeadlineSet = false;

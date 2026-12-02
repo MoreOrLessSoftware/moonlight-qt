@@ -167,7 +167,8 @@ PyrowaveDecoder::PyrowaveDecoder()
       m_Colorspace(COLORSPACE_REC_601),
       m_HdrMode(false),
       m_StageTimer(nullptr),
-      m_LoggedDecodeFailure(false)
+      m_LoggedDecodeFailure(false),
+      m_LostFrameMinFraction(0.9f)
 {
 }
 
@@ -182,6 +183,15 @@ PyrowaveDecoder::~PyrowaveDecoder()
     delete m_Handles;
 }
 
+// A frame that lost packets is shown, blurred where they were, if it kept this much of its
+// blocks; with less it's dropped and the frame before stays on screen. 90% is PyroWave's own
+// test. Smoother takes half, showing more blurred frames rather than holding one, as
+// moonlight-android-x does.
+void PyrowaveDecoder::setLateFrames(int lateFrames)
+{
+    m_LostFrameMinFraction = lateFrames == StreamingPreferences::PLF_SMOOTHER ? 0.5f : 0.9f;
+}
+
 bool PyrowaveDecoder::initializeStream(PDECODER_PARAMETERS params, int colorspace)
 {
     m_Api = loadPyrowaveApi();
@@ -194,6 +204,8 @@ bool PyrowaveDecoder::initializeStream(PDECODER_PARAMETERS params, int colorspac
     m_TenBit = (params->videoFormat & VIDEO_FORMAT_MASK_10BIT) != 0;
     m_Yuv444 = (params->videoFormat & VIDEO_FORMAT_MASK_YUV444) != 0;
     m_Colorspace = colorspace;
+
+    setLateFrames(params->pyrowaveLateFrames);
 
     if (!m_Yuv444 && ((m_Width & 1) || (m_Height & 1))) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -536,7 +548,7 @@ AVFrame* PyrowaveDecoder::decode(const uint8_t* data, size_t length, PartialFram
             expectedBlocks[wordCount - 1] = ~0u << ((records.lastBlockIndex + 1) % 32);
 
             ready = m_Api->decoderDecodeIsReadyWithSideband(m_Handles->decoder, true, 2,
-                                                            partial == PartialFrame::Late ? 0.0f : 0.9f,
+                                                            partial == PartialFrame::Late ? 0.0f : m_LostFrameMinFraction.load(),
                                                             expectedBlocks.data(), wordCount);
         }
         else {

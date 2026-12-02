@@ -15,6 +15,7 @@ An in-stream menu, drawn over the stream without interrupting it.
 - Open it by holding a gamepad button combination (configurable, e.g. Start / Menu, Select / Back / View, Guide / Home or LB + RB) or with Ctrl+Alt+Shift+O. Navigate it with a gamepad, the keyboard or the mouse.
 - Custom commands: buttons that press key combinations on the host, set up in the settings with a key recorder and an icon chooser.
 - Host commands: MoreOrLessSoftware Sunshine hosts can define their own [client commands](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/client_commands.md), including groups for the program in the foreground, and commands added by [plugins](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/plugins.md). They appear in the menu automatically.
+- With PyroWave, Late Frames changes how frames that aren't all here when they're due are shown, for the rest of the session.
 - Disconnect and Quit Session.
 
 [![Overlay Menu](./screenshots/v1.0.0/overlay_menu.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.0.0/overlay_menu.webp)
@@ -43,6 +44,8 @@ On AMD GPUs on Windows, HEVC is decoded with AMD's AMF decoder in its low latenc
 ### PyroWave
 
 Support for [PyroWave](https://github.com/Themaister/pyrowave), an experimental wavelet codec for very low latency at very high bitrates on a wired LAN. Decoding runs in Vulkan compute on the GPU, with 4:2:0 and 4:4:4 and HDR support, on Windows and Linux. Requires a host that can encode PyroWave, such as [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine#pyrowave), which encodes it on Windows only. Late frames are shown partially decoded at their deadline rather than dropped.
+
+The **Late frames** setting, beside the video codec when PyroWave is chosen (and in the overlay menu), picks how frames that aren't all here when they're due are shown: Off (no blur) never shows a frame before it has all arrived, Balanced (the default) shows a frame still arriving at its deadline if at least half of it is here, and Smoother does that with less of it here and shows frames that lost more of their packets, so more frames blur but fewer are held on screen.
 
 ### Bitrate and Error Correction
 

@@ -3170,3 +3170,15 @@ void FFmpegVideoDecoder::setPacingArrivalPercentile(int percentile)
     }
 }
 
+void FFmpegVideoDecoder::setPyrowaveLateFrames(int lateFrames)
+{
+    if (m_Pacer != nullptr) {
+        m_Pacer->setPyrowaveLateFrames(lateFrames);
+    }
+#ifdef HAVE_PYROWAVE
+    if (m_Pyrowave != nullptr) {
+        m_Pyrowave->setLateFrames(lateFrames);
+    }
+#endif
+}
+

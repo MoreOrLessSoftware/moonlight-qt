@@ -353,10 +353,14 @@ bool Session::chooseDecoder(StreamingPreferences::VideoDecoderSelection vds,
     params.pacingTearPercent = pacingPrefs->pacingTearPercent;
     params.pacingSmoothingPercent = pacingPrefs->pacingSmoothingPercent;
     params.pacingArrivalPercentile = pacingPrefs->pacingArrivalPercentile;
+    params.pyrowaveLateFrames = pacingPrefs->pyrowaveLateFrames;
 
     // Or as picked from the overlay menu for this session
     if (s_ActiveSession != nullptr && s_ActiveSession->m_PacingArrivalPercentileOverride != 0) {
         params.pacingArrivalPercentile = s_ActiveSession->m_PacingArrivalPercentileOverride;
+    }
+    if (s_ActiveSession != nullptr && s_ActiveSession->m_PyrowaveLateFramesOverride >= 0) {
+        params.pyrowaveLateFrames = s_ActiveSession->m_PyrowaveLateFramesOverride;
     }
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -2173,6 +2177,9 @@ void Session::exec()
 
     // Network jitter tolerance only applies with frame pacing
     m_OverlayMenu.setShowJitterTolerance(m_Preferences->enableVsync && m_Preferences->framePacing);
+
+    // The PyroWave late frames setting only applies to PyroWave
+    m_OverlayMenu.setShowLateFrames(m_Preferences->videoCodecConfig == StreamingPreferences::VCC_FORCE_PYROWAVE);
 
     // The host may send no new frames while the menu changes, as on a desktop that isn't
     // changing. The lock is recursive, and the menu is also drawn while it's held for a new

@@ -61,6 +61,9 @@ typedef struct _DECODER_PARAMETERS {
     int pacingTearPercent;
     int pacingSmoothingPercent;
     int pacingArrivalPercentile;
+
+    // The PyroWave late frames setting. See StreamingPreferences::PyrowaveLateFrames.
+    int pyrowaveLateFrames;
 } DECODER_PARAMETERS, *PDECODER_PARAMETERS;
 
 #define WINDOW_STATE_CHANGE_SIZE 0x01
@@ -96,6 +99,9 @@ public:
     virtual void requestRedraw() {}
     // Network jitter tolerance (see DECODER_PARAMETERS) for the rest of the session. Main thread.
     virtual void setPacingArrivalPercentile(int) {}
+    // The PyroWave late frames setting (see DECODER_PARAMETERS) for the rest of the session.
+    // Main thread.
+    virtual void setPyrowaveLateFrames(int) {}
     virtual void setHdrMode(bool enabled) = 0;
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) = 0;
 };

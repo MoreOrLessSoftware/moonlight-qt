@@ -58,6 +58,7 @@
 #define SER_SESSIONTRACING "sessiontracing"
 #define SER_SHOWPERFOVERLAY "showperfoverlay"
 #define SER_PERFOVERLAYMODE "perfoverlaymode"
+#define SER_PYROWAVELATEFRAMES "pyrowavelateframes"
 #define SER_OVERLAYCOLOR "overlaycolor"
 #define SER_SWAPMOUSEBUTTONS "swapmousebuttons"
 #define SER_MUTEONFOCUSLOSS "muteonfocusloss"
@@ -182,6 +183,11 @@ void StreamingPreferences::reload()
     perfOverlayMode = static_cast<PerfOverlayMode>(settings.value(SER_PERFOVERLAYMODE,
                                                    static_cast<int>(settings.value(SER_SHOWPERFOVERLAY, false).toBool() ?
                                                                         PerfOverlayMode::POM_DETAILED : PerfOverlayMode::POM_OFF)).toInt());
+    pyrowaveLateFrames = static_cast<PyrowaveLateFrames>(settings.value(SER_PYROWAVELATEFRAMES,
+                                                                        static_cast<int>(PLF_BALANCED)).toInt());
+    if (pyrowaveLateFrames < PLF_OFF || pyrowaveLateFrames > PLF_SMOOTHER) {
+        pyrowaveLateFrames = PLF_BALANCED;
+    }
     if (perfOverlayMode < POM_OFF || perfOverlayMode > POM_DETAILED_OFFSET) {
         perfOverlayMode = POM_OFF;
     }
@@ -399,6 +405,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_DETECTNETBLOCKING, detectNetworkBlocking);
     settings.setValue(SER_SESSIONTRACING, sessionTracing);
     settings.setValue(SER_PERFOVERLAYMODE, static_cast<int>(perfOverlayMode));
+    settings.setValue(SER_PYROWAVELATEFRAMES, static_cast<int>(pyrowaveLateFrames));
     settings.remove(SER_SHOWPERFOVERLAY);
     settings.setValue(SER_OVERLAYCOLOR, static_cast<int>(overlayColor));
     settings.setValue(SER_AUDIOCFG, static_cast<int>(audioConfig));

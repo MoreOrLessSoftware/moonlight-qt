@@ -88,6 +88,9 @@ public:
     // Any thread.
     void setArrivalPercentile(int percentile);
 
+    // Changes the PyroWave late frames setting (see DECODER_PARAMETERS) mid-session. Any thread.
+    void setPyrowaveLateFrames(int lateFrames);
+
 private:
     static int vsyncThread(void* context);
 
@@ -198,9 +201,10 @@ private:
     int64_t m_LastArrivalUs;
     double m_LastPacedHoldUs;
 
-    // Frames cut short at their deadline. See updatePartialDeadline().
-    bool m_PartialEnabled;
-    int m_PartialMinPercent;
+    // Frames cut short at their deadline. See updatePartialDeadline(). The first two are
+    // atomic, since they can change mid-session (setPyrowaveLateFrames()).
+    std::atomic<bool> m_PartialEnabled;
+    std::atomic<int> m_PartialMinPercent;
     int m_PartialMarginUs;
     uint32_t m_ReadyCostsUs[PACER_CADENCE_READY_SAMPLES];
     int m_ReadyCostCount;

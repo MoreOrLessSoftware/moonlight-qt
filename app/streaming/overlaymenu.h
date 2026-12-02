@@ -31,6 +31,7 @@ public:
         ActionMouseEmulation,
         ActionStats,
         ActionJitterTolerance,
+        ActionLateFrames,
         ActionQuit,
         ActionDisconnect,
         ActionClose,
@@ -84,6 +85,10 @@ public:
     // Whether the Jitter Tolerance button is shown (only with frame pacing). Takes effect the
     // next time the menu opens.
     void setShowJitterTolerance(bool show);
+
+    // Whether the Late Frames button is shown (only with PyroWave). Takes effect the next time
+    // the menu opens.
+    void setShowLateFrames(bool show);
 
     // The host's commands, along the row after the custom commands, and its groups, as
     // buttons after those that open a page of their commands. An open menu shows them at once,
@@ -174,6 +179,7 @@ private:
     SDL_Window* m_Window;
     bool m_Open;
     bool m_ShowJitterTolerance;
+    bool m_ShowLateFrames;
     bool m_ShowGamepadButtons;
     // Quit Session and Disconnect are showing in place of the main buttons. Quitting closes the
     // game on the host, losing anything unsaved, so getting to it takes this extra step.

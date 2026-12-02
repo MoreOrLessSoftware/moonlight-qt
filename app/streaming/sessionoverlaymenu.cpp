@@ -276,6 +276,18 @@ void Session::activateOverlayMenuAction(int action)
         break;
     }
 
+    case OverlayMenu::ActionLateFrames: {
+        int lateFrames = m_PyrowaveLateFramesOverride >= 0 ?
+                    m_PyrowaveLateFramesOverride : (int)StreamingPreferences::get()->pyrowaveLateFrames;
+        // In the order of StreamingPreferences::PyrowaveLateFrames, as in the settings
+        m_OverlayMenu.showOptions(action,
+                                  { QCoreApplication::translate("OverlayMenu", "Off (no blur)"),
+                                    QCoreApplication::translate("OverlayMenu", "Balanced"),
+                                    QCoreApplication::translate("OverlayMenu", "Smoother (more blur)") },
+                                  lateFrames);
+        break;
+    }
+
     case OverlayMenu::ActionDisconnectPage:
         m_OverlayMenu.showDisconnectPage();
         break;
@@ -586,6 +598,25 @@ void Session::pickOverlayMenuOption(int option)
             SDL_LockMutex(m_DecoderLock);
             if (m_VideoDecoder != nullptr) {
                 m_VideoDecoder->setPacingArrivalPercentile(m_PacingArrivalPercentileOverride);
+            }
+            SDL_UnlockMutex(m_DecoderLock);
+        }
+        break;
+
+    case OverlayMenu::ActionLateFrames:
+        if (option >= StreamingPreferences::PLF_OFF && option <= StreamingPreferences::PLF_SMOOTHER) {
+            // For the rest of this session only, like Jitter Tolerance. Kept here for a decoder
+            // made later in the session too (see chooseDecoder()).
+            m_PyrowaveLateFramesOverride = option;
+
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "PyroWave late frames set to %s from the overlay menu",
+                        option == StreamingPreferences::PLF_OFF ? "Off" :
+                        option == StreamingPreferences::PLF_SMOOTHER ? "Smoother" : "Balanced");
+
+            SDL_LockMutex(m_DecoderLock);
+            if (m_VideoDecoder != nullptr) {
+                m_VideoDecoder->setPyrowaveLateFrames(m_PyrowaveLateFramesOverride);
             }
             SDL_UnlockMutex(m_DecoderLock);
         }

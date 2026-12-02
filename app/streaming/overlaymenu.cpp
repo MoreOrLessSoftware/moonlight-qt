@@ -30,6 +30,7 @@ OverlayMenu::OverlayMenu(Overlay::OverlayManager& overlays) :
     m_Window(nullptr),
     m_Open(false),
     m_ShowJitterTolerance(false),
+    m_ShowLateFrames(false),
     m_ShowGamepadButtons(true),
     m_DisconnectPage(false),
     m_OptionsAction(ActionNone),
@@ -68,6 +69,11 @@ void OverlayMenu::setCustomCommands(const QVector<QPair<QString, QString>>& comm
 void OverlayMenu::setShowJitterTolerance(bool show)
 {
     m_ShowJitterTolerance = show;
+}
+
+void OverlayMenu::setShowLateFrames(bool show)
+{
+    m_ShowLateFrames = show;
 }
 
 void OverlayMenu::setHostCommands(const QVector<QPair<QString, QString>>& commands, const QVector<HostGroup>& groups)
@@ -369,6 +375,9 @@ void OverlayMenu::buildItems()
     m_Column.append({ ActionStats, "monitoring", QCoreApplication::translate("OverlayMenu", "Stats (RB)") });
     if (m_ShowJitterTolerance) {
         m_Column.append({ ActionJitterTolerance, "network_check", QCoreApplication::translate("OverlayMenu", "Jitter Tolerance") });
+    }
+    if (m_ShowLateFrames) {
+        m_Column.append({ ActionLateFrames, "blur_on", QCoreApplication::translate("OverlayMenu", "Late Frames") });
     }
     m_Column.append({ ActionDisconnectPage, "desktop_access_disabled", QCoreApplication::translate("OverlayMenu", "Disconnect") });
 

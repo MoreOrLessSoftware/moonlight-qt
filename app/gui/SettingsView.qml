@@ -1557,100 +1557,168 @@ Item {
                             }
                         }
 
-                        Label {
+                        // The PyroWave late frames setting goes beside the codec, or below it where
+                        // the two don't fit side by side
+                        Flow {
+                            id: codecFlow
+                            spacing: 5
                             width: parent.width
-                            id: resVCCTitle
-                            text: qsTr("Video codec")
-                            font.pointSize: 12
-                            wrapMode: Text.Wrap
-                        }
 
-                        AutoResizingComboBox {
-                            // ignore setting the index at first, and actually set it when the component is loaded
-                            Component.onCompleted: {
-                                // PyroWave is only implemented for Windows (D3D11 + Vulkan interop)
-                                // and Linux (the Vulkan renderer)
-                                if (Qt.platform.os !== "windows" && Qt.platform.os !== "linux") {
-                                    for (var j = codecListModel.count - 1; j >= 0; j--) {
-                                        if (codecListModel.get(j).val === StreamingPreferences.VCC_FORCE_PYROWAVE) {
-                                            codecListModel.remove(j)
+                            Column {
+                                spacing: 5
+
+                                Label {
+                                    text: qsTr("Video codec")
+                                    font.pointSize: 12
+                                }
+
+                                AutoResizingComboBox {
+                                    // ignore setting the index at first, and actually set it when the component is loaded
+                                    Component.onCompleted: {
+                                        // PyroWave is only implemented for Windows (D3D11 + Vulkan interop)
+                                        // and Linux (the Vulkan renderer)
+                                        if (Qt.platform.os !== "windows" && Qt.platform.os !== "linux") {
+                                            for (var j = codecListModel.count - 1; j >= 0; j--) {
+                                                if (codecListModel.get(j).val === StreamingPreferences.VCC_FORCE_PYROWAVE) {
+                                                    codecListModel.remove(j)
+                                                }
+                                            }
+                                        }
+
+                                        var saved_vcc = StreamingPreferences.videoCodecConfig
+
+                                        // Default to Automatic (relevant if HDR is enabled,
+                                        // where we will match none of the codecs in the list)
+                                        currentIndex = 0
+
+                                        for(var i = 0; i < codecListModel.count; i++) {
+                                            var el_vcc = codecListModel.get(i).val;
+                                            if (saved_vcc === el_vcc) {
+                                                currentIndex = i
+                                                break
+                                            }
+                                        }
+
+                                        activated(currentIndex)
+                                    }
+
+                                    function syncFromPreferences() {
+                                        // Default to Automatic if the saved codec isn't in the list
+                                        var index = 0
+                                        for (var i = 0; i < codecListModel.count; i++) {
+                                            if (codecListModel.get(i).val === StreamingPreferences.videoCodecConfig) {
+                                                index = i
+                                                break
+                                            }
+                                        }
+                                        currentIndex = index
+                                    }
+
+                                    id: codecComboBox
+                                    // The column is only as wide as its widest child, so cap at the row's width
+                                    maximumWidth: codecFlow.width
+                                    textRole: "text"
+                                    model: ListModel {
+                                        id: codecListModel
+                                        ListElement {
+                                            text: qsTr("Automatic (Recommended)")
+                                            val: StreamingPreferences.VCC_AUTO
+                                        }
+                                        ListElement {
+                                            text: qsTr("H.264")
+                                            val: StreamingPreferences.VCC_FORCE_H264
+                                        }
+                                        ListElement {
+                                            text: qsTr("HEVC (H.265)")
+                                            val: StreamingPreferences.VCC_FORCE_HEVC
+                                        }
+                                        ListElement {
+                                            text: qsTr("AV1")
+                                            val: StreamingPreferences.VCC_FORCE_AV1
+                                        }
+                                        ListElement {
+                                            text: qsTr("PyroWave (Experimental)")
+                                            val: StreamingPreferences.VCC_FORCE_PYROWAVE
+                                        }
+                                    }
+                                    // ::onActivated must be used, as it only listens for when the index is changed by a human
+                                    onActivated : {
+                                        if (enabled) {
+                                            var selectedVcc = codecListModel.get(currentIndex).val
+
+                                            // PyroWave has its own default bitrate. Only a change counts, as this
+                                            // also runs when the page loads.
+                                            if (StreamingPreferences.videoCodecConfig !== selectedVcc) {
+                                                StreamingPreferences.videoCodecConfig = selectedVcc
+
+                                                if (StreamingPreferences.autoAdjustBitrate) {
+                                                    StreamingPreferences.bitrateKbps = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width,
+                                                                                                                              StreamingPreferences.height,
+                                                                                                                              StreamingPreferences.fps,
+                                                                                                                              StreamingPreferences.enableYUV444,
+                                                                                                                              StreamingPreferences.videoCodecConfig);
+                                                    slider.value = StreamingPreferences.bitrateKbps
+                                                }
+                                            }
                                         }
                                     }
                                 }
-
-                                var saved_vcc = StreamingPreferences.videoCodecConfig
-
-                                // Default to Automatic (relevant if HDR is enabled,
-                                // where we will match none of the codecs in the list)
-                                currentIndex = 0
-
-                                for(var i = 0; i < codecListModel.count; i++) {
-                                    var el_vcc = codecListModel.get(i).val;
-                                    if (saved_vcc === el_vcc) {
-                                        currentIndex = i
-                                        break
-                                    }
-                                }
-
-                                activated(currentIndex)
                             }
 
-                            function syncFromPreferences() {
-                                // Default to Automatic if the saved codec isn't in the list
-                                var index = 0
-                                for (var i = 0; i < codecListModel.count; i++) {
-                                    if (codecListModel.get(i).val === StreamingPreferences.videoCodecConfig) {
-                                        index = i
-                                        break
-                                    }
-                                }
-                                currentIndex = index
-                            }
+                            // How PyroWave shows frames that aren't all here when they're due
+                            Column {
+                                spacing: 5
+                                visible: StreamingPreferences.videoCodecConfig === StreamingPreferences.VCC_FORCE_PYROWAVE
 
-                            id: codecComboBox
-                            textRole: "text"
-                            model: ListModel {
-                                id: codecListModel
-                                ListElement {
-                                    text: qsTr("Automatic (Recommended)")
-                                    val: StreamingPreferences.VCC_AUTO
+                                Label {
+                                    text: qsTr("Late frames")
+                                    font.pointSize: 12
                                 }
-                                ListElement {
-                                    text: qsTr("H.264")
-                                    val: StreamingPreferences.VCC_FORCE_H264
-                                }
-                                ListElement {
-                                    text: qsTr("HEVC (H.265)")
-                                    val: StreamingPreferences.VCC_FORCE_HEVC
-                                }
-                                ListElement {
-                                    text: qsTr("AV1")
-                                    val: StreamingPreferences.VCC_FORCE_AV1
-                                }
-                                ListElement {
-                                    text: qsTr("PyroWave (Experimental)")
-                                    val: StreamingPreferences.VCC_FORCE_PYROWAVE
-                                }
-                            }
-                            // ::onActivated must be used, as it only listens for when the index is changed by a human
-                            onActivated : {
-                                if (enabled) {
-                                    var selectedVcc = codecListModel.get(currentIndex).val
 
-                                    // PyroWave has its own default bitrate. Only a change counts, as this
-                                    // also runs when the page loads.
-                                    if (StreamingPreferences.videoCodecConfig !== selectedVcc) {
-                                        StreamingPreferences.videoCodecConfig = selectedVcc
-
-                                        if (StreamingPreferences.autoAdjustBitrate) {
-                                            StreamingPreferences.bitrateKbps = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width,
-                                                                                                                      StreamingPreferences.height,
-                                                                                                                      StreamingPreferences.fps,
-                                                                                                                      StreamingPreferences.enableYUV444,
-                                                                                                                      StreamingPreferences.videoCodecConfig);
-                                            slider.value = StreamingPreferences.bitrateKbps
+                                AutoResizingComboBox {
+                                    id: pyrowaveLateFramesComboBox
+                                    // The column is only as wide as its widest child, so cap at the row's width
+                                    maximumWidth: codecFlow.width
+                                    textRole: "text"
+                                    model: ListModel {
+                                        id: pyrowaveLateFramesListModel
+                                        ListElement {
+                                            text: qsTr("Off (no blur)")
+                                            val: StreamingPreferences.PLF_OFF
+                                        }
+                                        ListElement {
+                                            text: qsTr("Balanced (Recommended)")
+                                            val: StreamingPreferences.PLF_BALANCED
+                                        }
+                                        ListElement {
+                                            text: qsTr("Smoother (more blur)")
+                                            val: StreamingPreferences.PLF_SMOOTHER
                                         }
                                     }
+
+                                    Component.onCompleted: {
+                                        currentIndex = 1
+                                        for (var i = 0; i < pyrowaveLateFramesListModel.count; i++) {
+                                            if (pyrowaveLateFramesListModel.get(i).val === StreamingPreferences.pyrowaveLateFrames) {
+                                                currentIndex = i
+                                                break
+                                            }
+                                        }
+                                        recalculateWidth()
+                                    }
+
+                                    // ::onActivated must be used, as it only listens for when the index is changed by a human
+                                    onActivated: {
+                                        StreamingPreferences.pyrowaveLateFrames = pyrowaveLateFramesListModel.get(currentIndex).val
+                                    }
+
+                                    ToolTip.delay: 1000
+                                    ToolTip.timeout: 10000
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("How PyroWave shows frames that aren't all here when they're due.") + "\n\n" +
+                                                  qsTr("Off never shows a frame before it has all arrived, so nothing blurs, but a late frame is shown late. A frame that lost packets is shown only if nearly all of it arrived.") + "\n\n" +
+                                                  qsTr("Balanced shows a frame still arriving at its deadline (with frame pacing) from what has arrived, missing its finest detail, if at least half of it is here.") + "\n\n" +
+                                                  qsTr("Smoother does that with less of the frame here, and shows frames that lost more of their packets, so more frames blur but fewer are held on screen.")
                                 }
                             }
                         }

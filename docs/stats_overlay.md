@@ -37,7 +37,7 @@ Frames lost on the network, as a share of all frames the host sent. These are fr
 
 **Pacing jitter: 0.10%**  
 Despite the name, this isn't timing jitter. It's the share of decoded frames the client threw away instead of showing: when frames pile up in the pacer's queue (it has fallen behind the host, often because frames arrived in a burst after a network stall), or a frame skipped to clear one held up in the display's queue.  
-*PyroWave:* Detailed adds the frames cut short at their deadline, as a share of incoming frames: `Pacing jitter: 0.10% (cut short: 4.10%)`. These are shown with their finest detail missing, which on a still desktop looks like the picture blurring and sharpening. Raising *Network jitter tolerance* moves the deadline later, so fewer are cut, at the cost of a little latency. See [Partial frames](#partial-frames).
+*PyroWave:* Detailed adds the frames cut short at their deadline, as a share of incoming frames: `Pacing jitter: 0.10% (cut short: 4.10%)`. These are shown with their finest detail missing, which on a still desktop looks like the picture blurring and sharpening. Raising *Network jitter tolerance* moves the deadline later, so fewer are cut, at the cost of a little latency, and the PyroWave *Late frames* setting at Off stops them altogether. See [Partial frames](#partial-frames).
 
 **Network latency: 1 ms (variance: 0 ms)**  
 The round-trip time and its variance from ENet, the protocol the control stream runs over. It's ENet's smoothed estimate, at 1 ms resolution, and comes from the control connection rather than the video packets. *N/A* until ENet has an estimate.
@@ -90,6 +90,8 @@ For the other codecs, a frame that doesn't arrive complete is never shown. A Pyr
 
 - **Lost packets.** Packets error correction couldn't recover are passed to the decoder as gaps of their size, which is why they still count in the video bitrate. PyroWave sends the coarse parts of the image first, so a frame missing its later packets loses fine detail rather than whole areas.
 - **Cut short at its deadline** (frame pacing only). The pacer works out when each frame's data must be in for it to be decoded and drawn on time: the frame's smoothed host time, plus the delay set by *Network jitter tolerance*, less how long recent frames took from their last packet to being ready. A frame still arriving then is handed to the decoder as it is, and the rest of it is thrown away as it arrives. This is why *Frame receive time* is capped. The deadline is off while the pacer is still learning the host's cadence and when the host's timestamps jump.
+
+The PyroWave *Late frames* setting, beside the video codec in the settings and in the overlay menu, picks how far this goes. Off never cuts a frame short. Balanced, the default, cuts frames with at least half of their packets in. Smoother cuts frames with 30% in, and shows frames that lost packets with half of their blocks rather than nine tenths, so more frames are shown blurred rather than the frame before being held on screen.
 
 Detailed counts the first kind as *partial* on the *Network drop* line, and the second as *cut short* on the *Pacing jitter* line. A partial frame is only decoded if enough of it arrived. Otherwise it counts as incoming but not decoded. A frame whose first packet was lost is dropped outright and counts as a network drop, because that packet holds the frame's header and it can't be decoded without it. A lossy or saturated link therefore shows up mostly as softer frames, with *Network drop* staying low.
 

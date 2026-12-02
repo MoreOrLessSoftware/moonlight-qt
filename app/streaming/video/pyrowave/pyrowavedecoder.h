@@ -57,6 +57,10 @@ public:
     // The host switched to HDR (PQ) or back to SDR
     void setHdrMode(bool enabled);
 
+    // The PyroWave late frames setting (see DECODER_PARAMETERS), for the rest of the session.
+    // Any thread.
+    void setLateFrames(int lateFrames);
+
     // Submits work queued for the renderer's device, such as a fence signal after
     // decode()
     virtual void flush() {}
@@ -97,4 +101,8 @@ protected:
     PyrowaveStageTimer* m_StageTimer;
 
     bool m_LoggedDecodeFailure;
+
+    // The share of a frame's blocks a frame that lost packets must still have to be shown,
+    // from the PyroWave late frames setting. See initializeStream().
+    std::atomic<float> m_LostFrameMinFraction;
 };

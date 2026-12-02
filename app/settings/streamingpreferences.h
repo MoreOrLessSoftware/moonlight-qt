@@ -148,6 +148,17 @@ public:
     };
     Q_ENUM(PerfOverlayMode);
 
+    // How PyroWave shows frames that aren't all here when they're due: cut short at the
+    // pacer's deadline, or missing lost packets. See Pacer::initialize() and
+    // PyrowaveDecoder::initializeStream().
+    enum PyrowaveLateFrames
+    {
+        PLF_OFF,        // Never cut; a frame that lost packets needs 90% of its blocks
+        PLF_BALANCED,   // Cut with half the frame in; lost packets need 90% of its blocks
+        PLF_SMOOTHER,   // Cut with 30% of the frame in; lost packets need half its blocks
+    };
+    Q_ENUM(PyrowaveLateFrames);
+
     // The gamepad buttons held to open the in-stream menu
     enum OverlayMenuTrigger
     {
@@ -185,6 +196,7 @@ public:
     Q_PROPERTY(bool detectNetworkBlocking MEMBER detectNetworkBlocking NOTIFY detectNetworkBlockingChanged)
     Q_PROPERTY(bool sessionTracing MEMBER sessionTracing NOTIFY sessionTracingChanged)
     Q_PROPERTY(PerfOverlayMode perfOverlayMode MEMBER perfOverlayMode NOTIFY perfOverlayModeChanged)
+    Q_PROPERTY(PyrowaveLateFrames pyrowaveLateFrames MEMBER pyrowaveLateFrames NOTIFY pyrowaveLateFramesChanged)
     Q_PROPERTY(OverlayColor overlayColor MEMBER overlayColor NOTIFY overlayColorChanged)
     Q_PROPERTY(AudioConfig audioConfig MEMBER audioConfig NOTIFY audioConfigChanged)
     Q_PROPERTY(VideoCodecConfig videoCodecConfig MEMBER videoCodecConfig NOTIFY videoCodecConfigChanged)
@@ -281,6 +293,7 @@ public:
     // How long the trigger is held to open the in-stream menu
     int overlayMenuHoldMs;
     PerfOverlayMode perfOverlayMode;
+    PyrowaveLateFrames pyrowaveLateFrames;
     OverlayColor overlayColor;
     RendererSelection rendererSelection;
 
@@ -317,6 +330,7 @@ signals:
     void detectNetworkBlockingChanged();
     void sessionTracingChanged();
     void perfOverlayModeChanged();
+    void pyrowaveLateFramesChanged();
     void overlayColorChanged();
     void mouseButtonsChanged();
     void muteOnFocusLossChanged();

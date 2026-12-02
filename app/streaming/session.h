@@ -415,6 +415,9 @@ private:
     bool m_QuitHostApp = false;
     // Network jitter tolerance picked from the menu for this session, or 0 for the setting
     int m_PacingArrivalPercentileOverride = 0;
+    // The PyroWave late frames setting picked from the menu for this session, or -1 for the
+    // setting
+    int m_PyrowaveLateFramesOverride = -1;
     // The custom commands in the menu, read as the stream starts
     QVector<OverlayMenuCommand> m_OverlayMenuCommands;
     // Tells this session's finished commands from those of an earlier one

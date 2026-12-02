@@ -32,6 +32,7 @@ public:
     virtual void renderFrameOnMainThread() override;
     virtual void requestRedraw() override;
     virtual void setPacingArrivalPercentile(int percentile) override;
+    virtual void setPyrowaveLateFrames(int lateFrames) override;
     virtual void setHdrMode(bool enabled) override;
     virtual bool notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO info) override;
 
