@@ -243,8 +243,8 @@ Item {
         StreamingPreferences.save()
     }
 
-    // Brings every control in the Video Settings section (and the unlock bitrate
-    // checkbox) in line with StreamingPreferences after a preset has been applied.
+    // Brings every control in the Video Settings section in line with
+    // StreamingPreferences after a preset has been applied.
     // The controls only read the preferences when they're created, and several have
     // had their bindings broken by user input, so they have to be refreshed explicitly.
     function syncVideoControlsFromPreferences() {
@@ -253,8 +253,6 @@ Item {
         codecComboBox.syncFromPreferences()
         windowModeComboBox.reinitialize()
 
-        // Unlock first, so the slider's range already allows the preset's bitrate
-        unlockBitrate.checked = Qt.binding(function() { return StreamingPreferences.unlockBitrate })
         slider.value = StreamingPreferences.bitrateKbps
 
         vsyncCheck.checked = Qt.binding(function() { return StreamingPreferences.enableVsync })
@@ -1461,7 +1459,7 @@ Item {
                                 // multiples of 5 Mbps, but the bitrate itself never goes below 500 Kbps.
                                 stepSize: 5000
                                 from : 0
-                                to: StreamingPreferences.unlockBitrate ? 1000000 : 150000
+                                to: 1000000
 
                                 snapMode: "SnapOnRelease"
                                 width: Math.min(bitrateDesc.implicitWidth, parent.width - (resetBitrateButton.visible ? resetBitrateButton.width + parent.spacing : 0))
@@ -2655,30 +2653,6 @@ Item {
                                 ToolTip.visible: hovered
                                 ToolTip.text: qsTr("Keep it well above the stream's bitrate: it's the rate within each frame, not the stream's average.")
                             }
-                        }
-
-                        CheckBox {
-                            id: unlockBitrate
-                            width: parent.width
-                            text: qsTr("Unlock bitrate limit")
-                            font.pointSize: 12
-
-                            checked: StreamingPreferences.unlockBitrate
-                            onCheckedChanged: {
-                                StreamingPreferences.unlockBitrate = checked
-
-                                // Locking caps the bitrate at the slider's end. Unlocking leaves a
-                                // bitrate entered past the unlocked end alone.
-                                if (!checked) {
-                                    StreamingPreferences.bitrateKbps = Math.min(StreamingPreferences.bitrateKbps, slider.to)
-                                }
-                                slider.value = StreamingPreferences.bitrateKbps
-                            }
-
-                            ToolTip.delay: 1000
-                            ToolTip.timeout: 5000
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.")
                         }
 
                         Label {

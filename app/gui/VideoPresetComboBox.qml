@@ -95,7 +95,6 @@ AutoResizingComboBox {
 
         function onDisplayModeChanged() { updateSelection("") }
         function onBitrateChanged() { updateSelection("") }
-        function onUnlockBitrateChanged() { updateSelection("") }
         function onEnableVsyncChanged() { updateSelection("") }
         function onFramePacingChanged() { updateSelection("") }
         function onVideoCodecConfigChanged() { updateSelection("") }

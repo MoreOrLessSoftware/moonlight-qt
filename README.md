@@ -46,8 +46,9 @@ Support for [PyroWave](https://github.com/Themaister/pyrowave), an experimental 
 
 ### Bitrate and Error Correction
 
-- With the bitrate limit unlocked, bitrates up to 2500 Mbps; any value can be typed in.
+- Bitrates up to 1000 Mbps on the slider, with no limit to unlock; any value can be typed in.
 - An error correction setting chooses how much FEC the host sends: the host's setting, off, or a custom percentage (requires a compatible host, such as [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine#error-correction)).
+- A video send rate setting chooses how fast the host sends each frame's packets: the host's setting, or a custom rate to stay under the slowest link on the way, like a 1 Gbps adapter (requires a compatible host, such as [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine)).
 
 ### Performance Stats Overlay
 

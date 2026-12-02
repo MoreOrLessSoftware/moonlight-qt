@@ -18,7 +18,6 @@
 #define SER_HEIGHT "height"
 #define SER_FPS "fps"
 #define SER_BITRATE "bitrate"
-#define SER_UNLOCK_BITRATE "unlockbitrate"
 #define SER_AUTOADJUSTBITRATE "autoadjustbitrate"
 #define SER_FULLSCREEN "fullscreen"
 #define SER_VSYNC "vsync"
@@ -154,7 +153,6 @@ void StreamingPreferences::reload()
     enableYUV444 = settings.value(SER_YUV444, false).toBool();
     bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444,
                                                                 settings.value(SER_VIDEOCFG, VCC_AUTO).toInt())).toInt();
-    unlockBitrate = settings.value(SER_UNLOCK_BITRATE, false).toBool();
     autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
     enableVsync = settings.value(SER_VSYNC, true).toBool();
     gameOptimizations = settings.value(SER_GAMEOPTS, true).toBool();
@@ -378,7 +376,6 @@ void StreamingPreferences::save()
     settings.setValue(SER_HEIGHT, height);
     settings.setValue(SER_FPS, fps);
     settings.setValue(SER_BITRATE, bitrateKbps);
-    settings.setValue(SER_UNLOCK_BITRATE, unlockBitrate);
     settings.setValue(SER_AUTOADJUSTBITRATE, autoAdjustBitrate);
     settings.setValue(SER_VSYNC, enableVsync);
     settings.setValue(SER_GAMEOPTS, gameOptimizations);
@@ -501,7 +498,6 @@ struct VideoPreset
     int height;
     int fps;
     int bitrateKbps;
-    bool unlockBitrate;
     bool autoAdjustBitrate;
     bool enableVsync;
     bool framePacing;
@@ -515,7 +511,7 @@ struct VideoPreset
     bool sameSettingsAs(const VideoPreset& other) const
     {
         return width == other.width && height == other.height && fps == other.fps &&
-               bitrateKbps == other.bitrateKbps && unlockBitrate == other.unlockBitrate &&
+               bitrateKbps == other.bitrateKbps &&
                enableVsync == other.enableVsync && framePacing == other.framePacing &&
                videoCodecConfig == other.videoCodecConfig && enableHdr == other.enableHdr &&
                enableYUV444 == other.enableYUV444 && windowMode == other.windowMode;
@@ -541,7 +537,6 @@ QList<VideoPreset> loadVideoPresets()
         preset.height = settings.value(SER_HEIGHT, 720).toInt();
         preset.fps = settings.value(SER_FPS, 60).toInt();
         preset.bitrateKbps = settings.value(SER_BITRATE, 10000).toInt();
-        preset.unlockBitrate = settings.value(SER_UNLOCK_BITRATE, false).toBool();
         preset.autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
         preset.enableVsync = settings.value(SER_VSYNC, true).toBool();
         preset.framePacing = settings.value(SER_FRAMEPACING, false).toBool();
@@ -573,7 +568,6 @@ void storeVideoPresets(const QList<VideoPreset>& presets)
         settings.setValue(SER_HEIGHT, preset.height);
         settings.setValue(SER_FPS, preset.fps);
         settings.setValue(SER_BITRATE, preset.bitrateKbps);
-        settings.setValue(SER_UNLOCK_BITRATE, preset.unlockBitrate);
         settings.setValue(SER_AUTOADJUSTBITRATE, preset.autoAdjustBitrate);
         settings.setValue(SER_VSYNC, preset.enableVsync);
         settings.setValue(SER_FRAMEPACING, preset.framePacing);
@@ -670,7 +664,6 @@ QString StreamingPreferences::matchingVideoPreset()
     current.height = height;
     current.fps = fps;
     current.bitrateKbps = bitrateKbps;
-    current.unlockBitrate = unlockBitrate;
     current.enableVsync = enableVsync;
     current.framePacing = framePacing;
     current.videoCodecConfig = videoCodecConfig;
@@ -699,7 +692,6 @@ bool StreamingPreferences::saveVideoPreset(const QString& name)
     preset.height = height;
     preset.fps = fps;
     preset.bitrateKbps = bitrateKbps;
-    preset.unlockBitrate = unlockBitrate;
     preset.autoAdjustBitrate = autoAdjustBitrate;
     preset.enableVsync = enableVsync;
     preset.framePacing = framePacing;
@@ -737,7 +729,6 @@ bool StreamingPreferences::applyVideoPreset(const QString& name)
     height = preset.height;
     fps = preset.fps;
     bitrateKbps = preset.bitrateKbps;
-    unlockBitrate = preset.unlockBitrate;
     autoAdjustBitrate = preset.autoAdjustBitrate;
     enableVsync = preset.enableVsync;
     framePacing = preset.framePacing;
@@ -748,7 +739,6 @@ bool StreamingPreferences::applyVideoPreset(const QString& name)
 
     // Notify only after every field is set, so bindings never see a half-applied preset
     emit displayModeChanged();
-    emit unlockBitrateChanged();
     emit autoAdjustBitrateChanged();
     emit bitrateChanged();
     emit enableVsyncChanged();
