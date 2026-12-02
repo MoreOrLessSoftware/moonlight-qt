@@ -796,6 +796,14 @@ bool Session::initialize(QWindow* qtWindow)
                     m_StreamConfig.fecPercentage);
     }
 
+    // Only this fork's Sunshine takes a request, and 0 leaves it to the host's setting
+    m_StreamConfig.videoSendRateMbps = m_Preferences->videoSendRateMbps;
+    if (m_StreamConfig.videoSendRateMbps > 0) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Requesting a video send rate of %d Mbps",
+                    m_StreamConfig.videoSendRateMbps);
+    }
+
     RAND_bytes(reinterpret_cast<unsigned char*>(m_StreamConfig.remoteInputAesKey),
                sizeof(m_StreamConfig.remoteInputAesKey));
 

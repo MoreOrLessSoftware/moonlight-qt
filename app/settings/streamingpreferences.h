@@ -178,6 +178,7 @@ public:
     Q_PROPERTY(int pacingSmoothingPercent MEMBER pacingSmoothingPercent NOTIFY pacingSmoothingPercentChanged)
     Q_PROPERTY(int pacingArrivalPercentile MEMBER pacingArrivalPercentile NOTIFY pacingArrivalPercentileChanged)
     Q_PROPERTY(int fecPercentage MEMBER fecPercentage NOTIFY fecPercentageChanged)
+    Q_PROPERTY(int videoSendRateMbps MEMBER videoSendRateMbps NOTIFY videoSendRateMbpsChanged)
     Q_PROPERTY(bool connectionWarnings MEMBER connectionWarnings NOTIFY connectionWarningsChanged)
     Q_PROPERTY(bool configurationWarnings MEMBER configurationWarnings NOTIFY configurationWarningsChanged)
     Q_PROPERTY(bool richPresence MEMBER richPresence NOTIFY richPresenceChanged)
@@ -247,6 +248,8 @@ public:
     int pacingArrivalPercentile;
     // Error correction to ask Sunshine for, as a percentage of each video frame, or -1 for the host's setting
     int fecPercentage;
+    // Rate in Mbps to ask Sunshine to send each video frame's packets at, or 0 for the host's setting
+    int videoSendRateMbps;
     bool connectionWarnings;
     bool configurationWarnings;
     bool richPresence;
@@ -309,6 +312,7 @@ signals:
     void pacingSmoothingPercentChanged();
     void pacingArrivalPercentileChanged();
     void fecPercentageChanged();
+    void videoSendRateMbpsChanged();
     void connectionWarningsChanged();
     void configurationWarningsChanged();
     void richPresenceChanged();

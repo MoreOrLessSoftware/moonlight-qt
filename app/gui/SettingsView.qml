@@ -2234,6 +2234,257 @@ Item {
                             }
                         }
 
+                        Row {
+                            spacing: 6
+                            width: parent.width
+
+                            Label {
+                                id: sendRateTitle
+                                anchors.verticalCenter: parent.verticalCenter
+                                // A custom rate is a link that opens sendRateDialog, to enter a rate
+                                // the slider can't reach
+                                text: StreamingPreferences.videoSendRateMbps > 0 ?
+                                          qsTr("Video send rate: %1").arg("<a href=\"#\">" + qsTr("%1 Mbps").arg(StreamingPreferences.videoSendRateMbps) + "</a>") :
+                                          qsTr("Video send rate")
+                                textFormat: Text.StyledText
+                                font.pointSize: 12
+
+                                onLinkActivated: sendRateDialog.open()
+
+                                // Focusable while it holds the link, so keyboard and gamepad navigation
+                                // can reach it. The gamepad's A button sends Space in UI nav mode.
+                                activeFocusOnTab: StreamingPreferences.videoSendRateMbps > 0
+                                Keys.onSpacePressed: sendRateDialog.openFromKeys()
+                                Keys.onReturnPressed: sendRateDialog.openFromKeys()
+                                Keys.onEnterPressed: sendRateDialog.openFromKeys()
+
+                                // Highlights the text while the label has the focus
+                                Rectangle {
+                                    z: -1
+                                    x: -4
+                                    y: -2
+                                    width: parent.contentWidth + 8
+                                    height: parent.contentHeight + 4
+                                    radius: 3
+                                    color: Material.accent
+                                    opacity: 0.25
+                                    visible: parent.activeFocus
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.NoButton
+                                    cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                }
+                            }
+
+                            // Hover shows the help, and a click (or a tap) keeps it open until clicked again
+                            Image {
+                                id: sendRateHelp
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: "qrc:/res/baseline-help_outline-24px.svg"
+                                sourceSize {
+                                    width: 18
+                                    height: 18
+                                }
+                                opacity: sendRateHelpArea.containsMouse || pinned ? 1.0 : 0.6
+
+                                property bool pinned: false
+
+                                function updateTip() {
+                                    if (sendRateHelpArea.containsMouse || pinned) {
+                                        sendRateHelpTip.open()
+                                    }
+                                    else {
+                                        sendRateHelpTip.close()
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: sendRateHelpArea
+                                    // Within the icon, so a click on it doesn't count as outside the tip's parent and close it first
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onContainsMouseChanged: parent.updateTip()
+                                    onClicked: {
+                                        parent.pinned = !parent.pinned
+                                        parent.updateTip()
+                                    }
+                                }
+
+                                ToolTip {
+                                    id: sendRateHelpTip
+                                    width: Math.min(implicitWidth, 450)
+                                    // Just above the icon, centered on it; the window's edges push it back in
+                                    x: (sendRateHelp.width - width) / 2
+                                    y: -height - 6
+                                    // Closed by a click elsewhere, it isn't kept open any more
+                                    onClosed: sendRateHelp.pinned = false
+                                    text: qsTr("How fast the host sends each video frame's packets. A faster rate gets frames here sooner, but sending faster than the slowest link on the way (such as a 1 Gbps adapter or Wi-Fi) overfills it, delaying the end of each frame or dropping it. Set it a little under that link's speed. Requires compatible host.")
+                                }
+                            }
+                        }
+
+                        NavigableDialog {
+                            id: sendRateDialog
+                            standardButtons: Dialog.Ok | Dialog.Cancel
+                            title: qsTr("Video send rate")
+
+                            // Set when the keyboard or gamepad opened the dialog, to give the
+                            // focus back to the link when it closes
+                            property bool restoreFocus: false
+
+                            function openFromKeys() {
+                                restoreFocus = true
+                                open()
+                            }
+
+                            onClosed: {
+                                if (restoreFocus) {
+                                    restoreFocus = false
+                                    // After NavigableDialog has given the focus to the stackView
+                                    Qt.callLater(function() { sendRateTitle.forceActiveFocus(Qt.TabFocus) })
+                                }
+                            }
+
+                            // In Mbps, or 0 if what was entered isn't a rate Sunshine takes (100-100000)
+                            function enteredMbps() {
+                                var text = sendRateField.text.trim()
+                                var mbps = Number(text)
+                                if (text === "" || !isFinite(mbps)) {
+                                    return 0
+                                }
+
+                                mbps = Math.round(mbps)
+                                return mbps >= 100 && mbps <= 100000 ? mbps : 0
+                            }
+
+                            function updateOkButton() {
+                                // standardButton() was added in Qt 5.10, so we must check for it first
+                                if (sendRateDialog.standardButton) {
+                                    sendRateDialog.standardButton(Dialog.Ok).enabled = enteredMbps() > 0
+                                }
+                            }
+
+                            onOpened: {
+                                sendRateField.text = StreamingPreferences.videoSendRateMbps
+
+                                // Force keyboard focus on the textbox so keyboard navigation works
+                                sendRateField.forceActiveFocus()
+                                sendRateField.selectAll()
+                                updateOkButton()
+                            }
+
+                            onAccepted: {
+                                var mbps = enteredMbps()
+                                if (mbps <= 0) {
+                                    return
+                                }
+
+                                StreamingPreferences.videoSendRateMbps = mbps
+                                sendRateRow.lastCustomSendRate = mbps
+
+                                // The slider shows its end if the rate is past it
+                                sendRateSlider.value = mbps
+                            }
+
+                            ColumnLayout {
+                                Label {
+                                    text: qsTr("Enter a send rate in Mbps (100-100000):")
+                                    font.bold: true
+                                }
+
+                                TextField {
+                                    id: sendRateField
+                                    Layout.minimumWidth: 200
+                                    Layout.maximumWidth: 200
+                                    focus: true
+                                    inputMethodHints: Qt.ImhDigitsOnly
+
+                                    onTextChanged: sendRateDialog.updateOkButton()
+
+                                    Keys.onReturnPressed: {
+                                        if (sendRateDialog.enteredMbps() > 0) {
+                                            sendRateDialog.accept()
+                                        }
+                                    }
+
+                                    Keys.onEnterPressed: {
+                                        if (sendRateDialog.enteredMbps() > 0) {
+                                            sendRateDialog.accept()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row {
+                            id: sendRateRow
+                            spacing: 5
+                            width: parent.width
+
+                            // Restored when switching back to Custom from Host setting
+                            property int lastCustomSendRate: 900
+
+                            AutoResizingComboBox {
+                                id: sendRateComboBox
+                                textRole: "text"
+                                model: ListModel {
+                                    ListElement { text: qsTr("Host setting") }
+                                    ListElement { text: qsTr("Custom") }
+                                }
+
+                                currentIndex: StreamingPreferences.videoSendRateMbps > 0 ? 1 : 0
+
+                                Component.onCompleted: recalculateWidth()
+
+                                // ::onActivated must be used, as it only listens for when the index is changed by a human
+                                onActivated: {
+                                    recalculateWidth()
+                                    if (currentIndex === 0) {
+                                        StreamingPreferences.videoSendRateMbps = 0
+                                    }
+                                    else {
+                                        StreamingPreferences.videoSendRateMbps = parent.lastCustomSendRate
+                                    }
+                                }
+
+                                ToolTip.delay: 1000
+                                ToolTip.timeout: 5000
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Host setting leaves it to the host. Custom sends at the chosen rate.")
+                            }
+
+                            Slider {
+                                id: sendRateSlider
+                                visible: sendRateComboBox.currentIndex === 1
+                                anchors.verticalCenter: sendRateComboBox.verticalCenter
+
+                                // A rate entered in sendRateDialog can be past the end, which the
+                                // slider shows at its end
+                                value: Math.max(100, Math.min(2500, StreamingPreferences.videoSendRateMbps))
+
+                                stepSize: 50
+                                from: 100
+                                to: 2500
+
+                                snapMode: "SnapOnRelease"
+                                width: Math.min(250, Math.max(0, parent.width - sendRateComboBox.width - parent.spacing))
+
+                                onMoved: {
+                                    var mbps = Math.round(value / 50) * 50
+                                    parent.lastCustomSendRate = mbps
+                                    StreamingPreferences.videoSendRateMbps = mbps
+                                }
+
+                                ToolTip.delay: 1000
+                                ToolTip.timeout: 5000
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Keep it well above the stream's bitrate: it's the rate within each frame, not the stream's average.")
+                            }
+                        }
+
                         CheckBox {
                             id: unlockBitrate
                             width: parent.width

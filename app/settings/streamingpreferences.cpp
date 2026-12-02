@@ -41,6 +41,12 @@
 #define SER_PACINGSMOOTHING "pacingsmoothing"
 #define SER_PACINGPERCENTILE "pacingpercentile"
 #define SER_FECPERCENT "fecpercent"
+#define SER_VIDEOSENDRATE "videosendrate"
+
+// The video send rates Sunshine takes (its video_send_rate range)
+#define MIN_VIDEO_SEND_RATE_MBPS 100
+#define MAX_VIDEO_SEND_RATE_MBPS 100000
+
 #define SER_CONNWARNINGS "connwarnings"
 #define SER_CONFWARNINGS "confwarnings"
 #define SER_UIDISPLAYMODE "uidisplaymode"
@@ -163,6 +169,11 @@ void StreamingPreferences::reload()
     pacingSmoothingPercent = settings.value(SER_PACINGSMOOTHING, 50).toInt();
     pacingArrivalPercentile = settings.value(SER_PACINGPERCENTILE, 97).toInt();
     fecPercentage = settings.value(SER_FECPERCENT, -1).toInt();
+    videoSendRateMbps = settings.value(SER_VIDEOSENDRATE, 0).toInt();
+    if (videoSendRateMbps < MIN_VIDEO_SEND_RATE_MBPS || videoSendRateMbps > MAX_VIDEO_SEND_RATE_MBPS) {
+        // Sunshine takes 100-100000 Mbps; anything else leaves it to the host
+        videoSendRateMbps = 0;
+    }
     connectionWarnings = settings.value(SER_CONNWARNINGS, true).toBool();
     configurationWarnings = settings.value(SER_CONFWARNINGS, true).toBool();
     richPresence = settings.value(SER_RICHPRESENCE, true).toBool();
@@ -382,6 +393,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_PACINGSMOOTHING, pacingSmoothingPercent);
     settings.setValue(SER_PACINGPERCENTILE, pacingArrivalPercentile);
     settings.setValue(SER_FECPERCENT, fecPercentage);
+    settings.setValue(SER_VIDEOSENDRATE, videoSendRateMbps);
     settings.setValue(SER_CONNWARNINGS, connectionWarnings);
     settings.setValue(SER_CONFWARNINGS, configurationWarnings);
     settings.setValue(SER_RICHPRESENCE, richPresence);
