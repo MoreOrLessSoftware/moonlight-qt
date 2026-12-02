@@ -2027,6 +2027,141 @@ Item {
                 }
 
                 GroupBox {
+                    id: perfStatsGroupBox
+                    width: (parent.width - (parent.leftPadding + parent.rightPadding))
+                    padding: 12
+                    title: "<font color=\"skyblue\">" + qsTr("Performance Stats") + "</font>"
+                    font.pointSize: 12
+
+                    Column {
+                        anchors.fill: parent
+                        spacing: 5
+
+                        // The color goes below the mode where the two don't fit side by side
+                        Flow {
+                            spacing: 5
+                            width: parent.width
+
+                            AutoResizingComboBox {
+                                id: perfOverlayModeComboBox
+                                textRole: "text"
+                                model: ListModel {
+                                    id: perfOverlayModeListModel
+                                    ListElement {
+                                        text: qsTr("Off")
+                                        val: StreamingPreferences.POM_OFF
+                                    }
+                                    ListElement {
+                                        text: qsTr("Minimal")
+                                        val: StreamingPreferences.POM_MINIMAL
+                                    }
+                                    ListElement {
+                                        text: qsTr("Minimal (with total latency)")
+                                        val: StreamingPreferences.POM_MINIMAL_LATENCY
+                                    }
+                                    ListElement {
+                                        text: qsTr("Compact")
+                                        val: StreamingPreferences.POM_COMPACT
+                                    }
+                                    ListElement {
+                                        text: qsTr("Compact (with total latency)")
+                                        val: StreamingPreferences.POM_COMPACT_LATENCY
+                                    }
+                                    ListElement {
+                                        text: qsTr("Basic")
+                                        val: StreamingPreferences.POM_BASIC
+                                    }
+                                    ListElement {
+                                        text: qsTr("Detailed")
+                                        val: StreamingPreferences.POM_DETAILED
+                                    }
+                                    ListElement {
+                                        text: qsTr("Detailed (offset from top)")
+                                        val: StreamingPreferences.POM_DETAILED_OFFSET
+                                    }
+                                }
+
+                                Component.onCompleted: {
+                                    currentIndex = 0
+                                    for (var i = 0; i < perfOverlayModeListModel.count; i++) {
+                                        if (perfOverlayModeListModel.get(i).val === StreamingPreferences.perfOverlayMode) {
+                                            currentIndex = i
+                                            break
+                                        }
+                                    }
+                                    recalculateWidth()
+                                }
+
+                                // ::onActivated must be used, as it only listens for when the index is changed by a human
+                                onActivated: {
+                                    StreamingPreferences.perfOverlayMode = perfOverlayModeListModel.get(currentIndex).val
+                                }
+
+                                ToolTip.delay: 1000
+                                ToolTip.timeout: 5000
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Display real-time stream performance information while streaming.") + "\n\n" +
+                                              qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+S or Select+L1+R1+X.") + "\n\n" +
+                                              qsTr("The performance overlay is not supported on Steam Link or Raspberry Pi.")
+                            }
+
+                            AutoResizingComboBox {
+                                id: overlayColorComboBox
+                                textRole: "text"
+                                model: ListModel {
+                                    id: overlayColorListModel
+                                    ListElement {
+                                        text: qsTr("Yellow")
+                                        val: StreamingPreferences.OC_YELLOW
+                                    }
+                                    ListElement {
+                                        text: qsTr("Red")
+                                        val: StreamingPreferences.OC_RED
+                                    }
+                                    ListElement {
+                                        text: qsTr("Blue")
+                                        val: StreamingPreferences.OC_BLUE
+                                    }
+                                    ListElement {
+                                        text: qsTr("Green")
+                                        val: StreamingPreferences.OC_GREEN
+                                    }
+                                    ListElement {
+                                        text: qsTr("Magenta")
+                                        val: StreamingPreferences.OC_MAGENTA
+                                    }
+                                    ListElement {
+                                        text: qsTr("Cyan")
+                                        val: StreamingPreferences.OC_CYAN
+                                    }
+                                }
+
+                                Component.onCompleted: {
+                                    currentIndex = 0
+                                    for (var i = 0; i < overlayColorListModel.count; i++) {
+                                        if (overlayColorListModel.get(i).val === StreamingPreferences.overlayColor) {
+                                            currentIndex = i
+                                            break
+                                        }
+                                    }
+                                    recalculateWidth()
+                                }
+
+                                // ::onActivated must be used, as it only listens for when the index is changed by a human
+                                onActivated: {
+                                    StreamingPreferences.overlayColor = overlayColorListModel.get(currentIndex).val
+                                }
+
+                                ToolTip.delay: 1000
+                                ToolTip.timeout: 5000
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Color of the performance stats text")
+                            }
+                        }
+                    }
+                }
+
+                GroupBox {
                     id: advancedSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
                     padding: 12
@@ -2646,135 +2781,6 @@ Item {
                                 ToolTip.timeout: 5000
                                 ToolTip.visible: hovered
                                 ToolTip.text: qsTr("Keep it well above the stream's bitrate: it's the rate within each frame, not the stream's average.")
-                            }
-                        }
-
-                        Label {
-                            width: parent.width
-                            text: qsTr("Performance stats")
-                            font.pointSize: 12
-                            wrapMode: Text.Wrap
-                        }
-
-                        // The color goes below the mode where the two don't fit side by side
-                        Flow {
-                            spacing: 5
-                            width: parent.width
-
-                            AutoResizingComboBox {
-                                id: perfOverlayModeComboBox
-                                textRole: "text"
-                                model: ListModel {
-                                    id: perfOverlayModeListModel
-                                    ListElement {
-                                        text: qsTr("Off")
-                                        val: StreamingPreferences.POM_OFF
-                                    }
-                                    ListElement {
-                                        text: qsTr("Minimal")
-                                        val: StreamingPreferences.POM_MINIMAL
-                                    }
-                                    ListElement {
-                                        text: qsTr("Minimal (with total latency)")
-                                        val: StreamingPreferences.POM_MINIMAL_LATENCY
-                                    }
-                                    ListElement {
-                                        text: qsTr("Compact")
-                                        val: StreamingPreferences.POM_COMPACT
-                                    }
-                                    ListElement {
-                                        text: qsTr("Compact (with total latency)")
-                                        val: StreamingPreferences.POM_COMPACT_LATENCY
-                                    }
-                                    ListElement {
-                                        text: qsTr("Basic")
-                                        val: StreamingPreferences.POM_BASIC
-                                    }
-                                    ListElement {
-                                        text: qsTr("Detailed")
-                                        val: StreamingPreferences.POM_DETAILED
-                                    }
-                                    ListElement {
-                                        text: qsTr("Detailed (offset from top)")
-                                        val: StreamingPreferences.POM_DETAILED_OFFSET
-                                    }
-                                }
-
-                                Component.onCompleted: {
-                                    currentIndex = 0
-                                    for (var i = 0; i < perfOverlayModeListModel.count; i++) {
-                                        if (perfOverlayModeListModel.get(i).val === StreamingPreferences.perfOverlayMode) {
-                                            currentIndex = i
-                                            break
-                                        }
-                                    }
-                                    recalculateWidth()
-                                }
-
-                                // ::onActivated must be used, as it only listens for when the index is changed by a human
-                                onActivated: {
-                                    StreamingPreferences.perfOverlayMode = perfOverlayModeListModel.get(currentIndex).val
-                                }
-
-                                ToolTip.delay: 1000
-                                ToolTip.timeout: 5000
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Display real-time stream performance information while streaming.") + "\n\n" +
-                                              qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+S or Select+L1+R1+X.") + "\n\n" +
-                                              qsTr("The performance overlay is not supported on Steam Link or Raspberry Pi.")
-                            }
-
-                            AutoResizingComboBox {
-                                id: overlayColorComboBox
-                                textRole: "text"
-                                model: ListModel {
-                                    id: overlayColorListModel
-                                    ListElement {
-                                        text: qsTr("Yellow")
-                                        val: StreamingPreferences.OC_YELLOW
-                                    }
-                                    ListElement {
-                                        text: qsTr("Red")
-                                        val: StreamingPreferences.OC_RED
-                                    }
-                                    ListElement {
-                                        text: qsTr("Blue")
-                                        val: StreamingPreferences.OC_BLUE
-                                    }
-                                    ListElement {
-                                        text: qsTr("Green")
-                                        val: StreamingPreferences.OC_GREEN
-                                    }
-                                    ListElement {
-                                        text: qsTr("Magenta")
-                                        val: StreamingPreferences.OC_MAGENTA
-                                    }
-                                    ListElement {
-                                        text: qsTr("Cyan")
-                                        val: StreamingPreferences.OC_CYAN
-                                    }
-                                }
-
-                                Component.onCompleted: {
-                                    currentIndex = 0
-                                    for (var i = 0; i < overlayColorListModel.count; i++) {
-                                        if (overlayColorListModel.get(i).val === StreamingPreferences.overlayColor) {
-                                            currentIndex = i
-                                            break
-                                        }
-                                    }
-                                    recalculateWidth()
-                                }
-
-                                // ::onActivated must be used, as it only listens for when the index is changed by a human
-                                onActivated: {
-                                    StreamingPreferences.overlayColor = overlayColorListModel.get(currentIndex).val
-                                }
-
-                                ToolTip.delay: 1000
-                                ToolTip.timeout: 5000
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Color of the performance stats text")
                             }
                         }
                     }
