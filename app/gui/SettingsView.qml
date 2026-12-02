@@ -1637,7 +1637,7 @@ Item {
                                             val: StreamingPreferences.VCC_FORCE_AV1
                                         }
                                         ListElement {
-                                            text: qsTr("PyroWave (Experimental)")
+                                            text: qsTr("PyroWave")
                                             val: StreamingPreferences.VCC_FORCE_PYROWAVE
                                         }
                                     }
