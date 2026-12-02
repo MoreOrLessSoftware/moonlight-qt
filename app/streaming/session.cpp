@@ -2181,6 +2181,10 @@ void Session::exec()
     // The PyroWave late frames setting only applies to PyroWave
     m_OverlayMenu.setShowLateFrames(m_Preferences->videoCodecConfig == StreamingPreferences::VCC_FORCE_PYROWAVE);
 
+    // With the quit app after the stream setting (or --quit-after), Quit Session is the
+    // main button and Disconnect is on the page it opens
+    m_OverlayMenu.setQuitIsDefault(m_Preferences->quitAppAfter);
+
     // The host may send no new frames while the menu changes, as on a desktop that isn't
     // changing. The lock is recursive, and the menu is also drawn while it's held for a new
     // decoder (which has no frame to draw again yet).

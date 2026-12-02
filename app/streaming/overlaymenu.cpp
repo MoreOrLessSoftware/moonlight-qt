@@ -31,6 +31,7 @@ OverlayMenu::OverlayMenu(Overlay::OverlayManager& overlays) :
     m_Open(false),
     m_ShowJitterTolerance(false),
     m_ShowLateFrames(false),
+    m_QuitIsDefault(false),
     m_ShowGamepadButtons(true),
     m_DisconnectPage(false),
     m_OptionsAction(ActionNone),
@@ -74,6 +75,11 @@ void OverlayMenu::setShowJitterTolerance(bool show)
 void OverlayMenu::setShowLateFrames(bool show)
 {
     m_ShowLateFrames = show;
+}
+
+void OverlayMenu::setQuitIsDefault(bool quitIsDefault)
+{
+    m_QuitIsDefault = quitIsDefault;
 }
 
 void OverlayMenu::setHostCommands(const QVector<QPair<QString, QString>>& commands, const QVector<HostGroup>& groups)
@@ -195,7 +201,7 @@ bool OverlayMenu::open(SDL_Window* window)
     m_DisconnectPage = false;
     buildItems();
 
-    // Disconnect, the bottom of the column, starts out selected
+    // The bottom of the column (Disconnect, or Quit Session) starts out selected
     m_Region = RegionColumn;
     m_ColumnIndex = m_Column.size() - 1;
     m_RowIndex = 0;
@@ -357,10 +363,13 @@ void OverlayMenu::buildItems()
     }
 
     if (m_DisconnectPage) {
-        // Disconnect stays last, where the button that opened this page was, so a repeated
-        // press can only land on the choice that leaves the game running
-        m_Column.append({ ActionQuit, "power_settings_new", QCoreApplication::translate("OverlayMenu", "Quit Session") });
-        m_Column.append({ ActionDisconnect, "desktop_access_disabled", QCoreApplication::translate("OverlayMenu", "Disconnect") });
+        // The default way to end the stream stays last, where the button that opened this
+        // page was, so a repeated press lands on it. That's Disconnect, which leaves the game
+        // running, unless the settings quit the game anyway.
+        Item quit = { ActionQuit, "power_settings_new", QCoreApplication::translate("OverlayMenu", "Quit Session") };
+        Item disconnect = { ActionDisconnect, "desktop_access_disabled", QCoreApplication::translate("OverlayMenu", "Disconnect") };
+        m_Column.append(m_QuitIsDefault ? disconnect : quit);
+        m_Column.append(m_QuitIsDefault ? quit : disconnect);
         m_Row.append({ ActionBack, "arrow_back", QCoreApplication::translate("OverlayMenu", "Back (B)") });
         applyMessage();
         return;
@@ -379,7 +388,12 @@ void OverlayMenu::buildItems()
     if (m_ShowLateFrames) {
         m_Column.append({ ActionLateFrames, "blur_on", QCoreApplication::translate("OverlayMenu", "Late Frames") });
     }
-    m_Column.append({ ActionDisconnectPage, "desktop_access_disabled", QCoreApplication::translate("OverlayMenu", "Disconnect") });
+    if (m_QuitIsDefault) {
+        m_Column.append({ ActionDisconnectPage, "power_settings_new", QCoreApplication::translate("OverlayMenu", "Quit Session") });
+    }
+    else {
+        m_Column.append({ ActionDisconnectPage, "desktop_access_disabled", QCoreApplication::translate("OverlayMenu", "Disconnect") });
+    }
 
     // The row, left to right: custom commands, the host's commands, the host's groups, then
     // Close
@@ -430,7 +444,7 @@ void OverlayMenu::navigate(Direction direction)
             setColumnIndex((m_ColumnIndex - 1 + m_Column.size()) % m_Column.size());
         }
         else if (isOnMainButtons()) {
-            // Up from the row goes to the button above Disconnect
+            // Up from the row goes to the button above the last
             setColumnIndex(m_Column.size() >= 2 ? m_Column.size() - 2 : 0);
         }
         else {
@@ -454,7 +468,7 @@ void OverlayMenu::navigate(Direction direction)
                 setRowIndex(m_RowIndex - 1);
             }
             else {
-                // Left from the start of the row goes back to Disconnect
+                // Left from the start of the row goes back to the last button
                 setColumnIndex(m_Column.size() - 1);
             }
         }
@@ -474,7 +488,7 @@ void OverlayMenu::navigate(Direction direction)
             setRowIndex(m_RowIndex + 1);
         }
         else {
-            // Right from the end of the row wraps to Disconnect
+            // Right from the end of the row wraps to the last button
             setColumnIndex(m_Column.size() - 1);
         }
         break;

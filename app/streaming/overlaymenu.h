@@ -37,7 +37,8 @@ public:
         ActionClose,
         // Back from another page to the main buttons
         ActionBack,
-        // Opens the page with Quit Session and Disconnect
+        // Opens the page with Quit Session and Disconnect (the button is Quit Session when
+        // quitting is the default, see setQuitIsDefault())
         ActionDisconnectPage,
         // Custom command n is ActionCustomBase + n
         ActionCustomBase = 100,
@@ -90,6 +91,12 @@ public:
     // the menu opens.
     void setShowLateFrames(bool show);
 
+    // Whether ending the stream quits the app on the host anyway (the quit app after the
+    // stream setting, or --quit-after). Quit Session then takes Disconnect's place: it's the
+    // main button, and the last on the page it opens, where the selection starts. Takes effect
+    // the next time the menu opens.
+    void setQuitIsDefault(bool quitIsDefault);
+
     // The host's commands, along the row after the custom commands, and its groups, as
     // buttons after those that open a page of their commands. An open menu shows them at once,
     // keeping the selected button where it can.
@@ -126,7 +133,8 @@ public:
     // The host group whose commands are showing, or -1
     int getGroup() const { return m_Group; }
 
-    // Shows Quit Session and Disconnect in place of the main buttons, with Disconnect selected.
+    // Shows Quit Session and Disconnect in place of the main buttons, with the last selected
+    // (Disconnect, or Quit Session if quitting is the default).
     // Back returns to the main buttons.
     void showDisconnectPage();
 
@@ -180,6 +188,7 @@ private:
     bool m_Open;
     bool m_ShowJitterTolerance;
     bool m_ShowLateFrames;
+    bool m_QuitIsDefault;
     bool m_ShowGamepadButtons;
     // Quit Session and Disconnect are showing in place of the main buttons. Quitting closes the
     // game on the host, losing anything unsaved, so getting to it takes this extra step.

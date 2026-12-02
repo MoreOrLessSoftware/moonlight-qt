@@ -16,7 +16,7 @@ An in-stream menu, drawn over the stream without interrupting it.
 - Custom commands: buttons that press key combinations on the host, set up in the settings with a key recorder and an icon chooser.
 - Host commands: MoreOrLessSoftware Sunshine hosts can define their own [client commands](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/client_commands.md), including groups for the program in the foreground, and commands added by [plugins](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/plugins.md). They appear in the menu automatically.
 - With PyroWave, Late Frames changes how frames that aren't all here when they're due are shown, for the rest of the session.
-- Disconnect and Quit Session.
+- Disconnect and Quit Session. With the setting to quit the app on the host after the stream (or `--quit-after`), Quit Session is the main button and Disconnect is behind it.
 
 [![Overlay Menu](./screenshots/v1.0.0/overlay_menu.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.0.0/overlay_menu.webp)
 
