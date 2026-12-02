@@ -1993,103 +1993,119 @@ Item {
                             ToolTip.text: qsTr("Tearing gives the lowest latency and is rarely visible on a variable refresh rate display. Frames are presented tear-free once the stream reaches this share of your display's refresh rate. Default: Never.")
                         }
 
-                        Label {
+                        // Cadence smoothing goes beside the jitter tolerance, or below it where
+                        // the two don't fit side by side
+                        Flow {
+                            id: pacingFlow
+                            spacing: 5
                             width: parent.width
-                            enabled: framePacingCheck.checked
-                            text: qsTr("Cadence smoothing")
-                            font.pointSize: 12
-                            wrapMode: Text.Wrap
-                        }
 
-                        AutoResizingComboBox {
-                            function createModel() {
-                                var model = Qt.createQmlObject('import QtQuick 2.0; ListModel {}', parent, '')
+                            Column {
+                                spacing: 5
 
-                                model.append({ text: qsTr("On"), val: 50 })
-                                model.append({ text: qsTr("Off"), val: 100 })
-
-                                return model
-                            }
-
-                            function reinitialize() {
-                                model = createModel()
-
-                                // Any gain below 100% is On, including the old Light and Strong
-                                currentIndex = StreamingPreferences.pacingSmoothingPercent >= 100 ? 1 : 0
-
-                                activated(currentIndex)
-                            }
-
-                            Component.onCompleted: {
-                                reinitialize()
-                                languageChanged.connect(reinitialize)
-                            }
-
-                            id: pacingSmoothingComboBox
-                            enabled: framePacingCheck.checked
-                            hoverEnabled: true
-                            textRole: "text"
-                            onActivated: {
-                                StreamingPreferences.pacingSmoothingPercent = model.get(currentIndex).val
-                            }
-
-                            ToolTip.delay: 1000
-                            ToolTip.timeout: 5000
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Irons out jitter in the host's frame timing, including hosts that only time their frames to the nearest few milliseconds. Off follows the host's timing exactly. Default: On.")
-                        }
-
-                        Label {
-                            width: parent.width
-                            enabled: framePacingCheck.checked
-                            text: qsTr("Network jitter tolerance")
-                            font.pointSize: 12
-                            wrapMode: Text.Wrap
-                        }
-
-                        AutoResizingComboBox {
-                            function createModel() {
-                                var model = Qt.createQmlObject('import QtQuick 2.0; ListModel {}', parent, '')
-
-                                model.append({ text: qsTr("Lowest latency"), val: 90 })
-                                model.append({ text: qsTr("Balanced (Recommended)"), val: 97 })
-                                model.append({ text: qsTr("Smoothest"), val: 99 })
-
-                                return model
-                            }
-
-                            function reinitialize() {
-                                model = createModel()
-                                currentIndex = 0
-
-                                var saved = StreamingPreferences.pacingArrivalPercentile
-                                for (var i = 0; i < model.count; i++) {
-                                    if (saved === model.get(i).val) {
-                                        currentIndex = i
-                                        break
-                                    }
+                                Label {
+                                    enabled: framePacingCheck.checked
+                                    text: qsTr("Network jitter tolerance")
+                                    font.pointSize: 12
                                 }
 
-                                activated(currentIndex)
+                                AutoResizingComboBox {
+                                    function createModel() {
+                                        var model = Qt.createQmlObject('import QtQuick 2.0; ListModel {}', parent, '')
+
+                                        model.append({ text: qsTr("Lowest latency"), val: 90 })
+                                        model.append({ text: qsTr("Balanced (Recommended)"), val: 97 })
+                                        model.append({ text: qsTr("Smoothest"), val: 99 })
+
+                                        return model
+                                    }
+
+                                    function reinitialize() {
+                                        model = createModel()
+                                        currentIndex = 0
+
+                                        var saved = StreamingPreferences.pacingArrivalPercentile
+                                        for (var i = 0; i < model.count; i++) {
+                                            if (saved === model.get(i).val) {
+                                                currentIndex = i
+                                                break
+                                            }
+                                        }
+
+                                        activated(currentIndex)
+                                    }
+
+                                    Component.onCompleted: {
+                                        reinitialize()
+                                        languageChanged.connect(reinitialize)
+                                    }
+
+                                    id: pacingJitterComboBox
+                                    // The column is only as wide as its widest child, so cap at the row's width
+                                    maximumWidth: pacingFlow.width
+                                    enabled: framePacingCheck.checked
+                                    hoverEnabled: true
+                                    textRole: "text"
+                                    onActivated: {
+                                        StreamingPreferences.pacingArrivalPercentile = model.get(currentIndex).val
+                                    }
+
+                                    ToolTip.delay: 1000
+                                    ToolTip.timeout: 5000
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("How long frames wait for late arrivals from the network. Lowest latency shows frames sooner but more of them arrive after their turn; smoothest waits longer so fewer do. Default: Balanced.")
+                                }
                             }
 
-                            Component.onCompleted: {
-                                reinitialize()
-                                languageChanged.connect(reinitialize)
-                            }
+                            Column {
+                                spacing: 5
 
-                            id: pacingJitterComboBox
-                            enabled: framePacingCheck.checked
-                            hoverEnabled: true
-                            textRole: "text"
-                            onActivated: {
-                                StreamingPreferences.pacingArrivalPercentile = model.get(currentIndex).val
-                            }
+                                Label {
+                                    enabled: framePacingCheck.checked
+                                    text: qsTr("Cadence smoothing")
+                                    font.pointSize: 12
+                                }
 
-                            ToolTip.delay: 1000
-                            ToolTip.timeout: 5000
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("How long frames wait for late arrivals from the network. Lowest latency shows frames sooner but more of them arrive after their turn; smoothest waits longer so fewer do. Default: Balanced.")
+                                AutoResizingComboBox {
+                                    function createModel() {
+                                        var model = Qt.createQmlObject('import QtQuick 2.0; ListModel {}', parent, '')
+
+                                        model.append({ text: qsTr("On"), val: 50 })
+                                        model.append({ text: qsTr("Off"), val: 100 })
+
+                                        return model
+                                    }
+
+                                    function reinitialize() {
+                                        model = createModel()
+
+                                        // Any gain below 100% is On, including the old Light and Strong
+                                        currentIndex = StreamingPreferences.pacingSmoothingPercent >= 100 ? 1 : 0
+
+                                        activated(currentIndex)
+                                    }
+
+                                    Component.onCompleted: {
+                                        reinitialize()
+                                        languageChanged.connect(reinitialize)
+                                    }
+
+                                    id: pacingSmoothingComboBox
+                                    // The column is only as wide as its widest child, so cap at the row's width
+                                    maximumWidth: pacingFlow.width
+                                    enabled: framePacingCheck.checked
+                                    hoverEnabled: true
+                                    textRole: "text"
+                                    onActivated: {
+                                        StreamingPreferences.pacingSmoothingPercent = model.get(currentIndex).val
+                                    }
+
+                                    ToolTip.delay: 1000
+                                    ToolTip.timeout: 5000
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Irons out jitter in the host's frame timing, including hosts that only time their frames to the nearest few milliseconds. Off follows the host's timing exactly. Default: On.")
+                                }
+                            }
                         }
                     }
                 }
