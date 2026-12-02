@@ -1853,19 +1853,13 @@ Item {
                     id: framePacingGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
                     padding: 12
-                    title: "<font color=\"skyblue\">" + qsTr("Frame Pacing") + "</font>"
+                    // Says when Frame pacing is off in Video Settings, where these settings don't apply
+                    title: "<font color=\"skyblue\">" + (framePacingCheck.checked ? qsTr("Frame Pacing") : qsTr("Frame Pacing (not enabled)")) + "</font>"
                     font.pointSize: 12
 
                     Column {
                         anchors.fill: parent
                         spacing: 5
-
-                        Label {
-                            width: parent.width
-                            text: qsTr("These settings apply when Frame pacing is enabled in Video Settings.")
-                            font.pointSize: 12
-                            wrapMode: Text.Wrap
-                        }
 
                         Label {
                             width: parent.width
