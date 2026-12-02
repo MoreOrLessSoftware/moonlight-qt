@@ -836,6 +836,8 @@ void FFmpegVideoDecoder::addVideoStats(VIDEO_STATS& src, VIDEO_STATS& dst)
     dst.totalFrames += src.totalFrames;
     dst.networkDroppedFrames += src.networkDroppedFrames;
     dst.pacerDroppedFrames += src.pacerDroppedFrames;
+    dst.partialLostFrames += src.partialLostFrames;
+    dst.partialLateFrames += src.partialLateFrames;
     dst.totalReassemblyTimeUs += src.totalReassemblyTimeUs;
     dst.totalDecodeTimeUs += src.totalDecodeTimeUs;
     dst.totalPacerTimeUs += src.totalPacerTimeUs;
@@ -994,6 +996,13 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
     // add up to it. See Pacer::countFrameStats().
     double clientFrames = qMax<uint32_t>(1, stats.framesWithClientLatency);
 
+    // PyroWave's partial frames: those that lost packets as a share of the frames the host
+    // sent, like the network drops, and those cut short at their deadline as a share of the
+    // frames that arrived, which are the ones the deadline judged
+    bool pyrowave = (m_VideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) != 0;
+    double partialLostPercent = stats.totalFrames != 0 ? (double)stats.partialLostFrames / stats.totalFrames * 100 : 0;
+    double partialLatePercent = stats.receivedFrames != 0 ? (double)stats.partialLateFrames / stats.receivedFrames * 100 : 0;
+
     double captureToPresentMs = 0;
     if (stats.framesWithCaptureToPresent != 0) {
         // Frames measured with clock sync include the network transit. For the rest, from
@@ -1032,6 +1041,9 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
             items.append(QString::asprintf("Drop/jitter: %.2f%%/%.2f%%",
                                            (float)stats.networkDroppedFrames / stats.totalFrames * 100,
                                            (float)stats.pacerDroppedFrames / stats.decodedFrames * 100));
+            if (pyrowave) {
+                items.append(QString::asprintf("Cut: %.1f%%", partialLatePercent));
+            }
             if (stats.lastRtt != 0) {
                 items.append(QString::asprintf("Net: %u/%u", stats.lastRtt, stats.lastRttVariance));
             }
@@ -1139,10 +1151,20 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
             snprintf(rttString, sizeof(rttString), "N/A");
         }
 
+        // PyroWave's partial frames, in Detailed only: those that lost packets with the network
+        // drops, and those cut short at their deadline with the pacer's drops
+        char partialLostString[32] = "";
+        char partialLateString[32] = "";
+        if (pyrowave && !basic) {
+            snprintf(partialLostString, sizeof(partialLostString), " (partial: %.2f%%)", partialLostPercent);
+            snprintf(partialLateString, sizeof(partialLateString), " (cut short: %.2f%%)", partialLatePercent);
+        }
+
         if (basic) {
             ret = snprintf(&output[offset],
                            length - offset,
-                           "Network drop/jitter: %.2f%% / %.2f%%\n"
+                           "Network drop: %.2f%%\n"
+                           "Pacing jitter: %.2f%%\n"
                            "Network latency: %s\n"
                            "Decoding time: %.2f ms\n",
                            (float)stats.networkDroppedFrames / stats.totalFrames * 100,
@@ -1153,13 +1175,16 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         else {
             ret = snprintf(&output[offset],
                            length - offset,
-                           "Network drop/jitter: %.2f%% / %.2f%%\n"
+                           "Network drop: %.2f%%%s\n"
+                           "Pacing jitter: %.2f%%%s\n"
                            "Network latency: %s\n"
                            "Frame receive time: %.2f ms%s\n"
                            "Decoding time: %.2f ms\n"
                            "Frame queue/render: %.2f / %.2f ms\n",
                            (float)stats.networkDroppedFrames / stats.totalFrames * 100,
+                           partialLostString,
                            (float)stats.pacerDroppedFrames / stats.decodedFrames * 100,
+                           partialLateString,
                            rttString,
                            // From the host's finish to the last packet, or first packet to last
                            // without clock sync. See Pacer::countFrameStats().
@@ -2719,6 +2744,16 @@ void FFmpegVideoDecoder::recordReceivedFrame(PDECODE_UNIT du)
         m_ActiveWndVideoStats.networkDroppedFrames += du->frameNumber - (m_LastFrameNumber + 1);
         m_ActiveWndVideoStats.totalFrames += du->frameNumber - (m_LastFrameNumber + 1);
         m_LastFrameNumber = du->frameNumber;
+    }
+
+    // Only PyroWave frames arrive partial
+    if (du->partialFrame) {
+        if (du->partialLate) {
+            m_ActiveWndVideoStats.partialLateFrames++;
+        }
+        else {
+            m_ActiveWndVideoStats.partialLostFrames++;
+        }
     }
 
     m_BwTracker.AddBytes(du->fullLength);

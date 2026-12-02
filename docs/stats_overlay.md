@@ -23,7 +23,7 @@ The first figure is the video itself: the size of each reassembled frame, withou
 - *Decoded*: frames the decoder handed over.
 - *Rendered*: frames presented to the display.
 
-Incoming below *Video stream* means frames were lost on the network. Rendered below decoded means the client dropped frames to keep up (see *jitter* below).
+Incoming below *Video stream* means frames were lost on the network. Rendered below decoded means the client dropped frames to keep up (see *Pacing jitter* below).
 
 *PyroWave:* incoming also counts frames that arrived incomplete and were shown partially decoded. Incoming can be above decoded, when a partial frame had too little data to show or the decoder rejected a frame. For the other codecs the two normally match.
 
@@ -31,10 +31,13 @@ Incoming below *Video stream* means frames were lost on the network. Rendered be
 How long the host took with each frame, from capture to when it was ready to send, as reported by the host in each frame's header (in 0.1 ms units). In Sunshine the capture time on Windows is when the desktop presented the frame (from the capture API's present timestamp), not when Sunshine picked it up, and the end is when the encoded frame's header is written, just before its packets go out, so it covers capture, conversion and encoding. For a frame sent in parts while it encodes (NVENC and AMF), the header goes out with the first part, so Sunshine sends an estimate of when the whole frame will be done. Frames the host repeated have no capture of their own and are left out. Shows dashes when the host doesn't send it.  
 *PyroWave:* always exact, because Sunshine doesn't send PyroWave frames in parts. A partial frame whose first packet was lost has no host latency and is left out.
 
-**Network drop/jitter: 0.00% / 0.10%**  
-- *Drop*: frames lost on the network, as a share of all frames the host sent. These are frames that couldn't be put back together, even with error correction, before moonlight-common-c gave up on them. With H.264, HEVC and AV1, the frames after a lost one refer to it, so moonlight-common-c also throws those away until the host sends a recovery frame (a reference frame invalidation or a key frame), and they count as drops too. One lost packet can show up as several dropped frames.  
-  *PyroWave:* only frames lost entirely count. A frame missing some packets is usually shown partially decoded instead, and since every frame stands alone, nothing waits for a recovery frame after a loss.
-- *Jitter*: despite the name, this isn't timing jitter. It's the share of decoded frames the client threw away instead of showing: when frames pile up in the pacer's queue (it has fallen behind the host, often because frames arrived in a burst after a network stall), or a frame skipped to clear one held up in the display's queue.
+**Network drop: 0.00%**  
+Frames lost on the network, as a share of all frames the host sent. These are frames that couldn't be put back together, even with error correction, before moonlight-common-c gave up on them. With H.264, HEVC and AV1, the frames after a lost one refer to it, so moonlight-common-c also throws those away until the host sends a recovery frame (a reference frame invalidation or a key frame), and they count as drops too. One lost packet can show up as several dropped frames.  
+*PyroWave:* only frames lost entirely count. A frame missing some packets is usually shown partially decoded instead, and since every frame stands alone, nothing waits for a recovery frame after a loss. Detailed adds those as *partial*, as a share of all frames the host sent: `Network drop: 0.00% (partial: 0.03%)`. See [Partial frames](#partial-frames).
+
+**Pacing jitter: 0.10%**  
+Despite the name, this isn't timing jitter. It's the share of decoded frames the client threw away instead of showing: when frames pile up in the pacer's queue (it has fallen behind the host, often because frames arrived in a burst after a network stall), or a frame skipped to clear one held up in the display's queue.  
+*PyroWave:* Detailed adds the frames cut short at their deadline, as a share of incoming frames: `Pacing jitter: 0.10% (cut short: 4.10%)`. These are shown with their finest detail missing, which on a still desktop looks like the picture blurring and sharpening. Raising *Network jitter tolerance* moves the deadline later, so fewer are cut, at the cost of a little latency. See [Partial frames](#partial-frames).
 
 **Network latency: 1 ms (variance: 0 ms)**  
 The round-trip time and its variance from ENet, the protocol the control stream runs over. It's ENet's smoothed estimate, at 1 ms resolution, and comes from the control connection rather than the video packets. *N/A* until ENet has an estimate.
@@ -58,7 +61,7 @@ The whole trip: from the host capturing the frame to the client presenting it. W
 
 ## Basic
 
-The same lines as Detailed, without *FPS decoded*, *Frame receive time* and *Frame queue/render*.
+The same lines as Detailed, without *FPS decoded*, *Frame receive time* and *Frame queue/render*, and without PyroWave's *partial* and *cut short* figures.
 
 ## Minimal and Compact
 
@@ -70,7 +73,8 @@ One line, with short labels:
 | `Render: 119.90 FPS` (Minimal) | *FPS rendered* |
 | `In/render: 119.98/119.90 FPS` (Compact) | *FPS incoming* / *FPS rendered* |
 | `150 Mbps` | *Video bitrate* (without the network figure) |
-| `Drop/jitter: 0.00%/0.10%` (Compact) | *Network drop/jitter* |
+| `Drop/jitter: 0.00%/0.10%` (Compact) | *Network drop* / *Pacing jitter* |
+| `Cut: 4.1%` (Compact, PyroWave) | *Cut short*, from *Pacing jitter* |
 | `Net: 1/0` (Compact) | *Network latency* and its variance, in ms |
 | `Host: 5.0` (Compact) | Average *Host latency*, in ms |
 | `HEVC: 2.1` (Compact) | The codec and its *Decoding time*, in ms |
@@ -87,7 +91,7 @@ For the other codecs, a frame that doesn't arrive complete is never shown. A Pyr
 - **Lost packets.** Packets error correction couldn't recover are passed to the decoder as gaps of their size, which is why they still count in the video bitrate. PyroWave sends the coarse parts of the image first, so a frame missing its later packets loses fine detail rather than whole areas.
 - **Cut short at its deadline** (frame pacing only). The pacer works out when each frame's data must be in for it to be decoded and drawn on time: the frame's smoothed host time, plus the delay set by *Network jitter tolerance*, less how long recent frames took from their last packet to being ready. A frame still arriving then is handed to the decoder as it is, and the rest of it is thrown away as it arrives. This is why *Frame receive time* is capped. The deadline is off while the pacer is still learning the host's cadence and when the host's timestamps jump.
 
-A partial frame is only decoded if enough of it arrived. Otherwise it counts as incoming but not decoded. A frame whose first packet was lost is dropped outright and counts as a network drop, because that packet holds the frame's header and it can't be decoded without it. A lossy or saturated link therefore shows up mostly as softer frames, with *Network drop* staying low.
+Detailed counts the first kind as *partial* on the *Network drop* line, and the second as *cut short* on the *Pacing jitter* line. A partial frame is only decoded if enough of it arrived. Otherwise it counts as incoming but not decoded. A frame whose first packet was lost is dropped outright and counts as a network drop, because that packet holds the frame's header and it can't be decoded without it. A lossy or saturated link therefore shows up mostly as softer frames, with *Network drop* staying low.
 
 ### Error correction
 

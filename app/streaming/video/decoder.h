@@ -15,6 +15,10 @@ typedef struct _VIDEO_STATS {
     uint32_t totalFrames;
     uint32_t networkDroppedFrames;
     uint32_t pacerDroppedFrames;
+    // PyroWave frames shown from part of their data (see DECODE_UNIT.partialFrame): ones that
+    // lost packets, and ones the pacer's deadline cut short (see LiSetPartialFrameDeadline())
+    uint32_t partialLostFrames;
+    uint32_t partialLateFrames;
     uint16_t minHostProcessingLatency;         // low-res from RTP
     uint16_t maxHostProcessingLatency;         // low-res from RTP
     uint32_t totalHostProcessingLatency;       // low-res from RTP
