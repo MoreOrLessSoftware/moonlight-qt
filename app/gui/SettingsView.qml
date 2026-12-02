@@ -2149,24 +2149,194 @@ Item {
                             }
                         }
 
-                        Label {
+                        Row {
+                            spacing: 6
                             width: parent.width
-                            id: fecTitle
-                            text: StreamingPreferences.fecPercentage > 0 ? qsTr("Error correction: %1%").arg(StreamingPreferences.fecPercentage) :
-                                                                           qsTr("Error correction")
-                            font.pointSize: 12
-                            wrapMode: Text.Wrap
+
+                            Label {
+                                id: fecTitle
+                                anchors.verticalCenter: parent.verticalCenter
+                                // A custom percentage is a link that opens fecDialog, to enter one
+                                // the slider can't reach
+                                text: StreamingPreferences.fecPercentage > 0 ?
+                                          qsTr("Error correction: %1").arg("<a href=\"#\">" + qsTr("%1%").arg(StreamingPreferences.fecPercentage) + "</a>") :
+                                          qsTr("Error correction")
+                                textFormat: Text.StyledText
+                                font.pointSize: 12
+
+                                onLinkActivated: fecDialog.open()
+
+                                // Focusable while it holds the link, so keyboard and gamepad navigation
+                                // can reach it. The gamepad's A button sends Space in UI nav mode.
+                                activeFocusOnTab: StreamingPreferences.fecPercentage > 0
+                                Keys.onSpacePressed: fecDialog.openFromKeys()
+                                Keys.onReturnPressed: fecDialog.openFromKeys()
+                                Keys.onEnterPressed: fecDialog.openFromKeys()
+
+                                // Highlights the text while the label has the focus
+                                Rectangle {
+                                    z: -1
+                                    x: -4
+                                    y: -2
+                                    width: parent.contentWidth + 8
+                                    height: parent.contentHeight + 4
+                                    radius: 3
+                                    color: Material.accent
+                                    opacity: 0.25
+                                    visible: parent.activeFocus
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.NoButton
+                                    cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                }
+                            }
+
+                            // Hover shows the help, and a click (or a tap) keeps it open until clicked again
+                            Image {
+                                id: fecHelp
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: "qrc:/res/baseline-help_outline-24px.svg"
+                                sourceSize {
+                                    width: 18
+                                    height: 18
+                                }
+                                opacity: fecHelpArea.containsMouse || pinned ? 1.0 : 0.6
+
+                                property bool pinned: false
+
+                                function updateTip() {
+                                    if (fecHelpArea.containsMouse || pinned) {
+                                        fecHelpTip.open()
+                                    }
+                                    else {
+                                        fecHelpTip.close()
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: fecHelpArea
+                                    // Within the icon, so a click on it doesn't count as outside the tip's parent and close it first
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onContainsMouseChanged: parent.updateTip()
+                                    onClicked: {
+                                        parent.pinned = !parent.pinned
+                                        parent.updateTip()
+                                    }
+                                }
+
+                                ToolTip {
+                                    id: fecHelpTip
+                                    width: Math.min(implicitWidth, 450)
+                                    // Just above the icon, centered on it; the window's edges push it back in
+                                    x: (fecHelp.width - width) / 2
+                                    y: -height - 6
+                                    // Closed by a click elsewhere, it isn't kept open any more
+                                    onClosed: fecHelp.pinned = false
+                                    text: qsTr("Extra packets sent with each video frame to rebuild lost ones. Raise it on lossy connections. Lower it on clean wired ones to save bandwidth and host CPU time. Requires compatible host.")
+                                }
+                            }
                         }
 
-                        Label {
-                            width: parent.width
-                            id: fecDesc
-                            text: qsTr("Extra packets sent with each video frame to rebuild lost ones. Raise it on lossy connections. Lower it on clean wired ones to save bandwidth and host CPU time. Requires compatible host.")
-                            font.pointSize: 9
-                            wrapMode: Text.Wrap
+                        NavigableDialog {
+                            id: fecDialog
+                            standardButtons: Dialog.Ok | Dialog.Cancel
+                            title: qsTr("Error correction")
+
+                            // Set when the keyboard or gamepad opened the dialog, to give the
+                            // focus back to the link when it closes
+                            property bool restoreFocus: false
+
+                            function openFromKeys() {
+                                restoreFocus = true
+                                open()
+                            }
+
+                            onClosed: {
+                                if (restoreFocus) {
+                                    restoreFocus = false
+                                    // After NavigableDialog has given the focus to the stackView
+                                    Qt.callLater(function() { fecTitle.forceActiveFocus(Qt.TabFocus) })
+                                }
+                            }
+
+                            // The percentage, or 0 if what was entered isn't one Sunshine takes
+                            // (up to 255; Off is chosen in the box next to the slider)
+                            function enteredPercent() {
+                                var text = fecField.text.trim()
+                                var pct = Number(text)
+                                if (text === "" || !isFinite(pct)) {
+                                    return 0
+                                }
+
+                                pct = Math.round(pct)
+                                return pct >= 1 && pct <= 255 ? pct : 0
+                            }
+
+                            function updateOkButton() {
+                                // standardButton() was added in Qt 5.10, so we must check for it first
+                                if (fecDialog.standardButton) {
+                                    fecDialog.standardButton(Dialog.Ok).enabled = enteredPercent() > 0
+                                }
+                            }
+
+                            onOpened: {
+                                fecField.text = StreamingPreferences.fecPercentage
+
+                                // Force keyboard focus on the textbox so keyboard navigation works
+                                fecField.forceActiveFocus()
+                                fecField.selectAll()
+                                updateOkButton()
+                            }
+
+                            onAccepted: {
+                                var pct = enteredPercent()
+                                if (pct <= 0) {
+                                    return
+                                }
+
+                                StreamingPreferences.fecPercentage = pct
+                                fecRow.lastCustomFec = pct
+
+                                // The slider shows its end if the percentage is past it
+                                fecSlider.value = pct
+                            }
+
+                            ColumnLayout {
+                                Label {
+                                    text: qsTr("Enter a percentage (1-255):")
+                                    font.bold: true
+                                }
+
+                                TextField {
+                                    id: fecField
+                                    Layout.minimumWidth: 200
+                                    Layout.maximumWidth: 200
+                                    focus: true
+                                    inputMethodHints: Qt.ImhDigitsOnly
+
+                                    onTextChanged: fecDialog.updateOkButton()
+
+                                    Keys.onReturnPressed: {
+                                        if (fecDialog.enteredPercent() > 0) {
+                                            fecDialog.accept()
+                                        }
+                                    }
+
+                                    Keys.onEnterPressed: {
+                                        if (fecDialog.enteredPercent() > 0) {
+                                            fecDialog.accept()
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Row {
+                            id: fecRow
                             spacing: 5
                             width: parent.width
 
@@ -2212,7 +2382,9 @@ Item {
                                 visible: fecComboBox.currentIndex === 2
                                 anchors.verticalCenter: fecComboBox.verticalCenter
 
-                                value: Math.max(1, StreamingPreferences.fecPercentage)
+                                // A percentage entered in fecDialog can be past the end, which the
+                                // slider shows at its end
+                                value: Math.max(1, Math.min(50, StreamingPreferences.fecPercentage))
 
                                 stepSize: 1
                                 from: 1
