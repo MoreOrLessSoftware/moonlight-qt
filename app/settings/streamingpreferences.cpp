@@ -56,6 +56,8 @@
 #define SER_PACKETSIZE "packetsize"
 #define SER_DETECTNETBLOCKING "detectnetblocking"
 #define SER_SESSIONTRACING "sessiontracing"
+#define SER_CUSTOMRESOLUTIONS "customresolutions"
+#define SER_CUSTOMFRAMERATES "customframerates"
 #define SER_SHOWPERFOVERLAY "showperfoverlay"
 #define SER_PERFOVERLAYMODE "perfoverlaymode"
 #define SER_PYROWAVELATEFRAMES "pyrowavelateframes"
@@ -179,6 +181,8 @@ void StreamingPreferences::reload()
     gamepadMouse = settings.value(SER_GAMEPADMOUSE, true).toBool();
     detectNetworkBlocking = settings.value(SER_DETECTNETBLOCKING, true).toBool();
     sessionTracing = settings.value(SER_SESSIONTRACING, false).toBool();
+    customResolutions = settings.value(SER_CUSTOMRESOLUTIONS).toStringList();
+    customFrameRates = settings.value(SER_CUSTOMFRAMERATES).toStringList();
     // From the old on/off setting the first time, where on was the detailed layout
     perfOverlayMode = static_cast<PerfOverlayMode>(settings.value(SER_PERFOVERLAYMODE,
                                                    static_cast<int>(settings.value(SER_SHOWPERFOVERLAY, false).toBool() ?
@@ -404,6 +408,8 @@ void StreamingPreferences::save()
     settings.setValue(SER_PACKETSIZE, packetSize);
     settings.setValue(SER_DETECTNETBLOCKING, detectNetworkBlocking);
     settings.setValue(SER_SESSIONTRACING, sessionTracing);
+    settings.setValue(SER_CUSTOMRESOLUTIONS, customResolutions);
+    settings.setValue(SER_CUSTOMFRAMERATES, customFrameRates);
     settings.setValue(SER_PERFOVERLAYMODE, static_cast<int>(perfOverlayMode));
     settings.setValue(SER_PYROWAVELATEFRAMES, static_cast<int>(pyrowaveLateFrames));
     settings.remove(SER_SHOWPERFOVERLAY);

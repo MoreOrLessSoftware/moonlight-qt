@@ -195,6 +195,8 @@ public:
     Q_PROPERTY(bool gamepadMouse MEMBER gamepadMouse NOTIFY gamepadMouseChanged)
     Q_PROPERTY(bool detectNetworkBlocking MEMBER detectNetworkBlocking NOTIFY detectNetworkBlockingChanged)
     Q_PROPERTY(bool sessionTracing MEMBER sessionTracing NOTIFY sessionTracingChanged)
+    Q_PROPERTY(QStringList customResolutions MEMBER customResolutions NOTIFY customResolutionsChanged)
+    Q_PROPERTY(QStringList customFrameRates MEMBER customFrameRates NOTIFY customFrameRatesChanged)
     Q_PROPERTY(PerfOverlayMode perfOverlayMode MEMBER perfOverlayMode NOTIFY perfOverlayModeChanged)
     Q_PROPERTY(PyrowaveLateFrames pyrowaveLateFrames MEMBER pyrowaveLateFrames NOTIFY pyrowaveLateFramesChanged)
     Q_PROPERTY(OverlayColor overlayColor MEMBER overlayColor NOTIFY overlayColorChanged)
@@ -268,6 +270,10 @@ public:
     // Ask hosts that offer it to trace each session, and send them our pacing trace and log
     // once it ends, so they're kept together with the host's
     bool sessionTracing;
+    // Custom resolutions ("WIDTHxHEIGHT") and frame rates entered in the settings,
+    // which they keep listing until they're cleared
+    QStringList customResolutions;
+    QStringList customFrameRates;
     bool swapMouseButtons;
     bool muteOnFocusLoss;
     bool backgroundGamepad;
@@ -329,6 +335,8 @@ signals:
     void gamepadMouseChanged();
     void detectNetworkBlockingChanged();
     void sessionTracingChanged();
+    void customResolutionsChanged();
+    void customFrameRatesChanged();
     void perfOverlayModeChanged();
     void pyrowaveLateFramesChanged();
     void overlayColorChanged();

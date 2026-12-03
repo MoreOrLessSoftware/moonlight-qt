@@ -739,9 +739,133 @@ Item {
                                                                        "text": friendlyNamePrefix+" ("+rect.width+"x"+rect.height+")",
                                                                        "video_width": ""+rect.width,
                                                                        "video_height": ""+rect.height,
-                                                                       "is_custom": false
+                                                                       "is_custom": false,
+                                                                       "is_saved": false
                                                                    })
                                     }
+                                }
+
+                                // While a remembered custom resolution is selected, an entry after
+                                // Custom offers to remove it from the list
+                                function refreshRemoveEntry() {
+                                    var entry = currentIndex >= 0 && currentIndex < resolutionListModel.count ? resolutionListModel.get(currentIndex) : null
+                                    if (entry && entry.is_remove) {
+                                        // It's being picked right now
+                                        return
+                                    }
+
+                                    var last = resolutionListModel.count - 1
+                                    if (last >= 0 && resolutionListModel.get(last).is_remove) {
+                                        resolutionListModel.remove(last)
+                                    }
+
+                                    if (entry && entry.is_saved) {
+                                        resolutionListModel.append({
+                                                             "text": qsTr("Remove %1").arg(entry.text),
+                                                             "video_width": "",
+                                                             "video_height": "",
+                                                             "is_custom": false,
+                                                             "is_saved": false,
+                                                             "is_remove": true
+                                                         })
+                                    }
+
+                                    recalculateWidth()
+                                }
+
+                                onCurrentIndexChanged: refreshRemoveEntry()
+
+                                // Returns the index of the entry for this resolution, inserting one in
+                                // order of pixel count (ahead of the Custom entry) if there isn't one
+                                function findOrInsertResolution(width, height, saved) {
+                                    var indexToAdd = 0
+                                    for (var j = 0; j < resolutionListModel.count; j++) {
+                                        var entry = resolutionListModel.get(j)
+                                        if (entry.is_custom) {
+                                            break
+                                        }
+
+                                        var existing_width = parseInt(entry.video_width)
+                                        var existing_height = parseInt(entry.video_height)
+                                        if (width === existing_width && height === existing_height) {
+                                            return j
+                                        }
+                                        else if (width * height > existing_width * existing_height) {
+                                            indexToAdd = j + 1
+                                        }
+                                    }
+
+                                    resolutionListModel.insert(indexToAdd,
+                                                               {
+                                                                   "text": width+"x"+height,
+                                                                   "video_width": ""+width,
+                                                                   "video_height": ""+height,
+                                                                   "is_custom": false,
+                                                                   "is_saved": saved
+                                                               })
+                                    return indexToAdd
+                                }
+
+                                // Lists a custom resolution from now on, unless it's listed already.
+                                // Returns its index.
+                                function rememberResolution(width, height) {
+                                    var index = findOrInsertResolution(width, height, true)
+                                    if (resolutionListModel.get(index).is_saved) {
+                                        var key = width+"x"+height
+                                        var list = []
+                                        var current = StreamingPreferences.customResolutions
+                                        for (var i = 0; i < current.length; i++) {
+                                            list.push(current[i])
+                                        }
+                                        if (list.indexOf(key) < 0) {
+                                            list.push(key)
+                                            StreamingPreferences.customResolutions = list
+                                        }
+                                    }
+                                    return index
+                                }
+
+                                // Removes the selected custom resolution from the list, and selects
+                                // the listed resolution nearest to it in pixel count instead
+                                function forgetSelectedResolution() {
+                                    var removed = resolutionListModel.get(currentIndex)
+                                    if (!removed || !removed.is_saved) {
+                                        return
+                                    }
+
+                                    var removedWidth = parseInt(removed.video_width)
+                                    var removedHeight = parseInt(removed.video_height)
+                                    var key = removedWidth+"x"+removedHeight
+                                    var list = []
+                                    var current = StreamingPreferences.customResolutions
+                                    for (var i = 0; i < current.length; i++) {
+                                        if (current[i] !== key) {
+                                            list.push(current[i])
+                                        }
+                                    }
+                                    StreamingPreferences.customResolutions = list
+
+                                    resolutionListModel.remove(currentIndex)
+
+                                    var best = -1
+                                    var bestDiff = 0
+                                    for (var j = 0; j < resolutionListModel.count; j++) {
+                                        var entry = resolutionListModel.get(j)
+                                        if (entry.is_custom || entry.is_remove) {
+                                            continue
+                                        }
+
+                                        var diff = Math.abs(parseInt(entry.video_width) * parseInt(entry.video_height) - removedWidth * removedHeight)
+                                        if (best < 0 || diff < bestDiff) {
+                                            best = j
+                                            bestDiff = diff
+                                        }
+                                    }
+
+                                    currentIndex = best
+                                    updateBitrateForSelection()
+                                    recalculateWidth()
+                                    refreshRemoveEntry()
                                 }
 
                                 // ignore setting the index at first, and actually set it when the component is loaded
@@ -779,40 +903,30 @@ Item {
                                         }
                                     }
 
-                                    // load the saved width/height, and iterate through the ComboBox until a match is found
-                                    // and set it to that index.
-                                    var saved_width = StreamingPreferences.width
-                                    var saved_height = StreamingPreferences.height
-                                    var index_set = false
-                                    for (var i = 0; i < resolutionListModel.count; i++) {
-                                        var el_width = parseInt(resolutionListModel.get(i).video_width);
-                                        var el_height = parseInt(resolutionListModel.get(i).video_height);
+                                    // The Custom entry, which asks for a resolution, always comes last
+                                    resolutionListModel.append({
+                                                                   "text": qsTr("Custom"),
+                                                                   "video_width": "",
+                                                                   "video_height": "",
+                                                                   "is_custom": true,
+                                                                   "is_saved": false
+                                                               })
 
-                                        if (saved_width === el_width && saved_height === el_height) {
-                                            currentIndex = i
-                                            index_set = true
-                                            break
+                                    // Add the custom resolutions entered before
+                                    var savedResolutions = StreamingPreferences.customResolutions
+                                    for (var k = 0; k < savedResolutions.length; k++) {
+                                        var parts = savedResolutions[k].split("x")
+                                        var savedResWidth = parseInt(parts[0])
+                                        var savedResHeight = parseInt(parts[1])
+                                        if (parts.length === 2 && savedResWidth > 0 && savedResHeight > 0) {
+                                            findOrInsertResolution(savedResWidth, savedResHeight, true)
                                         }
                                     }
 
-                                    if (!index_set) {
-                                        // We did not find a match. This must be a custom resolution.
-                                        resolutionListModel.append({
-                                                                       "text": qsTr("Custom")+" ("+StreamingPreferences.width+"x"+StreamingPreferences.height+")",
-                                                                       "video_width": ""+StreamingPreferences.width,
-                                                                       "video_height": ""+StreamingPreferences.height,
-                                                                       "is_custom": true
-                                                                   })
-                                        currentIndex = resolutionListModel.count - 1
-                                    }
-                                    else {
-                                        resolutionListModel.append({
-                                                                       "text": qsTr("Custom"),
-                                                                       "video_width": "",
-                                                                       "video_height": "",
-                                                                       "is_custom": true
-                                                                   })
-                                    }
+                                    // Select the saved resolution, remembering it if it isn't listed
+                                    // (it was set some other way than this page, like a preset)
+                                    currentIndex = rememberResolution(StreamingPreferences.width, StreamingPreferences.height)
+                                    refreshRemoveEntry()
 
                                     // Since we don't call activate() here, we need to trigger
                                     // width calculation manually
@@ -833,53 +947,37 @@ Item {
                                         video_width: "1280"
                                         video_height: "720"
                                         is_custom: false
+                                        is_saved: false
                                     }
                                     ListElement {
                                         text: qsTr("1080p")
                                         video_width: "1920"
                                         video_height: "1080"
                                         is_custom: false
+                                        is_saved: false
                                     }
                                     ListElement {
                                         text: qsTr("1440p")
                                         video_width: "2560"
                                         video_height: "1440"
                                         is_custom: false
+                                        is_saved: false
                                     }
                                     ListElement {
                                         text: qsTr("4K")
                                         video_width: "3840"
                                         video_height: "2160"
                                         is_custom: false
+                                        is_saved: false
                                     }
                                 }
 
-                                // Selects the entry matching the saved resolution, filling in
-                                // the custom entry if it isn't one of the listed resolutions
+                                // Selects the entry matching the saved resolution, remembering
+                                // it as a custom resolution if it isn't one of the listed ones
                                 function syncFromPreferences() {
-                                    var found = -1
-                                    for (var i = 0; i < resolutionListModel.count; i++) {
-                                        if (parseInt(resolutionListModel.get(i).video_width) === StreamingPreferences.width &&
-                                                parseInt(resolutionListModel.get(i).video_height) === StreamingPreferences.height) {
-                                            found = i
-                                            break
-                                        }
-                                    }
-
-                                    if (found < 0) {
-                                        for (var j = 0; j < resolutionListModel.count; j++) {
-                                            if (resolutionListModel.get(j).is_custom) {
-                                                resolutionListModel.setProperty(j, "video_width", ""+StreamingPreferences.width)
-                                                resolutionListModel.setProperty(j, "video_height", ""+StreamingPreferences.height)
-                                                resolutionListModel.setProperty(j, "text", qsTr("Custom")+" ("+StreamingPreferences.width+"x"+StreamingPreferences.height+")")
-                                                found = j
-                                                break
-                                            }
-                                        }
-                                    }
-
-                                    currentIndex = found
+                                    currentIndex = rememberResolution(StreamingPreferences.width, StreamingPreferences.height)
                                     recalculateWidth()
+                                    refreshRemoveEntry()
                                     lastIndexValue = currentIndex
                                 }
 
@@ -907,7 +1005,12 @@ Item {
 
                                 // ::onActivated must be used, as it only listens for when the index is changed by a human
                                 onActivated : {
-                                    if (resolutionListModel.get(currentIndex).is_custom) {
+                                    if (resolutionListModel.get(currentIndex).is_remove) {
+                                        // Removes the entry that was selected before this one
+                                        currentIndex = lastIndexValue
+                                        forgetSelectedResolution()
+                                    }
+                                    else if (resolutionListModel.get(currentIndex).is_custom) {
                                         customResolutionDialog.open()
                                     }
                                     else {
@@ -961,25 +1064,18 @@ Item {
                                             return
                                         }
 
-                                        var width = widthField.text ? widthField.text : widthField.placeholderText
-                                        var height = heightField.text ? heightField.text : heightField.placeholderText
+                                        var width = parseInt(widthField.text ? widthField.text : widthField.placeholderText)
+                                        var height = parseInt(heightField.text ? heightField.text : heightField.placeholderText)
 
-                                        // Find and update the custom entry
-                                        for (var i = 0; i < resolutionListModel.count; i++) {
-                                            if (resolutionListModel.get(i).is_custom) {
-                                                resolutionListModel.setProperty(i, "video_width", width)
-                                                resolutionListModel.setProperty(i, "video_height", height)
-                                                resolutionListModel.setProperty(i, "text", "Custom ("+width+"x"+height+")")
+                                        // List it from now on, and select it
+                                        resolutionComboBox.currentIndex = resolutionComboBox.rememberResolution(width, height)
+                                        resolutionComboBox.refreshRemoveEntry()
 
-                                                // Now update the bitrate using the custom resolution
-                                                resolutionComboBox.currentIndex = i
-                                                resolutionComboBox.updateBitrateForSelection()
+                                        // Now update the bitrate using the custom resolution
+                                        resolutionComboBox.updateBitrateForSelection()
 
-                                                // Update the combobox width too
-                                                resolutionComboBox.recalculateWidth()
-                                                break
-                                            }
-                                        }
+                                        // Update the combobox width too
+                                        resolutionComboBox.recalculateWidth()
                                     }
 
                                     ColumnLayout {
@@ -1000,7 +1096,8 @@ Item {
                                                 id: widthField
                                                 maximumLength: 5
                                                 inputMethodHints: Qt.ImhDigitsOnly
-                                                placeholderText: resolutionListModel.get(resolutionComboBox.currentIndex).video_width
+                                                placeholderText: resolutionComboBox.lastIndexValue >= 0 && resolutionComboBox.lastIndexValue < resolutionListModel.count ?
+                                                                     resolutionListModel.get(resolutionComboBox.lastIndexValue).video_width : ""
                                                 validator: IntValidator{bottom:256; top:8192}
                                                 focus: true
 
@@ -1029,7 +1126,8 @@ Item {
                                                 id: heightField
                                                 maximumLength: 5
                                                 inputMethodHints: Qt.ImhDigitsOnly
-                                                placeholderText: resolutionListModel.get(resolutionComboBox.currentIndex).video_height
+                                                placeholderText: resolutionComboBox.lastIndexValue >= 0 && resolutionComboBox.lastIndexValue < resolutionListModel.count ?
+                                                                     resolutionListModel.get(resolutionComboBox.lastIndexValue).video_height : ""
                                                 validator: IntValidator{bottom:256; top:8192}
 
                                                 onTextChanged: {
@@ -1055,31 +1153,131 @@ Item {
                             AutoResizingComboBox {
                                 property int lastIndexValue
 
-                                // Selects the entry matching the saved frame rate, filling in
-                                // the custom entry if it isn't one of the listed rates
+                                // Selects the entry matching the saved frame rate, remembering
+                                // it as a custom rate if it isn't one of the listed ones
                                 function syncFromPreferences() {
-                                    var found = -1
-                                    for (var i = 0; i < model.count; i++) {
-                                        if (parseInt(model.get(i).video_fps) === StreamingPreferences.fps) {
-                                            found = i
+                                    currentIndex = rememberFrameRate(StreamingPreferences.fps)
+                                    recalculateWidth()
+                                    refreshRemoveEntry()
+                                    lastIndexValue = currentIndex
+                                }
+
+                                // While a remembered custom frame rate is selected, an entry after
+                                // Custom offers to remove it from the list
+                                function refreshRemoveEntry() {
+                                    var entry = currentIndex >= 0 && currentIndex < fpsListModel.count ? fpsListModel.get(currentIndex) : null
+                                    if (entry && entry.is_remove) {
+                                        // It's being picked right now
+                                        return
+                                    }
+
+                                    var last = fpsListModel.count - 1
+                                    if (last >= 0 && fpsListModel.get(last).is_remove) {
+                                        fpsListModel.remove(last)
+                                    }
+
+                                    if (entry && entry.is_saved) {
+                                        fpsListModel.append({
+                                                             "text": qsTr("Remove %1").arg(entry.text),
+                                                             "video_fps": "",
+                                                             "is_custom": false,
+                                                             "is_saved": false,
+                                                             "is_remove": true
+                                                         })
+                                    }
+
+                                    recalculateWidth()
+                                }
+
+                                onCurrentIndexChanged: refreshRemoveEntry()
+
+                                // Returns the index of the entry for this frame rate, inserting one
+                                // in order (ahead of the Custom entry) if there isn't one
+                                function findOrInsertFrameRate(fps, saved) {
+                                    var indexToAdd = 0
+                                    for (var j = 0; j < fpsListModel.count; j++) {
+                                        var entry = fpsListModel.get(j)
+                                        if (entry.is_custom) {
                                             break
                                         }
-                                    }
 
-                                    if (found < 0) {
-                                        for (var j = 0; j < model.count; j++) {
-                                            if (model.get(j).is_custom) {
-                                                model.setProperty(j, "video_fps", ""+StreamingPreferences.fps)
-                                                model.setProperty(j, "text", qsTr("Custom (%1 FPS)").arg(StreamingPreferences.fps))
-                                                found = j
-                                                break
-                                            }
+                                        var existing_fps = parseInt(entry.video_fps)
+                                        if (fps === existing_fps) {
+                                            return j
+                                        }
+                                        else if (fps > existing_fps) {
+                                            indexToAdd = j + 1
                                         }
                                     }
 
-                                    currentIndex = found
+                                    fpsListModel.insert(indexToAdd,
+                                                        {
+                                                            "text": qsTr("%1 FPS").arg(fps),
+                                                            "video_fps": ""+fps,
+                                                            "is_custom": false,
+                                                            "is_saved": saved
+                                                        })
+                                    return indexToAdd
+                                }
+
+                                // Lists a custom frame rate from now on, unless it's listed already.
+                                // Returns its index.
+                                function rememberFrameRate(fps) {
+                                    var index = findOrInsertFrameRate(fps, true)
+                                    if (fpsListModel.get(index).is_saved) {
+                                        var key = ""+fps
+                                        var list = []
+                                        var current = StreamingPreferences.customFrameRates
+                                        for (var i = 0; i < current.length; i++) {
+                                            list.push(current[i])
+                                        }
+                                        if (list.indexOf(key) < 0) {
+                                            list.push(key)
+                                            StreamingPreferences.customFrameRates = list
+                                        }
+                                    }
+                                    return index
+                                }
+
+                                // Removes the selected custom frame rate from the list, and selects
+                                // the nearest listed frame rate instead
+                                function forgetSelectedFrameRate() {
+                                    var removed = fpsListModel.get(currentIndex)
+                                    if (!removed || !removed.is_saved) {
+                                        return
+                                    }
+
+                                    var removedFps = parseInt(removed.video_fps)
+                                    var list = []
+                                    var current = StreamingPreferences.customFrameRates
+                                    for (var i = 0; i < current.length; i++) {
+                                        if (parseInt(current[i]) !== removedFps) {
+                                            list.push(current[i])
+                                        }
+                                    }
+                                    StreamingPreferences.customFrameRates = list
+
+                                    fpsListModel.remove(currentIndex)
+
+                                    var best = -1
+                                    var bestDiff = 0
+                                    for (var j = 0; j < fpsListModel.count; j++) {
+                                        var entry = fpsListModel.get(j)
+                                        if (entry.is_custom || entry.is_remove) {
+                                            continue
+                                        }
+
+                                        var diff = Math.abs(parseInt(entry.video_fps) - removedFps)
+                                        if (best < 0 || diff < bestDiff) {
+                                            best = j
+                                            bestDiff = diff
+                                        }
+                                    }
+
+                                    currentIndex = best
+                                    updateBitrateForSelection()
                                     recalculateWidth()
-                                    lastIndexValue = currentIndex
+                                    refreshRemoveEntry()
                                 }
 
                                 function updateBitrateForSelection() {
@@ -1143,23 +1341,17 @@ Item {
                                             return
                                         }
 
-                                        var fps = fpsField.text ? fpsField.text : fpsField.placeholderText
+                                        var fps = parseInt(fpsField.text ? fpsField.text : fpsField.placeholderText)
 
-                                        // Find and update the custom entry
-                                        for (var i = 0; i < fpsListModel.count; i++) {
-                                            if (fpsListModel.get(i).is_custom) {
-                                                fpsListModel.setProperty(i, "video_fps", fps)
-                                                fpsListModel.setProperty(i, "text", qsTr("Custom (%1 FPS)").arg(fps))
+                                        // List it from now on, and select it
+                                        fpsComboBox.currentIndex = fpsComboBox.rememberFrameRate(fps)
+                                        fpsComboBox.refreshRemoveEntry()
 
-                                                // Now update the bitrate using the custom resolution
-                                                fpsComboBox.currentIndex = i
-                                                fpsComboBox.updateBitrateForSelection()
+                                        // Now update the bitrate using the custom frame rate
+                                        fpsComboBox.updateBitrateForSelection()
 
-                                                // Update the combobox width too
-                                                fpsComboBox.recalculateWidth()
-                                                break
-                                            }
-                                        }
+                                        // Update the combobox width too
+                                        fpsComboBox.recalculateWidth()
                                     }
 
                                     ColumnLayout {
@@ -1173,7 +1365,8 @@ Item {
                                                 id: fpsField
                                                 maximumLength: 4
                                                 inputMethodHints: Qt.ImhDigitsOnly
-                                                placeholderText: fpsListModel.get(fpsComboBox.currentIndex).video_fps
+                                                placeholderText: fpsComboBox.lastIndexValue >= 0 && fpsComboBox.lastIndexValue < fpsListModel.count ?
+                                                                     fpsListModel.get(fpsComboBox.lastIndexValue).video_fps : ""
                                                 validator: IntValidator{bottom:10; top:9999}
                                                 focus: true
 
@@ -1223,7 +1416,8 @@ Item {
                                                             {
                                                                 "text": description,
                                                                 "video_fps": ""+refreshRate,
-                                                                "is_custom": custom
+                                                                "is_custom": custom,
+                                                                "is_saved": false
                                                             })
                                     }
 
@@ -1244,26 +1438,22 @@ Item {
                                         addRefreshRateOrdered(fpsListModel, refreshRate, qsTr("%1 FPS").arg(refreshRate), false)
                                     }
 
-                                    var saved_fps = StreamingPreferences.fps
-                                    var found = false
-                                    for (var i = 0; i < model.count; i++) {
-                                        var el_fps = parseInt(model.get(i).video_fps);
+                                    // The Custom entry, which asks for a frame rate, always comes last
+                                    addRefreshRateOrdered(model, "", qsTr("Custom"), true)
 
-                                        // Look for a matching frame rate
-                                        if (saved_fps === el_fps) {
-                                            currentIndex = i
-                                            found = true
-                                            break
+                                    // Add the custom frame rates entered before
+                                    var savedRates = StreamingPreferences.customFrameRates
+                                    for (var k = 0; k < savedRates.length; k++) {
+                                        var savedRate = parseInt(savedRates[k])
+                                        if (savedRate > 0) {
+                                            findOrInsertFrameRate(savedRate, true)
                                         }
                                     }
 
-                                    // If we didn't find one, add a custom frame rate for the current value
-                                    if (!found) {
-                                        currentIndex = addRefreshRateOrdered(model, saved_fps, qsTr("Custom (%1 FPS)").arg(saved_fps), true)
-                                    }
-                                    else {
-                                        addRefreshRateOrdered(model, "", qsTr("Custom"), true)
-                                    }
+                                    // Select the saved frame rate, remembering it if it isn't listed
+                                    // (it was set some other way than this page, like a preset)
+                                    currentIndex = rememberFrameRate(StreamingPreferences.fps)
+                                    refreshRemoveEntry()
 
                                     recalculateWidth()
 
@@ -1283,11 +1473,13 @@ Item {
                                         text: qsTr("30 FPS")
                                         video_fps: "30"
                                         is_custom: false
+                                        is_saved: false
                                     }
                                     ListElement {
                                         text: qsTr("60 FPS")
                                         video_fps: "60"
                                         is_custom: false
+                                        is_saved: false
                                     }
                                 }
 
@@ -1296,7 +1488,12 @@ Item {
                                 textRole: "text"
                                 // ::onActivated must be used, as it only listens for when the index is changed by a human
                                 onActivated : {
-                                    if (model.get(currentIndex).is_custom) {
+                                    if (model.get(currentIndex).is_remove) {
+                                        // Removes the entry that was selected before this one
+                                        currentIndex = lastIndexValue
+                                        forgetSelectedFrameRate()
+                                    }
+                                    else if (model.get(currentIndex).is_custom) {
                                         customFpsDialog.open()
                                     }
                                     else {
