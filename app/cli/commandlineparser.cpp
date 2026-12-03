@@ -393,6 +393,7 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     parser.addToggleOption("swap-gamepad-buttons", "swap A/B and X/Y gamepad buttons (Nintendo-style) on every gamepad, instead of each gamepad's own setting");
     parser.addToggleOption("keep-awake", "prevent display sleep while streaming");
     parser.addToggleOption("performance-overlay", "show performance overlay");
+    parser.addToggleOption("session-tracing", "session performance tracing, on hosts that offer it");
     parser.addToggleOption("hdr", "HDR streaming");
     parser.addToggleOption("yuv444", "YUV 4:4:4 sampling, if supported");
     parser.addChoiceOption("capture-system-keys", "capture system key combos", m_CaptureSysKeysModeMap.keys());
@@ -533,6 +534,9 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
 
     // Resolve --keep-awake and --no-keep-awake options
     preferences->keepAwake = parser.getToggleOptionValue("keep-awake", preferences->keepAwake);
+
+    // Resolve --session-tracing and --no-session-tracing options
+    preferences->sessionTracing = parser.getToggleOptionValue("session-tracing", preferences->sessionTracing);
 
     // Resolve --performance-overlay and --no-performance-overlay options
     // On is the detailed layout, unless another layout is already chosen in the settings.

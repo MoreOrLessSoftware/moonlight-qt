@@ -161,6 +161,14 @@ public:
     {
         return m_App;
     }
+
+    // Asks the host to trace this session even when session tracing is off in the settings
+    Q_INVOKABLE void setForceSessionTracing(bool force)
+    {
+        m_ForceSessionTracing = force;
+    }
+
+    bool isSessionTracingRequested() const;
     Q_INVOKABLE void start();
     Q_INVOKABLE void interrupt();
     Q_PROPERTY(QStringList launchWarnings MEMBER m_LaunchWarnings NOTIFY launchWarningsChanged);
@@ -433,6 +441,7 @@ private:
 
     // The host's ID for this session's trace, when it traces it. See sessiontrace.h.
     QString m_SessionTraceId;
+    bool m_ForceSessionTracing = false;
     int m_HostCommandRunningAction = OverlayMenu::ActionNone;
     bool m_HostCommandRunningCloses = false;
     // Counts the host commands run, so a spinner's redraws stop with the run they're for

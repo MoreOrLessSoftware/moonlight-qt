@@ -204,7 +204,9 @@ CenteredGridView {
             }
         }
 
-        function launchOrResumeSelectedApp(quitExistingApp)
+        // forceTracing asks the host to trace this session even when
+        // session performance tracing is off in the settings
+        function launchOrResumeSelectedApp(quitExistingApp, forceTracing)
         {
             var runningId = appModel.getRunningAppId()
             if (runningId !== 0 && runningId !== model.appid) {
@@ -213,16 +215,20 @@ CenteredGridView {
                     quitAppDialog.segueToStream = true
                     quitAppDialog.nextAppName = model.name
                     quitAppDialog.nextAppIndex = index
+                    quitAppDialog.nextSessionTracing = !!forceTracing
                     quitAppDialog.open()
                 }
 
                 return
             }
 
+            var session = appModel.createSessionForApp(index)
+            session.setForceSessionTracing(!!forceTracing)
+
             var component = Qt.createComponent("StreamSegue.qml")
             var segue = component.createObject(stackView, {
                                                    "appName": model.name,
-                                                   "session": appModel.createSessionForApp(index),
+                                                   "session": session,
                                                    "isResume": runningId === model.appid
                                                })
             stackView.push(segue)
@@ -299,6 +305,17 @@ CenteredGridView {
                 NavigableMenuItem {
                     text: model.running ? qsTr("Resume Game") : qsTr("Launch Game")
                     onTriggered: launchOrResumeSelectedApp(true)
+                }
+                NavigableMenuItem {
+                    text: model.running ? qsTr("Resume Game with Performance Tracing") : qsTr("Launch Game with Performance Tracing")
+                    onTriggered: launchOrResumeSelectedApp(true, true)
+                    // Every session is traced already when tracing is on in the settings
+                    visible: !StreamingPreferences.sessionTracing
+
+                    ToolTip.text: qsTr("Ask the host to trace this session's performance, and send it this client's trace and log when the session ends. Only some hosts offer this.")
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
                 }
                 NavigableMenu {
                     id: presetSubMenu
@@ -421,6 +438,7 @@ CenteredGridView {
         property bool segueToStream : false
         property string nextAppName: ""
         property int nextAppIndex: 0
+        property bool nextSessionTracing: false
         text:qsTr("Are you sure you want to quit %1? Any unsaved progress will be lost.").arg(appName)
         standardButtons: Dialog.Yes | Dialog.No
 
@@ -432,6 +450,7 @@ CenteredGridView {
                 // successfully quitting the old app.
                 params.nextAppName = nextAppName
                 params.nextSession = appModel.createSessionForApp(nextAppIndex)
+                params.nextSession.setForceSessionTracing(nextSessionTracing)
             }
             else {
                 params.nextAppName = null

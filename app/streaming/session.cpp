@@ -669,6 +669,11 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
 {
 }
 
+bool Session::isSessionTracingRequested() const
+{
+    return m_Preferences->sessionTracing || m_ForceSessionTracing;
+}
+
 Session::~Session()
 {
     // NB: This may not get destroyed for a long time! Don't put any non-trivial cleanup here.
@@ -1796,7 +1801,7 @@ bool Session::startConnectionAsync()
                       m_InputHandler->getAttachedGamepadMask(),
                       !m_Preferences->multiController,
                       rtspSessionUrl,
-                      m_Preferences->sessionTracing && !m_Computer->isNvidiaServerSoftware,
+                      isSessionTracingRequested() && !m_Computer->isNvidiaServerSoftware,
                       m_SessionTraceId);
     } catch (const GfeHttpResponseException& e) {
         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
@@ -1813,7 +1818,7 @@ bool Session::startConnectionAsync()
                     "The host is tracing this session as %s",
                     qPrintable(m_SessionTraceId));
     }
-    else if (m_Preferences->sessionTracing) {
+    else if (isSessionTracingRequested()) {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "The host doesn't trace sessions");
     }

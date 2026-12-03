@@ -17,8 +17,10 @@ namespace StreamProcess
 
     // Starts the stream process for an app on a host, on the display at displayOrigin
     // (the top left corner of the GUI's screen). The GUI hides while it streams, and shows
-    // again when it exits. Returns its process ID, or 0 if it didn't start.
-    qint64 launchStream(NvComputer* computer, const NvApp& app, const QPoint& displayOrigin);
+    // again when it exits. sessionTracing asks the host to trace the session whatever the
+    // settings say. Returns its process ID, or 0 if it didn't start.
+    qint64 launchStream(NvComputer* computer, const NvApp& app, const QPoint& displayOrigin,
+                        bool sessionTracing);
 
     // The stream process's exit code when the user quit Moonlight from the stream
     // (Ctrl+Alt+Shift+E), so the GUI exits too

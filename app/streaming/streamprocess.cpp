@@ -59,7 +59,8 @@ bool isHandoffEnabled()
 #endif
 }
 
-qint64 launchStream(NvComputer* computer, const NvApp& app, const QPoint& displayOrigin)
+qint64 launchStream(NvComputer* computer, const NvApp& app, const QPoint& displayOrigin,
+                    bool sessionTracing)
 {
     QString program = siblingExecutable("MoonlightStream");
     QStringList args;
@@ -81,6 +82,9 @@ qint64 launchStream(NvComputer* computer, const NvApp& app, const QPoint& displa
          << "--app-id" << QString::number(app.id)
          << "--display-origin" << QString("%1,%2").arg(displayOrigin.x()).arg(displayOrigin.y())
          << "--gui-pid" << QString::number(QCoreApplication::applicationPid());
+    if (sessionTracing) {
+        args << "--session-tracing";
+    }
 
     return startDetached(program, args);
 }

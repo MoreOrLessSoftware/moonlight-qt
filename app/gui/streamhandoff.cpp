@@ -66,7 +66,8 @@ bool StreamHandoff::launch(Session* session, QWindow* window)
         });
     }
 
-    qint64 pid = StreamProcess::launchStream(session->getComputer(), session->getApp(), displayOrigin);
+    qint64 pid = StreamProcess::launchStream(session->getComputer(), session->getApp(), displayOrigin,
+                                             session->isSessionTracingRequested());
     if (pid == 0) {
         return false;
     }
