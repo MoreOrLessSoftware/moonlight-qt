@@ -402,38 +402,32 @@ Item {
                                 Button {
                                     id: presetSaveButton
                                     text: qsTr("Save...")
-                                    onClicked: presetNameDialog.openFor("save")
+                                    onClicked: presetNameDialog.openForSave()
                                 }
 
                                 Button {
                                     id: presetEditButton
-                                    text: qsTr("Edit...")
-                                    enabled: presetComboBox.currentIndex > 0
-                                    onClicked: presetNameDialog.openFor("edit")
-                                }
+                                    icon.source: "qrc:/res/edit.svg"
+                                    // Just the icon, without the style's minimum button width
+                                    implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                                    enabled: presetComboBox.count > 1
+                                    onClicked: editPresetsDialog.openDialog()
 
-                                Button {
-                                    id: presetDeleteButton
-                                    text: qsTr("Delete")
-                                    enabled: presetComboBox.currentIndex > 0
-                                    onClicked: deletePresetDialog.open()
+                                    Accessible.name: qsTr("Edit presets")
+                                    ToolTip.text: qsTr("Rename, reorder, or delete presets")
+                                    ToolTip.delay: 1000
+                                    ToolTip.timeout: 3000
+                                    ToolTip.visible: hovered
                                 }
 
                                 NavigableDialog {
                                     id: presetNameDialog
                                     standardButtons: Dialog.Ok | Dialog.Cancel
+                                    title: qsTr("Save preset")
 
-                                    // "save" stores the current settings under the entered name,
-                                    // "edit" renames or moves the selected preset
-                                    property string mode: "save"
-                                    property string originalName: ""
-
-                                    title: mode === "save" ? qsTr("Save preset") : qsTr("Edit preset")
-
-                                    function openFor(newMode) {
-                                        mode = newMode
-                                        originalName = newMode === "edit" ? presetComboBox.selectedPresetName() : ""
-                                        presetNameField.text = newMode === "edit" ? originalName : StreamingPreferences.suggestedVideoPresetName()
+                                    // Stores the current settings under the entered name
+                                    function openForSave() {
+                                        presetNameField.text = StreamingPreferences.suggestedVideoPresetName()
                                         open()
                                     }
 
@@ -441,19 +435,13 @@ Item {
                                         return presetNameField.text.trim()
                                     }
 
-                                    // Another preset (not the one being renamed) already has this name
                                     function nameTaken() {
-                                        var name = enteredName()
-                                        return name !== originalName && StreamingPreferences.videoPresetNames().indexOf(name) >= 0
+                                        return StreamingPreferences.videoPresetNames().indexOf(enteredName()) >= 0
                                     }
 
                                     function isInputValid() {
-                                        if (!enteredName()) {
-                                            return false
-                                        }
-
-                                        // Saving over an existing preset is allowed, renaming onto one is not
-                                        return mode === "save" || !nameTaken()
+                                        // Saving over an existing preset is allowed
+                                        return enteredName() !== ""
                                     }
 
                                     function updateOkButton() {
@@ -477,19 +465,14 @@ Item {
                                         }
 
                                         var name = enteredName()
-                                        if (mode === "save") {
-                                            if (StreamingPreferences.saveVideoPreset(name)) {
-                                                presetComboBox.reload(name)
-                                            }
-                                        }
-                                        else if (StreamingPreferences.renameVideoPreset(originalName, name)) {
+                                        if (StreamingPreferences.saveVideoPreset(name)) {
                                             presetComboBox.reload(name)
                                         }
                                     }
 
                                     ColumnLayout {
                                         Label {
-                                            text: presetNameDialog.mode === "save" ? qsTr("Enter a name for this preset:") : qsTr("Preset name:")
+                                            text: qsTr("Enter a name for this preset:")
                                             font.bold: true
                                         }
 
@@ -516,163 +499,255 @@ Item {
 
                                         Label {
                                             visible: presetNameDialog.enteredName() && presetNameDialog.nameTaken()
-                                            text: presetNameDialog.mode === "save" ? qsTr("A preset with this name already exists and will be replaced.") : qsTr("Another preset already has this name.")
+                                            text: qsTr("A preset with this name already exists and will be replaced.")
                                             Layout.maximumWidth: 400
                                             wrapMode: Label.WordWrap
                                         }
-
-                                        // Moving takes effect right away, unlike a rename, which waits for OK
-                                        Button {
-                                            id: movePresetButton
-                                            text: qsTr("Move...")
-                                            visible: presetNameDialog.mode === "edit"
-                                            onClicked: movePresetDialog.openFor(presetNameDialog.originalName)
-                                        }
                                     }
                                 }
 
+                                // Renames, reorders and deletes presets on a working copy of the list,
+                                // which Save commits all at once
                                 NavigableDialog {
-                                    id: movePresetDialog
-                                    title: qsTr("Move preset")
-                                    standardButtons: Dialog.Close
+                                    id: editPresetsDialog
+                                    title: qsTr("Edit presets")
+                                    standardButtons: Dialog.Save | Dialog.Cancel
 
-                                    property string presetName: ""
+                                    // Why the edits can't be saved, or empty when they can
+                                    property string problemText: ""
 
-                                    // Where the preset is in the list
-                                    property int position: 0
-
-                                    function openFor(name) {
-                                        presetName = name
-                                        refresh()
+                                    function openDialog() {
+                                        editPresetsModel.clear()
+                                        var names = StreamingPreferences.videoPresetNames()
+                                        for (var i = 0; i < names.length; i++) {
+                                            editPresetsModel.append({ "originalName": names[i], "name": names[i] })
+                                        }
                                         open()
                                     }
 
-                                    // Rebuilds the visible list from the saved order
-                                    function refresh() {
-                                        var names = StreamingPreferences.videoPresetNames()
-                                        var widest = 0
-
-                                        movePresetModel.clear()
-                                        for (var i = 0; i < names.length; i++) {
-                                            movePresetModel.append({ "name": names[i] })
-                                            movePresetMetrics.text = names[i]
-                                            widest = Math.max(widest, movePresetMetrics.width)
+                                    function problem() {
+                                        var seen = {}
+                                        for (var i = 0; i < editPresetsModel.count; i++) {
+                                            var name = editPresetsModel.get(i).name.trim()
+                                            if (!name) {
+                                                return qsTr("Every preset needs a name.")
+                                            }
+                                            if (seen[name]) {
+                                                return qsTr("More than one preset is named \"%1\".").arg(name)
+                                            }
+                                            seen[name] = true
                                         }
-
-                                        // Leave room for the delegate's padding
-                                        movePresetList.listWidth = widest + 64
-                                        position = names.indexOf(presetName)
-                                        movePresetList.positionViewAtIndex(Math.max(position, 0), ListView.Contain)
+                                        return ""
                                     }
 
-                                    // newIndex is the position among the other presets, so one less than
-                                    // the current position is up one place and one more is down one place
-                                    function moveTo(newIndex) {
-                                        if (StreamingPreferences.moveVideoPresetTo(presetName, newIndex)) {
-                                            presetComboBox.reload(presetName)
-                                            refresh()
+                                    function validate() {
+                                        problemText = problem()
 
-                                            // A button that just got disabled can't keep focus, so
-                                            // hand it to the opposite one to keep moving the same way
-                                            if (position <= 0 && moveDownButton.enabled) {
-                                                moveDownButton.forceActiveFocus(Qt.TabFocus)
-                                            }
-                                            else if (position >= movePresetModel.count - 1 && moveUpButton.enabled) {
-                                                moveUpButton.forceActiveFocus(Qt.TabFocus)
-                                            }
+                                        // standardButton() was added in Qt 5.10, so we must check for it first
+                                        if (standardButton) {
+                                            standardButton(Dialog.Save).enabled = problemText === ""
                                         }
+                                    }
+
+                                    // Keeps the focus on the same arrow in the row's new place, or the
+                                    // opposite arrow once that one can't move any further
+                                    function moveRow(from, to, up) {
+                                        editPresetsModel.move(from, to, 1)
+                                        Qt.callLater(function() {
+                                            var row = editPresetsRepeater.itemAt(to)
+                                            if (row) {
+                                                row.focusMoveButton(up)
+                                            }
+                                        })
+                                    }
+
+                                    function deleteRow(index) {
+                                        editPresetsModel.remove(index)
+                                        validate()
+                                        Qt.callLater(function() {
+                                            var row = editPresetsRepeater.itemAt(Math.min(index, editPresetsModel.count - 1))
+                                            if (row) {
+                                                row.focusDeleteButton()
+                                            }
+                                            else if (standardButton) {
+                                                standardButton(Dialog.Save).forceActiveFocus(Qt.TabFocus)
+                                            }
+                                        })
                                     }
 
                                     onOpened: {
-                                        // Give keyboard focus to a button so keyboard navigation works
-                                        if (moveUpButton.enabled) {
-                                            moveUpButton.forceActiveFocus(Qt.TabFocus)
-                                        }
-                                        else if (moveDownButton.enabled) {
-                                            moveDownButton.forceActiveFocus(Qt.TabFocus)
-                                        }
-                                    }
+                                        validate()
 
-                                    // Hand focus back to the edit dialog this was opened from
-                                    onClosed: Qt.callLater(function() { presetNameField.forceActiveFocus() })
-
-                                    ListModel {
-                                        id: movePresetModel
-                                    }
-
-                                    // Measured in bold with the dialog's own font, since that is how the
-                                    // highlighted entry is drawn and this page uses a larger point size
-                                    TextMetrics {
-                                        id: movePresetMetrics
-                                        font.family: movePresetDialog.font.family
-                                        font.pointSize: movePresetDialog.font.pointSize
-                                        font.bold: true
-                                    }
-
-                                    RowLayout {
-                                        spacing: 10
-
-                                        ListView {
-                                            id: movePresetList
-                                            property int listWidth: 200
-
-                                            Layout.preferredWidth: Math.min(listWidth, 500)
-                                            Layout.preferredHeight: Math.min(Math.max(contentHeight, 48), 320)
-                                            clip: true
-                                            model: movePresetModel
-                                            interactive: contentHeight > height
-
-                                            delegate: ItemDelegate {
-                                                width: ListView.view.width
-                                                text: model.name
-
-                                                // Show where the preset being moved sits in the order
-                                                highlighted: model.name === movePresetDialog.presetName
-                                                font.bold: highlighted
-                                                focusPolicy: Qt.NoFocus
-                                                hoverEnabled: false
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.alignment: Qt.AlignVCenter
-                                            spacing: 5
-
-                                            Button {
-                                                id: moveUpButton
-                                                text: "\u25B2"
-                                                enabled: movePresetDialog.position > 0
-                                                onClicked: movePresetDialog.moveTo(movePresetDialog.position - 1)
-
-                                                ToolTip.text: qsTr("Move this preset up")
-                                                ToolTip.delay: 1000
-                                                ToolTip.timeout: 3000
-                                                ToolTip.visible: hovered
-                                            }
-
-                                            Button {
-                                                id: moveDownButton
-                                                text: "\u25BC"
-                                                enabled: movePresetDialog.position >= 0 && movePresetDialog.position < movePresetModel.count - 1
-                                                onClicked: movePresetDialog.moveTo(movePresetDialog.position + 1)
-
-                                                ToolTip.text: qsTr("Move this preset down")
-                                                ToolTip.delay: 1000
-                                                ToolTip.timeout: 3000
-                                                ToolTip.visible: hovered
-                                            }
+                                        // Give keyboard focus to the first name so keyboard navigation works
+                                        var row = editPresetsRepeater.itemAt(0)
+                                        if (row) {
+                                            row.focusName()
                                         }
                                     }
-                                }
-
-                                NavigableMessageDialog {
-                                    id: deletePresetDialog
-                                    standardButtons: Dialog.Yes | Dialog.No
-                                    text: qsTr("Delete the preset \"%1\"?").arg(presetComboBox.selectedPresetName())
 
                                     onAccepted: {
-                                        if (StreamingPreferences.deleteVideoPreset(presetComboBox.selectedPresetName())) {
-                                            presetComboBox.reload("")
+                                        if (problem()) {
+                                            return
+                                        }
+
+                                        var originalNames = []
+                                        var newNames = []
+                                        for (var i = 0; i < editPresetsModel.count; i++) {
+                                            originalNames.push(editPresetsModel.get(i).originalName)
+                                            newNames.push(editPresetsModel.get(i).name.trim())
+                                        }
+
+                                        // Keep the selected preset selected under its new name
+                                        var selected = originalNames.indexOf(presetComboBox.selectedPresetName())
+                                        if (StreamingPreferences.updateVideoPresets(originalNames, newNames)) {
+                                            presetComboBox.reload(selected >= 0 ? newNames[selected] : "")
+                                        }
+                                    }
+
+                                    ListModel {
+                                        id: editPresetsModel
+                                    }
+
+                                    ColumnLayout {
+                                        spacing: 5
+
+                                        Label {
+                                            visible: editPresetsModel.count === 0
+                                            text: qsTr("Every preset will be deleted.")
+                                        }
+
+                                        ScrollView {
+                                            Layout.preferredWidth: editPresetsColumn.implicitWidth
+                                            Layout.preferredHeight: Math.min(editPresetsColumn.implicitHeight, 360)
+                                            visible: editPresetsModel.count > 0
+                                            clip: true
+                                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                                            Column {
+                                                id: editPresetsColumn
+                                                spacing: 2
+
+                                                Repeater {
+                                                    id: editPresetsRepeater
+                                                    model: editPresetsModel
+
+                                                    delegate: RowLayout {
+                                                        spacing: 5
+
+                                                        function focusName() {
+                                                            nameField.forceActiveFocus(Qt.TabFocus)
+                                                        }
+
+                                                        function focusMoveButton(up) {
+                                                            var wanted = up ? upButton : downButton
+                                                            var other = up ? downButton : upButton
+                                                            if (wanted.enabled) {
+                                                                wanted.forceActiveFocus(Qt.TabFocus)
+                                                            }
+                                                            else if (other.enabled) {
+                                                                other.forceActiveFocus(Qt.TabFocus)
+                                                            }
+                                                            else {
+                                                                nameField.forceActiveFocus(Qt.TabFocus)
+                                                            }
+                                                        }
+
+                                                        function focusDeleteButton() {
+                                                            deleteButton.forceActiveFocus(Qt.TabFocus)
+                                                        }
+
+                                                        TextField {
+                                                            id: nameField
+                                                            Layout.preferredWidth: 560
+                                                            Component.onCompleted: text = model.name
+
+                                                            // The settings saved in this preset
+                                                            hoverEnabled: true
+                                                            ToolTip.text: StreamingPreferences.videoPresetDetails(model.originalName)
+                                                            ToolTip.delay: 500
+                                                            ToolTip.timeout: 10000
+                                                            ToolTip.visible: hovered
+
+                                                            onTextChanged: {
+                                                                if (text !== model.name) {
+                                                                    editPresetsModel.setProperty(index, "name", text)
+                                                                    editPresetsDialog.validate()
+                                                                }
+                                                            }
+
+                                                            Keys.onReturnPressed: {
+                                                                if (!editPresetsDialog.problem()) {
+                                                                    editPresetsDialog.accept()
+                                                                }
+                                                            }
+
+                                                            Keys.onEnterPressed: {
+                                                                if (!editPresetsDialog.problem()) {
+                                                                    editPresetsDialog.accept()
+                                                                }
+                                                            }
+                                                        }
+
+                                                        Button {
+                                                            id: upButton
+                                                            // Square, as wide as the visible button is tall
+                                                            implicitWidth: implicitHeight - topInset - bottomInset
+                                                            leftPadding: 0
+                                                            rightPadding: 0
+                                                            text: "▲"
+                                                            enabled: index > 0
+                                                            onClicked: editPresetsDialog.moveRow(index, index - 1, true)
+
+                                                            Accessible.name: qsTr("Move up")
+                                                            ToolTip.text: qsTr("Move this preset up")
+                                                            ToolTip.delay: 1000
+                                                            ToolTip.timeout: 3000
+                                                            ToolTip.visible: hovered
+                                                        }
+
+                                                        Button {
+                                                            id: downButton
+                                                            // Square, as wide as the visible button is tall
+                                                            implicitWidth: implicitHeight - topInset - bottomInset
+                                                            leftPadding: 0
+                                                            rightPadding: 0
+                                                            text: "▼"
+                                                            enabled: index < editPresetsModel.count - 1
+                                                            onClicked: editPresetsDialog.moveRow(index, index + 1, false)
+
+                                                            Accessible.name: qsTr("Move down")
+                                                            ToolTip.text: qsTr("Move this preset down")
+                                                            ToolTip.delay: 1000
+                                                            ToolTip.timeout: 3000
+                                                            ToolTip.visible: hovered
+                                                        }
+
+                                                        Button {
+                                                            id: deleteButton
+                                                            // Square, as wide as the visible button is tall
+                                                            implicitWidth: implicitHeight - topInset - bottomInset
+                                                            leftPadding: 0
+                                                            rightPadding: 0
+                                                            text: "✕"
+                                                            onClicked: editPresetsDialog.deleteRow(index)
+
+                                                            Accessible.name: qsTr("Delete")
+                                                            ToolTip.text: qsTr("Delete this preset")
+                                                            ToolTip.delay: 1000
+                                                            ToolTip.timeout: 3000
+                                                            ToolTip.visible: hovered
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Label {
+                                            visible: editPresetsDialog.problemText !== ""
+                                            text: editPresetsDialog.problemText
+                                            color: Material.accent
+                                            Layout.maximumWidth: 480
+                                            wrapMode: Label.WordWrap
                                         }
                                     }
                                 }

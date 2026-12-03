@@ -10,6 +10,7 @@
 #include <QReadWriteLock>
 #include <QtMath>
 #include <QList>
+#include <QSet>
 
 #include <QtDebug>
 
@@ -763,65 +764,95 @@ bool StreamingPreferences::applyVideoPreset(const QString& name)
     return true;
 }
 
-bool StreamingPreferences::deleteVideoPreset(const QString& name)
+bool StreamingPreferences::updateVideoPresets(const QStringList& originalNames, const QStringList& newNames)
 {
-    QList<VideoPreset> presets = loadVideoPresets();
-    int index = indexOfVideoPreset(presets, name);
-    if (index < 0) {
+    if (originalNames.size() != newNames.size()) {
         return false;
     }
 
-    presets.removeAt(index);
-    storeVideoPresets(presets);
+    QList<VideoPreset> presets = loadVideoPresets();
+    QList<VideoPreset> updated;
+    QSet<QString> usedNames;
+    for (int i = 0; i < originalNames.size(); i++) {
+        int index = indexOfVideoPreset(presets, originalNames[i]);
+        QString name = newNames[i].trimmed();
+        if (index < 0 || name.isEmpty() || usedNames.contains(name)) {
+            return false;
+        }
+
+        usedNames.insert(name);
+        updated.append(presets[index]);
+        updated.last().name = name;
+    }
+
+    storeVideoPresets(updated);
     emit videoPresetsChanged();
     return true;
 }
 
-bool StreamingPreferences::renameVideoPreset(const QString& oldName, const QString& newName)
-{
-    QString trimmedName = newName.trimmed();
-    if (trimmedName.isEmpty()) {
-        return false;
-    }
-
-    QList<VideoPreset> presets = loadVideoPresets();
-    int index = indexOfVideoPreset(presets, oldName);
-    if (index < 0) {
-        return false;
-    }
-
-    // Refuse to clobber a different preset that already has this name
-    int existing = indexOfVideoPreset(presets, trimmedName);
-    if (existing >= 0 && existing != index) {
-        return false;
-    }
-
-    presets[index].name = trimmedName;
-    storeVideoPresets(presets);
-    emit videoPresetsChanged();
-    return true;
-}
-
-bool StreamingPreferences::moveVideoPresetTo(const QString& name, int newIndex)
+QString StreamingPreferences::videoPresetDetails(const QString& name)
 {
     QList<VideoPreset> presets = loadVideoPresets();
     int index = indexOfVideoPreset(presets, name);
     if (index < 0) {
-        return false;
+        return QString();
     }
 
-    // newIndex is the position in the list once the preset has been taken out of it,
-    // so 0 is first and the number of other presets is last
-    VideoPreset preset = presets.takeAt(index);
-    newIndex = qBound(0, newIndex, presets.size());
-    if (newIndex == index) {
-        return false;
+    const VideoPreset& preset = presets[index];
+    auto onOff = [](bool on) { return on ? tr("On") : tr("Off"); };
+
+    QString codec;
+    switch (preset.videoCodecConfig) {
+    case VCC_FORCE_H264:
+        codec = "H.264";
+        break;
+    case VCC_FORCE_HEVC:
+    case VCC_FORCE_HEVC_HDR_DEPRECATED:
+        codec = "HEVC";
+        break;
+    case VCC_FORCE_AV1:
+        codec = "AV1";
+        break;
+    case VCC_FORCE_PYROWAVE:
+        codec = "PyroWave";
+        break;
+    case VCC_AUTO:
+    default:
+        codec = tr("Automatic");
+        break;
     }
 
-    presets.insert(newIndex, preset);
-    storeVideoPresets(presets);
-    emit videoPresetsChanged();
-    return true;
+    QString displayMode;
+    switch (preset.windowMode) {
+    case WM_FULLSCREEN:
+        displayMode = tr("Fullscreen");
+        break;
+    case WM_WINDOWED:
+        displayMode = tr("Windowed");
+        break;
+    case WM_FULLSCREEN_DESKTOP:
+    default:
+        displayMode = tr("Borderless windowed");
+        break;
+    }
+
+    // Drops the decimal for whole Mbps values, like "200 Mbps" rather than "200.0 Mbps"
+    QString bitrate = tr("%1 Mbps").arg(preset.bitrateKbps / 1000.0, 0, 'f', preset.bitrateKbps % 1000 == 0 ? 0 : 1);
+    if (preset.autoAdjustBitrate) {
+        bitrate += " " + tr("(follows resolution and frame rate)");
+    }
+
+    QStringList lines;
+    lines.append(tr("Resolution: %1x%2").arg(preset.width).arg(preset.height));
+    lines.append(tr("Frame rate: %1 FPS").arg(preset.fps));
+    lines.append(tr("Bitrate: %1").arg(bitrate));
+    lines.append(tr("Video codec: %1").arg(codec));
+    lines.append(tr("Display mode: %1").arg(displayMode));
+    lines.append(tr("V-Sync: %1").arg(onOff(preset.enableVsync)));
+    lines.append(tr("Frame pacing: %1").arg(onOff(preset.enableVsync && preset.framePacing)));
+    lines.append(tr("HDR: %1").arg(onOff(preset.enableHdr)));
+    lines.append(tr("YUV 4:4:4: %1").arg(onOff(preset.enableYUV444)));
+    return lines.join('\n');
 }
 
 QRect StreamingPreferences::uiWindowGeometry()

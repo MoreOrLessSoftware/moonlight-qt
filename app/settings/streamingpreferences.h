@@ -230,9 +230,12 @@ public:
     Q_INVOKABLE QString matchingVideoPreset();
     Q_INVOKABLE bool saveVideoPreset(const QString& name);
     Q_INVOKABLE bool applyVideoPreset(const QString& name);
-    Q_INVOKABLE bool deleteVideoPreset(const QString& name);
-    Q_INVOKABLE bool renameVideoPreset(const QString& oldName, const QString& newName);
-    Q_INVOKABLE bool moveVideoPresetTo(const QString& name, int newIndex);
+    // Keeps the presets named in originalNames, in that order, renamed to the matching
+    // entries of newNames, and deletes the others. Changes nothing and returns false if a
+    // preset doesn't exist, or a new name is empty or used twice.
+    Q_INVOKABLE bool updateVideoPresets(const QStringList& originalNames, const QStringList& newNames);
+    // The settings saved in a preset, one per line, or empty if there's no such preset
+    Q_INVOKABLE QString videoPresetDetails(const QString& name);
 
     // Where the main window goes and how big it is when Moonlight starts: where it was
     // when Moonlight was last closed, if that's still on a screen, otherwise a default
