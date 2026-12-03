@@ -307,7 +307,7 @@ CenteredGridView {
                     onTriggered: launchOrResumeSelectedApp(true)
                 }
                 NavigableMenuItem {
-                    text: model.running ? qsTr("Resume Game with Performance Tracing") : qsTr("Launch Game with Performance Tracing")
+                    text: model.running ? qsTr("Resume Game with Tracing") : qsTr("Launch Game with Tracing")
                     onTriggered: launchOrResumeSelectedApp(true, true)
                     // Every session is traced already when tracing is on in the settings
                     visible: !StreamingPreferences.sessionTracing
