@@ -1731,7 +1731,12 @@ Item {
                                 // multiples of 5 Mbps, but the bitrate itself never goes below 500 Kbps.
                                 stepSize: 5000
                                 from : 0
-                                to: 1000000
+                                // PyroWave runs at much higher bitrates than the other codecs
+                                to: StreamingPreferences.videoCodecConfig === StreamingPreferences.VCC_FORCE_PYROWAVE ? 2000000 : 1000000
+
+                                // The slider clamped its value to the old end, so take the bitrate
+                                // again now that the end has moved
+                                onToChanged: value = StreamingPreferences.bitrateKbps
 
                                 snapMode: "SnapOnRelease"
                                 width: Math.min(bitrateDesc.implicitWidth, parent.width - (resetBitrateButton.visible ? resetBitrateButton.width + parent.spacing : 0))
