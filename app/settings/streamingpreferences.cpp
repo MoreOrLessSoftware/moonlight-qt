@@ -72,6 +72,7 @@
 #define SER_OVERLAYMENUTRIGGER "overlaymenutrigger"
 #define SER_OVERLAYMENUHOLDMS "overlaymenuholdms"
 #define SER_KEEPAWAKE "keepawake"
+#define SER_PYROWAVEKEEPWARM "pyrowavekeepwarm"
 #define SER_UIGAMEPADNAV "uigamepadnav"
 #define SER_LANGUAGE "language"
 #define SER_RENDERER "renderer"
@@ -206,6 +207,7 @@ void StreamingPreferences::reload()
     reverseScrollDirection = settings.value(SER_REVERSESCROLL, false).toBool();
     swapFaceButtonsOverride = -1;
     keepAwake = settings.value(SER_KEEPAWAKE, true).toBool();
+    pyrowaveKeepWarm = settings.value(SER_PYROWAVEKEEPWARM, false).toBool();
     uiGamepadNavigation = settings.value(SER_UIGAMEPADNAV, true).toBool();
     enableHdr = settings.value(SER_HDR, false).toBool();
     captureSysKeysMode = static_cast<CaptureSysKeysMode>(settings.value(SER_CAPTURESYSKEYS,
@@ -434,6 +436,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_OVERLAYMENUTRIGGER, static_cast<int>(overlayMenuTrigger));
     settings.setValue(SER_OVERLAYMENUHOLDMS, overlayMenuHoldMs);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
+    settings.setValue(SER_PYROWAVEKEEPWARM, pyrowaveKeepWarm);
     settings.setValue(SER_UIGAMEPADNAV, uiGamepadNavigation);
 }
 

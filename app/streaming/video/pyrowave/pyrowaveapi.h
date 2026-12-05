@@ -37,6 +37,7 @@ struct PyrowaveApi
     decltype(&::pyrowave_decoder_decode_is_ready_with_sideband) decoderDecodeIsReadyWithSideband; // May be null
     decltype(&::pyrowave_decoder_decode_gpu_buffer) decoderDecodeGpuBuffer;
     decltype(&::pyrowave_decoder_destroy) decoderDestroy;
+    decltype(&::pyrowave_device_keep_warm) deviceKeepWarm; // May be null
 };
 
 // The PyroWave objects every implementation has. Each keeps its images and sync

@@ -215,6 +215,7 @@ public:
     Q_PROPERTY(bool gameInputGamepads MEMBER gameInputGamepads NOTIFY gameInputGamepadsChanged)
     Q_PROPERTY(bool reverseScrollDirection MEMBER reverseScrollDirection NOTIFY reverseScrollDirectionChanged)
     Q_PROPERTY(bool keepAwake MEMBER keepAwake NOTIFY keepAwakeChanged)
+    Q_PROPERTY(bool pyrowaveKeepWarm MEMBER pyrowaveKeepWarm NOTIFY pyrowaveKeepWarmChanged)
     Q_PROPERTY(bool uiGamepadNavigation MEMBER uiGamepadNavigation NOTIFY uiGamepadNavigationChanged)
     Q_PROPERTY(CaptureSysKeysMode captureSysKeysMode MEMBER captureSysKeysMode NOTIFY captureSysKeysModeChanged)
     Q_PROPERTY(OverlayMenuTrigger overlayMenuTrigger MEMBER overlayMenuTrigger NOTIFY overlayMenuTriggerChanged)
@@ -286,6 +287,8 @@ public:
     // or off (0) for every gamepad for one run, from the command line; -1 = per gamepad.
     int swapFaceButtonsOverride;
     bool keepAwake;
+    // Keeps the GPU from powering down between PyroWave frames. See PyrowaveDecoder::startKeepWarm().
+    bool pyrowaveKeepWarm;
     bool uiGamepadNavigation;
     int packetSize;
     AudioConfig audioConfig;
@@ -352,6 +355,7 @@ signals:
     void overlayMenuTriggerChanged();
     void overlayMenuHoldMsChanged();
     void keepAwakeChanged();
+    void pyrowaveKeepWarmChanged();
     void uiGamepadNavigationChanged();
     void languageChanged();
     void rendererSelectionChanged();

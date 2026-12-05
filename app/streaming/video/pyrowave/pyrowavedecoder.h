@@ -3,7 +3,12 @@
 #include "streaming/video/decoder.h"
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
+#include <cstdint>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 extern "C" {
@@ -105,4 +110,24 @@ protected:
     // The share of a frame's blocks a frame that lost packets must still have to be shown,
     // from the PyroWave late frames setting. See initializeStream().
     std::atomic<float> m_LostFrameMinFraction;
+
+private:
+    // Keeping the GPU from powering down between frames. See keepWarmThread().
+    void startKeepWarm();
+    void stopKeepWarm();
+    void keepWarmThread();
+
+    // Held around everything that submits to PyroWave's device: decode() and the keep-warm
+    // job, which mustn't overlap
+    std::mutex m_SubmitLock;
+    std::condition_variable m_KeepWarmWake;
+    std::thread m_KeepWarmThread;
+    bool m_KeepWarmEnabled;
+    bool m_KeepWarmStarted;
+    bool m_KeepWarmStop;
+    std::chrono::microseconds m_KeepWarmInterval;
+    size_t m_KeepWarmBytes;
+    std::chrono::steady_clock::time_point m_LastSubmit;
+    uint64_t m_KeepWarmJobs;
+    uint64_t m_DecodesSubmitted;
 };

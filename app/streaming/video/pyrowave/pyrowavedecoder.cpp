@@ -137,6 +137,10 @@ const PyrowaveApi* loadPyrowaveApi()
         api.deviceGetVkDeviceHandles = reinterpret_cast<decltype(api.deviceGetVkDeviceHandles)>(
                     lookUpPyrowaveSymbol(library, "pyrowave_device_get_vk_device_handles"));
 
+        // Optional: only in this fork's library. Without it, ML_PYROWAVE_KEEP_WARM_US does nothing.
+        api.deviceKeepWarm = reinterpret_cast<decltype(api.deviceKeepWarm)>(
+                    lookUpPyrowaveSymbol(library, "pyrowave_device_keep_warm"));
+
         // The API and ABI are stable within a major version, and minor versions only add to them
         uint32_t major, minor, patch;
         api.getApiVersion(&major, &minor, &patch);
@@ -168,7 +172,14 @@ PyrowaveDecoder::PyrowaveDecoder()
       m_HdrMode(false),
       m_StageTimer(nullptr),
       m_LoggedDecodeFailure(false),
-      m_LostFrameMinFraction(0.9f)
+      m_LostFrameMinFraction(0.9f),
+      m_KeepWarmEnabled(false),
+      m_KeepWarmStarted(false),
+      m_KeepWarmStop(false),
+      m_KeepWarmInterval(0),
+      m_KeepWarmBytes(0),
+      m_KeepWarmJobs(0),
+      m_DecodesSubmitted(0)
 {
 }
 
@@ -206,6 +217,7 @@ bool PyrowaveDecoder::initializeStream(PDECODER_PARAMETERS params, int colorspac
     m_Colorspace = colorspace;
 
     setLateFrames(params->pyrowaveLateFrames);
+    m_KeepWarmEnabled = params->pyrowaveKeepWarm;
 
     if (!m_Yuv444 && ((m_Width & 1) || (m_Height & 1))) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -238,6 +250,9 @@ bool PyrowaveDecoder::createDecoder()
 
 void PyrowaveDecoder::destroyDecoder()
 {
+    // Submits to the device
+    stopKeepWarm();
+
     // Its thread waits on the subclass's sync objects
     delete m_StageTimer;
     m_StageTimer = nullptr;
@@ -473,6 +488,13 @@ AVFrame* PyrowaveDecoder::decode(const uint8_t* data, size_t length, PartialFram
 {
     pyrowave_result result = PYROWAVE_SUCCESS;
 
+    // The keep-warm job submits to the same device between frames. It starts with the first
+    // frame, once the subclass has finished setting up.
+    std::lock_guard<std::mutex> submitLock(m_SubmitLock);
+    if (!m_KeepWarmStarted) {
+        startKeepWarm();
+    }
+
     if (m_StageTimer != nullptr) {
         m_StageTimer->frameStarted();
     }
@@ -573,9 +595,95 @@ AVFrame* PyrowaveDecoder::decode(const uint8_t* data, size_t length, PartialFram
     if (frame != nullptr) {
         setFrameColorProperties(frame);
     }
+    m_LastSubmit = std::chrono::steady_clock::now();
+    m_DecodesSubmitted++;
 
     if (m_StageTimer != nullptr) {
         m_StageTimer->frameEnded();
     }
     return frame;
+}
+
+// A GPU that has had nothing to do for long enough powers down, and the next frame's decode
+// then starts slowly. On a Radeon 780M (um760), GPU decode of a 4K frame took 2.6 ms after up
+// to 8 ms with no decode, at any frame rate, but 3.5 ms after 8-10 ms and 4.2 ms after more.
+// At 60 FPS nearly every frame follows a gap that long, so decodes there took 1.5 ms longer,
+// and late frames were cut short more often. A steady load from another app didn't help.
+//
+// With the "Keep the GPU awake between PyroWave frames" setting, a small job (filling 4 MiB of
+// a buffer) goes on the decode queue whenever nothing has been submitted for 5 ms, so the GPU
+// never sits idle long enough to power down. ML_PYROWAVE_KEEP_WARM_US sets the time (0 turns it
+// off, and any other value turns it on regardless of the setting), and
+// ML_PYROWAVE_KEEP_WARM_BYTES the job's size. Off by default.
+//
+// On the 780M with a 60-117 FPS test pattern at 4K, it brought decodes at 75-99 FPS from 3.0 ms
+// back to 2.6 ms, and at 60-74 FPS from 4.15 ms to 3.8 ms, for about 1 W. What remains at 60 FPS
+// follows the GPU's average load: the memory and SoC clocks stay low while it's lightly loaded.
+// A 32 MiB job raised them, but its memory traffic slowed every decode more than that gained
+// (2.6 to 3.2 ms at 100+ FPS). It runs about once a frame even at 117 FPS, at no cost there.
+void PyrowaveDecoder::startKeepWarm()
+{
+    m_KeepWarmStarted = true;
+
+    int intervalUs = m_KeepWarmEnabled ? 5000 : 0;
+    if (qEnvironmentVariableIsSet("ML_PYROWAVE_KEEP_WARM_US")) {
+        intervalUs = qEnvironmentVariableIntValue("ML_PYROWAVE_KEEP_WARM_US");
+    }
+    if (intervalUs <= 0) {
+        return;
+    }
+    if (m_Api->deviceKeepWarm == nullptr) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "PyroWave: keeping the GPU awake needs a library with pyrowave_device_keep_warm");
+        return;
+    }
+
+    int bytes = qEnvironmentVariableIsSet("ML_PYROWAVE_KEEP_WARM_BYTES") ?
+                    qEnvironmentVariableIntValue("ML_PYROWAVE_KEEP_WARM_BYTES") : 4 * 1024 * 1024;
+    m_KeepWarmBytes = (size_t)qBound(4096, bytes, 256 * 1024 * 1024);
+    m_KeepWarmInterval = std::chrono::microseconds(qBound(1000, intervalUs, 100000));
+    m_LastSubmit = std::chrono::steady_clock::now();
+    m_KeepWarmStop = false;
+    m_KeepWarmThread = std::thread(&PyrowaveDecoder::keepWarmThread, this);
+
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "PyroWave: keeping the GPU warm with a %zu byte job after %d us without a submission",
+                m_KeepWarmBytes, (int)m_KeepWarmInterval.count());
+}
+
+void PyrowaveDecoder::stopKeepWarm()
+{
+    if (!m_KeepWarmThread.joinable()) {
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m_SubmitLock);
+        m_KeepWarmStop = true;
+    }
+    m_KeepWarmWake.notify_all();
+    m_KeepWarmThread.join();
+
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "PyroWave: submitted %llu keep-warm jobs alongside %llu decodes",
+                (unsigned long long)m_KeepWarmJobs, (unsigned long long)m_DecodesSubmitted);
+}
+
+void PyrowaveDecoder::keepWarmThread()
+{
+    std::unique_lock<std::mutex> lock(m_SubmitLock);
+
+    while (!m_KeepWarmStop) {
+        auto due = m_LastSubmit + m_KeepWarmInterval;
+        if (std::chrono::steady_clock::now() < due) {
+            // Woken early only to stop. A decode in the meantime moves the time due.
+            m_KeepWarmWake.wait_until(lock, due);
+            continue;
+        }
+
+        if (m_Api->deviceKeepWarm(m_Handles->device, m_KeepWarmBytes) == PYROWAVE_SUCCESS) {
+            m_KeepWarmJobs++;
+        }
+        m_LastSubmit = std::chrono::steady_clock::now();
+    }
 }

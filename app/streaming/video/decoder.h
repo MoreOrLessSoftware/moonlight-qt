@@ -64,6 +64,9 @@ typedef struct _DECODER_PARAMETERS {
 
     // The PyroWave late frames setting. See StreamingPreferences::PyrowaveLateFrames.
     int pyrowaveLateFrames;
+
+    // Keep the GPU from powering down between PyroWave frames. See PyrowaveDecoder::startKeepWarm().
+    bool pyrowaveKeepWarm;
 } DECODER_PARAMETERS, *PDECODER_PARAMETERS;
 
 #define WINDOW_STATE_CHANGE_SIZE 0x01

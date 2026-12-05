@@ -354,6 +354,7 @@ bool Session::chooseDecoder(StreamingPreferences::VideoDecoderSelection vds,
     params.pacingSmoothingPercent = pacingPrefs->pacingSmoothingPercent;
     params.pacingArrivalPercentile = pacingPrefs->pacingArrivalPercentile;
     params.pyrowaveLateFrames = pacingPrefs->pyrowaveLateFrames;
+    params.pyrowaveKeepWarm = pacingPrefs->pyrowaveKeepWarm;
 
     // Or as picked from the overlay menu for this session
     if (s_ActiveSession != nullptr && s_ActiveSession->m_PacingArrivalPercentileOverride != 0) {

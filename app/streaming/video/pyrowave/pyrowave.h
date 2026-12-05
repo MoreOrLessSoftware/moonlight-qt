@@ -209,6 +209,13 @@ pyrowave_device_set_queue_type(pyrowave_device device, VkQueueFlagBits queue_fla
 PYROWAVE_PUBLIC_API bool
 pyrowave_device_confirm_interop_support(pyrowave_device device);
 
+// Submits a small job, filling a device buffer of the given size, on the queue decode and encode
+// operations use. Calling it in the gaps between frames keeps a GPU that powers down after a few ms
+// idle from starting each frame's work slowly. Not with a command buffer set on the device.
+// Like other device calls, the application must not call it concurrently with them.
+PYROWAVE_PUBLIC_API pyrowave_result
+pyrowave_device_keep_warm(pyrowave_device device, size_t bytes);
+
 // All encoders and decoders must have been destroyed before destroying the device.
 PYROWAVE_PUBLIC_API void pyrowave_device_destroy(pyrowave_device device);
 ////

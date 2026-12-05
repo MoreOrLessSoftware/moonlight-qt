@@ -3167,6 +3167,24 @@ Item {
                                 ToolTip.text: qsTr("Keep it well above the stream's bitrate: it's the rate within each frame, not the stream's average.")
                             }
                         }
+
+                        CheckBox {
+                            id: pyrowaveKeepWarmCheck
+                            width: parent.width
+                            // Only PyroWave decodes on the GPU this way
+                            visible: StreamingPreferences.videoCodecConfig === StreamingPreferences.VCC_FORCE_PYROWAVE
+                            text: qsTr("Keep the GPU awake between PyroWave frames")
+                            font.pointSize: 12
+                            checked: StreamingPreferences.pyrowaveKeepWarm
+                            onCheckedChanged: {
+                                StreamingPreferences.pyrowaveKeepWarm = checked
+                            }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Gives the GPU a little work whenever it has been idle for 5 ms, so it doesn't power down between frames and start each one slowly. Helps on GPUs that do this, such as AMD's integrated Radeon graphics, at frame rates under about 100 FPS. Uses slightly more power.")
+                        }
                     }
                 }
             }
