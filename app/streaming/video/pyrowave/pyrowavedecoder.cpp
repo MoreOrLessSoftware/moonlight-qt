@@ -605,7 +605,7 @@ AVFrame* PyrowaveDecoder::decode(const uint8_t* data, size_t length, PartialFram
 }
 
 // A GPU that has had nothing to do for long enough powers down, and the next frame's decode
-// then starts slowly. On a Radeon 780M (um760), GPU decode of a 4K frame took 2.6 ms after up
+// then starts slowly. On a Radeon 760M (um760), GPU decode of a 4K frame took 2.6 ms after up
 // to 8 ms with no decode, at any frame rate, but 3.5 ms after 8-10 ms and 4.2 ms after more.
 // At 60 FPS nearly every frame follows a gap that long, so decodes there took 1.5 ms longer,
 // and late frames were cut short more often. A steady load from another app didn't help.
@@ -616,7 +616,7 @@ AVFrame* PyrowaveDecoder::decode(const uint8_t* data, size_t length, PartialFram
 // off, and any other value turns it on regardless of the setting), and
 // ML_PYROWAVE_KEEP_WARM_BYTES the job's size. Off by default.
 //
-// On the 780M with a 60-117 FPS test pattern at 4K, it brought decodes at 75-99 FPS from 3.0 ms
+// On the 760M with a 60-117 FPS test pattern at 4K, it brought decodes at 75-99 FPS from 3.0 ms
 // back to 2.6 ms, and at 60-74 FPS from 4.15 ms to 3.8 ms, for about 1 W. What remains at 60 FPS
 // follows the GPU's average load: the memory and SoC clocks stay low while it's lightly loaded.
 // A 32 MiB job raised them, but its memory traffic slowed every decode more than that gained
