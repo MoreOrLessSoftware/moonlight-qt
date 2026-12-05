@@ -39,8 +39,8 @@ Frames lost on the network, as a share of all frames the host sent. These are fr
 Despite the name, this isn't timing jitter. It's the share of decoded frames the client threw away instead of showing: when frames pile up in the pacer's queue (it has fallen behind the host, often because frames arrived in a burst after a network stall), or a frame skipped to clear one held up in the display's queue.  
 *PyroWave:* Detailed adds the frames cut short at their deadline, as a share of incoming frames: `Pacing jitter: 0.10% (cut short: 4.10%)`. These are shown with their finest detail missing, which on a still desktop looks like the picture blurring and sharpening. Raising *Network jitter tolerance* moves the deadline later, so fewer are cut, at the cost of a little latency, and the PyroWave *Late frames* setting at Off stops them altogether. See [Partial frames](#partial-frames).
 
-**Network latency: 1 ms (variance: 0 ms)**  
-The round-trip time and its variance from ENet, the protocol the control stream runs over. It's ENet's smoothed estimate, at 1 ms resolution, and comes from the control connection rather than the video packets. *N/A* until ENet has an estimate.
+**Network latency: 1 ms (+/- 0 ms)**  
+The round-trip time and its variance (in brackets) from ENet, the protocol the control stream runs over. It's ENet's smoothed estimate, at 1 ms resolution, and comes from the control connection rather than the video packets. *N/A* until ENet has an estimate.
 
 **Frame receive time: 0.80 ms (after host)**  
 How long it took to get the frame across. With clock sync (*after host*), it runs from when the host finished the frame (its capture plus its host latency, put on this client's clock) to the frame's last packet: the one-way network transit plus the time on the wire after the host finished. When the host sends a frame in parts while it encodes, most of it has already been sent by then, and that sending is counted in the host latency instead. Without clock sync, it runs from the frame's first packet to its last, which leaves out the network transit. *(after host)* is shown when most frames were measured with clock sync.  
@@ -61,7 +61,7 @@ The whole trip: from the host capturing the frame to the client presenting it. W
 
 ## Basic
 
-The same lines as Detailed, without *FPS decoded*, *Frame receive time* and *Frame queue/render*, and without PyroWave's *partial* and *cut short* figures.
+The same lines as Detailed, without *FPS incoming*, *FPS decoded*, *Frame receive time* and *Frame queue/render*, without the network figure in *Video bitrate*, with only the average *Host latency*, and without PyroWave's *partial* and *cut short* figures.
 
 ## Minimal and Compact
 

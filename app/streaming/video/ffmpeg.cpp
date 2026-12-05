@@ -1069,11 +1069,29 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         return;
     }
 
-    // Basic leaves out decoded FPS and the client's per-stage times
+    // Basic leaves out the network bitrate, incoming and decoded FPS, the host latency's
+    // min/max and the client's per-stage times
     bool basic = mode == StreamingPreferences::POM_BASIC;
 
     if (stats.receivedFps > 0) {
-        if (haveDimensions) {
+        if (haveDimensions && basic) {
+            ret = snprintf(&output[offset],
+                           length - offset,
+                           "Video stream: %.2f FPS (%dx%d %s)\n"
+                           "Video bitrate: %.0f Mbps\n",
+                           stats.totalFps,
+                           videoWidth,
+                           videoHeight,
+                           codecString,
+                           m_BwTracker.GetAverageMbps());
+            if (ret < 0 || ret >= length - offset) {
+                SDL_assert(false);
+                return;
+            }
+
+            offset += ret;
+        }
+        else if (haveDimensions) {
             ret = snprintf(&output[offset],
                            length - offset,
                            "Video stream: %.2f FPS (%dx%d %s)\n"
@@ -1097,9 +1115,7 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         if (basic) {
             ret = snprintf(&output[offset],
                            length - offset,
-                           "FPS incoming: %.2f FPS\n"
                            "FPS rendered: %.2f FPS\n",
-                           stats.receivedFps,
                            stats.renderedFps);
         }
         else {
@@ -1120,7 +1136,18 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         offset += ret;
     }
 
-    if (stats.framesWithHostProcessingLatency > 0) {
+    if (stats.framesWithHostProcessingLatency > 0 && basic) {
+        ret = snprintf(&output[offset],
+                       length - offset,
+                       "Host latency: %.1f ms\n",
+                       (float)stats.totalHostProcessingLatency / 10 / stats.framesWithHostProcessingLatency);
+    }
+    else if (basic) {
+        ret = snprintf(&output[offset],
+                       length - offset,
+                       "Host latency: - ms\n");
+    }
+    else if (stats.framesWithHostProcessingLatency > 0) {
         ret = snprintf(&output[offset],
                        length - offset,
                        "Host latency min/max/avg: %.1f / %.1f / %.1f ms\n",
@@ -1145,7 +1172,7 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         char rttString[32];
 
         if (stats.lastRtt != 0) {
-            snprintf(rttString, sizeof(rttString), "%u ms (variance: %u ms)", stats.lastRtt, stats.lastRttVariance);
+            snprintf(rttString, sizeof(rttString), "%u ms (+/- %u ms)", stats.lastRtt, stats.lastRttVariance);
         }
         else {
             snprintf(rttString, sizeof(rttString), "N/A");
