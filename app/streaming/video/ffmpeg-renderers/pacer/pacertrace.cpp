@@ -30,6 +30,10 @@
 #define PACER_TRACE_LATE_DELIVERY_HOST_INTERVALS 0.75
 #define PACER_TRACE_LATE_DELIVERY_CATCH_UP_INTERVALS 0.5
 
+// Reports of frames cut short kept waiting for their frame's row. The row is normally
+// within a few frames; one never comes for a frame the pacer dropped.
+#define PACER_TRACE_WAITING_TAILS 32
+
 void PacerTrace::Histogram::add(int64_t us)
 {
     int64_t magnitude = us < 0 ? -us : us;
@@ -106,6 +110,9 @@ PacerTrace::PacerTrace(int displayHz, int streamFps) :
     m_LatePartialsMissed(0),
     m_LatePartialPercentTotal(0),
     m_LatePartialPercentMin(100),
+    m_CutTailsComplete(0),
+    m_CutTailsNever(0),
+    m_CutTailsInTime(0),
     m_DrawnAheadFrames(0),
     m_PresentIds{},
     m_PresentTimesUs{},
@@ -124,6 +131,9 @@ PacerTrace::PacerTrace(int displayHz, int streamFps) :
     // Reserved up front so recording a row never allocates on the pacing thread
     m_Pending.reserve(PACER_TRACE_CAPACITY);
     m_Writing.reserve(PACER_TRACE_CAPACITY);
+    m_PendingTails.reserve(PACER_TRACE_CAPACITY);
+    m_WritingTails.reserve(PACER_TRACE_CAPACITY);
+    m_WaitingTails.reserve(PACER_TRACE_WAITING_TAILS);
 }
 
 PacerTrace* PacerTrace::startIfRequested(int displayHz, int streamFps, const QString& settings)
@@ -207,6 +217,12 @@ PacerTrace* PacerTrace::startIfRequested(int displayHz, int streamFps, const QSt
                     << "# partial: the frame was decoded from part of its data: 0 no, 1 packets were lost, 2 it was still\n"
                     << "#   arriving at its deadline and was cut short (last_packet_us is then when it was cut). partial_pct:\n"
                     << "#   roughly what percentage of its packets had arrived, 100 when partial is 0.\n"
+                    << "# cut_tail_us: for a frame cut short, when enough of the rest of it had arrived (and been discarded)\n"
+                    << "#   for the whole frame, -1 if that never happened, 0 if unknown or not cut. tail_after_cut_us =\n"
+                    << "#   cut_tail_us - last_packet_us. tail_slack_us: how long before it was due the whole frame would\n"
+                    << "#   have been ready, had it waited for that and then taken as long to decode and finish on the\n"
+                    << "#   GPU as the cut one did: smoothed_us + delay_us - (cut_tail_us + arrival_us - queued_us -\n"
+                    << "#   last_packet_us). Zero or more: cutting it gained nothing. Both empty where cut_tail_us isn't a time.\n"
                     << "# drawn_ahead: the frame was drawn as soon as the pacer took it, its drawing waiting on the GPU for\n"
                     << "#   the decode (ML_PACING_DRAW_AHEAD=0 turns this off). arrival_us is then when the GPU had finished\n"
                     << "#   both, so decode_wait_us includes the drawing and draw_us the rest of the decode, and only the\n"
@@ -225,7 +241,7 @@ PacerTrace* PacerTrace::startIfRequested(int displayHz, int streamFps, const QSt
                        "dequeue_us,draw_due_us,present_id,displayed_id,displayed_us,presentation_mode,queued_presents,"
                        "display_latency_us,drained_before,tear_guard,displayed_refresh,sync_refresh,"
                        "first_packet_us,last_packet_us,decoded_us,receive_us,decode_us,decode_wait_us,partial,partial_pct,drawn_ahead,"
-                       "gpu_decoded_us,queued_us,capture_local_us,capture_to_present_us\n";
+                       "gpu_decoded_us,queued_us,capture_local_us,capture_to_present_us,cut_tail_us,tail_after_cut_us,tail_slack_us\n";
 
     trace->m_Thread = SDL_CreateThread(PacerTrace::writerThread, "PacerTrace", trace);
     if (trace->m_Thread == nullptr) {
@@ -283,6 +299,17 @@ void PacerTrace::record(const PACER_TRACE_ROW& row)
     m_RowsAvailable.wakeOne();
 }
 
+void PacerTrace::recordCutFrameTail(int64_t hostUs, int64_t completeUs)
+{
+    m_Lock.lock();
+
+    if (m_PendingTails.size() < PACER_TRACE_CAPACITY) {
+        m_PendingTails.append({ hostUs, completeUs });
+    }
+
+    m_Lock.unlock();
+}
+
 int PacerTrace::writerThread(void* context)
 {
     PacerTrace* me = reinterpret_cast<PacerTrace*>(context);
@@ -312,9 +339,40 @@ void PacerTrace::drain()
     m_Lock.lock();
     m_Writing.swap(m_Pending);
     m_Pending.clear();
+    m_WritingTails.swap(m_PendingTails);
+    m_PendingTails.clear();
     m_Lock.unlock();
 
-    for (const PACER_TRACE_ROW& row : std::as_const(m_Writing)) {
+    // A frame's report comes before the row of any frame after it, so its row is the one
+    // held, in this batch, or in a later one
+    for (const CutTail& tail : std::as_const(m_WritingTails)) {
+        if (m_HaveHeld && m_Held.hostUs == tail.hostUs && m_Held.partial == 2) {
+            m_Held.cutTailUs = tail.completeUs != 0 ? tail.completeUs : -1;
+            continue;
+        }
+        if (m_WaitingTails.size() >= PACER_TRACE_WAITING_TAILS) {
+            m_WaitingTails.removeFirst();
+        }
+        m_WaitingTails.append(tail);
+    }
+    m_WritingTails.clear();
+
+    for (PACER_TRACE_ROW& row : m_Writing) {
+        for (int i = 0; i < m_WaitingTails.size(); ) {
+            const CutTail& tail = m_WaitingTails[i];
+            if (tail.hostUs == row.hostUs && row.partial == 2) {
+                row.cutTailUs = tail.completeUs != 0 ? tail.completeUs : -1;
+                m_WaitingTails.removeAt(i);
+            }
+            else if (tail.hostUs < row.hostUs) {
+                // Its frame was never shown
+                m_WaitingTails.removeAt(i);
+            }
+            else {
+                i++;
+            }
+        }
+
         if (m_HaveHeld) {
             writeRow(m_Held, &row);
         }
@@ -349,6 +407,13 @@ void PacerTrace::writeRow(const PACER_TRACE_ROW& row, const PACER_TRACE_ROW* nex
     int64_t receiveUs = havePackets ? row.lastPacketUs - row.firstPacketUs : -1;
     int64_t decodeUs = havePackets ? row.decodedUs - row.lastPacketUs : -1;
     int64_t decodeWaitUs = row.decodedUs != 0 ? row.arrivalUs - row.decodedUs : -1;
+
+    // For a frame cut short, when the rest of it was in, and whether waiting for it would
+    // still have had the frame ready on time
+    bool haveTail = row.partial == 2 && row.cutTailUs > 0 && row.lastPacketUs != 0;
+    int64_t tailAfterCutUs = haveTail ? row.cutTailUs - row.lastPacketUs : 0;
+    int64_t tailSlackUs = haveTail ?
+            (row.smoothedUs + row.delayUs) - (row.cutTailUs + row.arrivalUs - row.queuedUs - row.lastPacketUs) : 0;
 
     int tearLinePct = -1;
     if (row.tear && m_HavePrevious && m_PeriodUs > 0 &&
@@ -406,6 +471,20 @@ void PacerTrace::writeRow(const PACER_TRACE_ROW& row, const PACER_TRACE_ROW* nex
         m_LatePartialPercentMin = qMin<int>(m_LatePartialPercentMin, row.partialPercent);
         if (!row.learning && lateUs > 1000) {
             m_LatePartialsMissed++;
+        }
+
+        if (row.cutTailUs < 0) {
+            m_CutTailsNever++;
+        }
+        else if (haveTail) {
+            m_CutTailsComplete++;
+            m_CutTailAfter.add(tailAfterCutUs);
+            if (tailSlackUs >= 0) {
+                m_CutTailsInTime++;
+            }
+            else {
+                m_CutTailLate.add(tailSlackUs);
+            }
         }
     }
 
@@ -561,7 +640,15 @@ void PacerTrace::writeRow(const PACER_TRACE_ROW& row, const PACER_TRACE_ROW* nex
              << row.gpuDecodedUs << ','
              << row.queuedUs << ','
              << row.captureLocalUs << ','
-             << (row.captureLocalUs != 0 ? row.presentUs - row.captureLocalUs : -1) << '\n';
+             << (row.captureLocalUs != 0 ? row.presentUs - row.captureLocalUs : -1) << ','
+             << row.cutTailUs << ',';
+    if (haveTail) {
+        m_Stream << tailAfterCutUs << ',' << tailSlackUs;
+    }
+    else {
+        m_Stream << ',';
+    }
+    m_Stream << '\n';
 
     m_Previous = row;
     m_HavePrevious = true;
@@ -620,6 +707,14 @@ void PacerTrace::writeFooter()
                  << " still missing their schedule by over 1 ms";
     }
     m_Stream << "; " << m_LostPartials << " with lost packets\n";
+
+    if (m_LatePartials > 0) {
+        uint64_t unreported = m_LatePartials - m_CutTailsComplete - m_CutTailsNever;
+        m_Stream << "# cut short, the rest of the frame: in for " << m_CutTailsComplete << ", never for " << m_CutTailsNever
+                 << ", not reported for " << unreported << "; in after the cut: " << m_CutTailAfter.describe() << "\n"
+                 << "# cut short, the whole frame would still have been ready on time: " << m_CutTailsInTime << " of "
+                 << m_CutTailsComplete << "; where it wouldn't, by: " << m_CutTailLate.describe() << "\n";
+    }
 
     if (m_StatsRows > 0) {
         m_Stream << "# present to display (DXGI frame statistics, frames it reported shown): " << m_Display.describe() << "\n"

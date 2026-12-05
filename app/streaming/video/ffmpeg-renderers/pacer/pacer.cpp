@@ -223,6 +223,14 @@ static_assert(PACER_MAX_OUTSTANDING_FRAMES == MAX_QUEUED_FRAMES + 2,
 // The minimum with the PyroWave late frames setting at Smoother
 #define CADENCE_PARTIAL_SMOOTHER_MIN_PERCENT 30
 #define CADENCE_PARTIAL_MARGIN_US 0
+
+// A frame with this much of it in at its deadline gets up to this much longer to complete
+// before it is cut (see LiSetPartialFrameGrace()). At 4K and 700 Mbps, 65 of 97 frames cut
+// had the rest of them in within 50 us, and 48 of those would still have been ready on time,
+// so the cut lost their finest detail for nothing; 75 of the 97 were 97% or more in.
+// ML_PACING_PARTIAL_GRACE_US (0 turns it off) and ML_PACING_PARTIAL_GRACE_PCT set them.
+#define CADENCE_PARTIAL_GRACE_US 200
+#define CADENCE_PARTIAL_GRACE_MIN_PERCENT 97
 #define CADENCE_PARTIAL_MIN_SAMPLES 16
 
 Pacer::Pacer(IFFmpegRenderer* renderer, GpuTimer* decodeTimer, PVIDEO_STATS videoStats) :
@@ -285,6 +293,8 @@ Pacer::Pacer(IFFmpegRenderer* renderer, GpuTimer* decodeTimer, PVIDEO_STATS vide
     m_PartialEnabled(true),
     m_PartialMinPercent(CADENCE_PARTIAL_MIN_PERCENT),
     m_PartialMarginUs(CADENCE_PARTIAL_MARGIN_US),
+    m_PartialGraceUs(CADENCE_PARTIAL_GRACE_US),
+    m_PartialGraceMinPercent(CADENCE_PARTIAL_GRACE_MIN_PERCENT),
     m_ReadyCostsUs{},
     m_ReadyCostCount(0),
     m_NextReadyCost(0),
@@ -627,6 +637,12 @@ bool Pacer::initialize(PDECODER_PARAMETERS params, bool enablePacing)
         if (qEnvironmentVariableIsSet("ML_PACING_PARTIAL_MARGIN_US")) {
             m_PartialMarginUs = qBound(-20000, qEnvironmentVariableIntValue("ML_PACING_PARTIAL_MARGIN_US"), 20000);
         }
+        if (qEnvironmentVariableIsSet("ML_PACING_PARTIAL_GRACE_US")) {
+            m_PartialGraceUs = qBound(0, qEnvironmentVariableIntValue("ML_PACING_PARTIAL_GRACE_US"), 20000);
+        }
+        if (qEnvironmentVariableIsSet("ML_PACING_PARTIAL_GRACE_PCT")) {
+            m_PartialGraceMinPercent = qBound(0, qEnvironmentVariableIntValue("ML_PACING_PARTIAL_GRACE_PCT"), 100);
+        }
         if (qEnvironmentVariableIsSet("ML_PACING_DRAW_AHEAD")) {
             m_DrawAheadEnabled = qEnvironmentVariableIntValue("ML_PACING_DRAW_AHEAD") != 0;
         }
@@ -670,7 +686,9 @@ bool Pacer::initialize(PDECODER_PARAMETERS params, bool enablePacing)
                 .arg(m_QueueDrainEnabled ? "on" : "off")
                 .arg(m_TearGuardUs)
                 .arg(m_PartialEnabled ?
-                         QString("with %1% of their packets in, %2 us margin").arg(m_PartialMinPercent.load()).arg(m_PartialMarginUs) :
+                         QString("with %1% of their packets in, %2 us margin, %3 us grace from %4% in")
+                             .arg(m_PartialMinPercent.load()).arg(m_PartialMarginUs)
+                             .arg(m_PartialGraceUs).arg(m_PartialGraceMinPercent) :
                          QString("off"))
                 .arg(!m_DrawAheadEnabled ? "drawing after the decode" :
                      m_VsyncRenderer->canPrepareBeforeDecode() ? "drawing ahead of the decode" :
@@ -827,6 +845,13 @@ void Pacer::setPyrowaveLateFrames(int lateFrames)
     m_PartialEnabled = lateFrames != StreamingPreferences::PLF_OFF;
     m_PartialMinPercent = lateFrames == StreamingPreferences::PLF_SMOOTHER ?
                               CADENCE_PARTIAL_SMOOTHER_MIN_PERCENT : CADENCE_PARTIAL_MIN_PERCENT;
+}
+
+void Pacer::recordCutFrameTail(int64_t hostUs, int64_t completeUs)
+{
+    if (m_Trace != nullptr) {
+        m_Trace->recordCutFrameTail(hostUs, completeUs);
+    }
 }
 
 void Pacer::signalVsync()
@@ -1586,6 +1611,7 @@ void Pacer::updatePartialDeadline(int64_t hostUs, bool paced)
 
     int64_t offsetUs = (int64_t)(m_SmoothedUs - (double)hostUs + m_DelayUs) - (int64_t)*percentile - m_PartialMarginUs;
 
+    LiSetPartialFrameGrace(m_PartialGraceUs, m_PartialGraceMinPercent);
     LiSetPartialFrameDeadline(true, offsetUs, m_PartialMinPercent);
     m_PartialDeadlineSet = true;
 }

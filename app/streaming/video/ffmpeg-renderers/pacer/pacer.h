@@ -91,6 +91,10 @@ public:
     // Changes the PyroWave late frames setting (see DECODER_PARAMETERS) mid-session. Any thread.
     void setPyrowaveLateFrames(int lateFrames);
 
+    // When the frame with this host time, cut short at its deadline, would have been
+    // complete, 0 if it never was, for the trace. The decoder thread.
+    void recordCutFrameTail(int64_t hostUs, int64_t completeUs);
+
 private:
     static int vsyncThread(void* context);
 
@@ -206,6 +210,8 @@ private:
     std::atomic<bool> m_PartialEnabled;
     std::atomic<int> m_PartialMinPercent;
     int m_PartialMarginUs;
+    int m_PartialGraceUs;
+    int m_PartialGraceMinPercent;
     uint32_t m_ReadyCostsUs[PACER_CADENCE_READY_SAMPLES];
     int m_ReadyCostCount;
     int m_NextReadyCost;

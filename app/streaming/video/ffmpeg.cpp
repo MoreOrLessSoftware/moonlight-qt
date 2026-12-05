@@ -2756,6 +2756,12 @@ void FFmpegVideoDecoder::recordReceivedFrame(PDECODE_UNIT du)
         }
     }
 
+    // When an earlier frame cut short at its deadline would have been complete, for the
+    // pacing trace
+    if (du->cutTailReported && m_Pacer != nullptr) {
+        m_Pacer->recordCutFrameTail((int64_t)du->cutTailPresentationTimeUs, (int64_t)du->cutTailCompleteUs);
+    }
+
     m_BwTracker.AddBytes(du->fullLength);
 
     {

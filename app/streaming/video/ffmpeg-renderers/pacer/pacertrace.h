@@ -49,6 +49,7 @@ typedef struct _PACER_TRACE_ROW {
     uint8_t partial;            // Decoded from part of its data: 0 no, 1 packets lost, 2 cut short at its deadline
     uint8_t partialPercent;     // About how much of its packets had arrived, where partial
     uint8_t drawnAhead;         // Drawn as the pacer took it, with the drawing waiting on the GPU for the decode
+    int64_t cutTailUs;          // Cut short: when the whole frame would have been in, -1 never, 0 not reported
 } PACER_TRACE_ROW, *PPACER_TRACE_ROW;
 
 // Writes one CSV row per presented frame and a summary on close. Rows are handed
@@ -67,6 +68,11 @@ public:
 
     // Safe to call from the pacing thread. Never blocks on the file.
     void record(const PACER_TRACE_ROW& row);
+
+    // When the frame with this host time, cut short at its deadline, would have been
+    // complete, 0 if it never was. Arrives before the row of any frame after it. Never
+    // blocks on the file.
+    void recordCutFrameTail(int64_t hostUs, int64_t completeUs);
 
 private:
     PacerTrace(int displayHz, int streamFps);
@@ -101,6 +107,16 @@ private:
     QWaitCondition m_RowsAvailable;
     QVector<PACER_TRACE_ROW> m_Pending;
     QVector<PACER_TRACE_ROW> m_Writing;
+
+    // Reports of when frames cut short would have been complete, by host time: recorded,
+    // being written, and waiting for their frame's row
+    struct CutTail {
+        int64_t hostUs;
+        int64_t completeUs;
+    };
+    QVector<CutTail> m_PendingTails;
+    QVector<CutTail> m_WritingTails;
+    QVector<CutTail> m_WaitingTails;
     uint64_t m_DroppedRows;
 
     // Accumulated by the writer thread only. Each row is written once the one after
@@ -129,6 +145,11 @@ private:
     uint64_t m_LatePartialsMissed;
     uint64_t m_LatePartialPercentTotal;
     int m_LatePartialPercentMin;
+    uint64_t m_CutTailsComplete;
+    uint64_t m_CutTailsNever;
+    uint64_t m_CutTailsInTime;
+    Histogram m_CutTailAfter;
+    Histogram m_CutTailLate;
     uint64_t m_DrawnAheadFrames;
 
     // DXGI frame statistics, where the renderer reads them back. Recent presents by
