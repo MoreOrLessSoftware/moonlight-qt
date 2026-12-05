@@ -20,6 +20,12 @@ public:
 
     void reload();
 
+    // The settings the in-stream menu saves when overlayMenuSessionOnly is off: saves only
+    // those, as the session can have changed others for itself, and reads them again in the
+    // GUI once the stream process has exited
+    void saveOverlayMenuChoices();
+    void reloadOverlayMenuChoices();
+
     enum AudioConfig
     {
         AC_STEREO,
@@ -220,6 +226,7 @@ public:
     Q_PROPERTY(CaptureSysKeysMode captureSysKeysMode MEMBER captureSysKeysMode NOTIFY captureSysKeysModeChanged)
     Q_PROPERTY(OverlayMenuTrigger overlayMenuTrigger MEMBER overlayMenuTrigger NOTIFY overlayMenuTriggerChanged)
     Q_PROPERTY(int overlayMenuHoldMs MEMBER overlayMenuHoldMs NOTIFY overlayMenuHoldMsChanged)
+    Q_PROPERTY(bool overlayMenuSessionOnly MEMBER overlayMenuSessionOnly NOTIFY overlayMenuSessionOnlyChanged)
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged);
 
     Q_INVOKABLE bool retranslate();
@@ -304,6 +311,9 @@ public:
     OverlayMenuTrigger overlayMenuTrigger;
     // How long the trigger is held to open the in-stream menu
     int overlayMenuHoldMs;
+    // The stats overlay, jitter tolerance and late frames picked from the in-stream menu last
+    // for that session only, or are saved as the settings too
+    bool overlayMenuSessionOnly;
     PerfOverlayMode perfOverlayMode;
     PyrowaveLateFrames pyrowaveLateFrames;
     OverlayColor overlayColor;
@@ -354,6 +364,7 @@ signals:
     void captureSysKeysModeChanged();
     void overlayMenuTriggerChanged();
     void overlayMenuHoldMsChanged();
+    void overlayMenuSessionOnlyChanged();
     void keepAwakeChanged();
     void pyrowaveKeepWarmChanged();
     void uiGamepadNavigationChanged();

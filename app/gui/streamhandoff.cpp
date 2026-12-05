@@ -125,6 +125,10 @@ void StreamHandoff::onProcessExited()
     // A traced session left its trace for us to send
     SessionTrace::uploadPending();
 
+    // The in-stream menu can have saved settings (see saveOverlayMenuChoice()), which our
+    // copy would otherwise write back over the next time it's saved
+    StreamingPreferences::get()->reloadOverlayMenuChoices();
+
     emit streamFinished(exitCode == (DWORD)StreamProcess::k_ExitCodeQuitAndExit);
 #endif
 }

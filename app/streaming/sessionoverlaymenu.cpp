@@ -248,7 +248,8 @@ void Session::activateOverlayMenuAction(int action)
         break;
 
     case OverlayMenu::ActionStats: {
-        // For the rest of this session only, as on the Android client
+        // For the rest of this session, as on the Android client, and saved as the setting too
+        // if so set (see saveOverlayMenuChoice())
         int mode = m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug) ?
                     m_OverlayManager.getDebugOverlayMode() : (int)StreamingPreferences::POM_OFF;
         QStringList labels;
@@ -572,6 +573,19 @@ void Session::showOverlayMenuMessage(int action, const QString& message)
     }, new Timeout { ++m_OverlayMenuMessages, action });
 }
 
+// With "Video settings changes apply to current session only" off, a choice from the menu
+// is saved as the setting too, for the sessions after this one
+static void saveOverlayMenuChoice(void (*apply)(StreamingPreferences*, int), int value)
+{
+    StreamingPreferences* prefs = StreamingPreferences::get();
+    if (prefs->overlayMenuSessionOnly) {
+        return;
+    }
+
+    apply(prefs, value);
+    prefs->saveOverlayMenuChoices();
+}
+
 void Session::pickOverlayMenuOption(int option)
 {
     int optionsAction = m_OverlayMenu.getOptionsAction();
@@ -583,12 +597,18 @@ void Session::pickOverlayMenuOption(int option)
             m_OverlayManager.setDebugOverlayMode(option);
         }
         m_OverlayManager.setOverlayState(Overlay::OverlayDebug, option > StreamingPreferences::POM_OFF);
+        if (option >= StreamingPreferences::POM_OFF && option <= StreamingPreferences::POM_DETAILED_OFFSET) {
+            saveOverlayMenuChoice([](StreamingPreferences* prefs, int value) {
+                prefs->perfOverlayMode = (StreamingPreferences::PerfOverlayMode)value;
+            }, option);
+        }
         break;
 
     case OverlayMenu::ActionJitterTolerance:
         if (option >= 0 && option < (int)SDL_arraysize(k_JitterTolerancePercentiles)) {
-            // For the rest of this session only, as on the Android client. Kept here for a
-            // decoder made later in the session too (see chooseDecoder()).
+            // For the rest of this session, as on the Android client, and saved as the setting
+            // too if so set (see saveOverlayMenuChoice()). Kept here for a decoder made later in
+            // the session too (see chooseDecoder()).
             m_PacingArrivalPercentileOverride = k_JitterTolerancePercentiles[option];
 
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -600,12 +620,16 @@ void Session::pickOverlayMenuOption(int option)
                 m_VideoDecoder->setPacingArrivalPercentile(m_PacingArrivalPercentileOverride);
             }
             SDL_UnlockMutex(m_DecoderLock);
+
+            saveOverlayMenuChoice([](StreamingPreferences* prefs, int value) {
+                prefs->pacingArrivalPercentile = value;
+            }, m_PacingArrivalPercentileOverride);
         }
         break;
 
     case OverlayMenu::ActionLateFrames:
         if (option >= StreamingPreferences::PLF_OFF && option <= StreamingPreferences::PLF_SMOOTHER) {
-            // For the rest of this session only, like Jitter Tolerance. Kept here for a decoder
+            // For the rest of this session, like Jitter Tolerance. Kept here for a decoder
             // made later in the session too (see chooseDecoder()).
             m_PyrowaveLateFramesOverride = option;
 
@@ -619,6 +643,10 @@ void Session::pickOverlayMenuOption(int option)
                 m_VideoDecoder->setPyrowaveLateFrames(m_PyrowaveLateFramesOverride);
             }
             SDL_UnlockMutex(m_DecoderLock);
+
+            saveOverlayMenuChoice([](StreamingPreferences* prefs, int value) {
+                prefs->pyrowaveLateFrames = (StreamingPreferences::PyrowaveLateFrames)value;
+            }, m_PyrowaveLateFramesOverride);
         }
         break;
     }

@@ -3578,6 +3578,22 @@ Item {
                             }
                         }
 
+                        CheckBox {
+                            id: overlayMenuSessionOnlyCheck
+                            width: parent.width
+                            text: qsTr("Video settings changes apply to current session only")
+                            font.pointSize: 12
+                            checked: StreamingPreferences.overlayMenuSessionOnly
+                            onCheckedChanged: {
+                                StreamingPreferences.overlayMenuSessionOnly = checked
+                            }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("The stats overlay, network jitter tolerance and PyroWave late frames picked from the in-stream menu last until the stream ends. Uncheck to save them as your settings too.")
+                        }
+
                         Button {
                             id: overlayMenuCommandsButton
                             text: qsTr("Custom Commands…")

@@ -71,6 +71,7 @@
 #define SER_CAPTURESYSKEYS "capturesyskeys"
 #define SER_OVERLAYMENUTRIGGER "overlaymenutrigger"
 #define SER_OVERLAYMENUHOLDMS "overlaymenuholdms"
+#define SER_OVERLAYMENUSESSIONONLY "overlaymenusessiononly"
 #define SER_KEEPAWAKE "keepawake"
 #define SER_PYROWAVEKEEPWARM "pyrowavekeepwarm"
 #define SER_UIGAMEPADNAV "uigamepadnav"
@@ -215,6 +216,7 @@ void StreamingPreferences::reload()
     overlayMenuTrigger = static_cast<OverlayMenuTrigger>(settings.value(SER_OVERLAYMENUTRIGGER,
                                                          static_cast<int>(OverlayMenuTrigger::OMT_SELECT)).toInt());
     overlayMenuHoldMs = settings.value(SER_OVERLAYMENUHOLDMS, 1500).toInt();
+    overlayMenuSessionOnly = settings.value(SER_OVERLAYMENUSESSIONONLY, true).toBool();
     audioConfig = static_cast<AudioConfig>(settings.value(SER_AUDIOCFG,
                                                   static_cast<int>(AudioConfig::AC_STEREO)).toInt());
     videoCodecConfig = static_cast<VideoCodecConfig>(settings.value(SER_VIDEOCFG,
@@ -381,6 +383,39 @@ QString StreamingPreferences::getSuffixFromLanguage(StreamingPreferences::Langua
     }
 }
 
+void StreamingPreferences::saveOverlayMenuChoices()
+{
+    QSettings settings;
+
+    settings.setValue(SER_PACINGPERCENTILE, pacingArrivalPercentile);
+    settings.setValue(SER_PERFOVERLAYMODE, static_cast<int>(perfOverlayMode));
+    settings.remove(SER_SHOWPERFOVERLAY);
+    settings.setValue(SER_PYROWAVELATEFRAMES, static_cast<int>(pyrowaveLateFrames));
+}
+
+void StreamingPreferences::reloadOverlayMenuChoices()
+{
+    QSettings settings;
+
+    int percentile = settings.value(SER_PACINGPERCENTILE, pacingArrivalPercentile).toInt();
+    if (percentile != pacingArrivalPercentile) {
+        pacingArrivalPercentile = percentile;
+        emit pacingArrivalPercentileChanged();
+    }
+
+    int mode = settings.value(SER_PERFOVERLAYMODE, static_cast<int>(perfOverlayMode)).toInt();
+    if (mode >= POM_OFF && mode <= POM_DETAILED_OFFSET && mode != perfOverlayMode) {
+        perfOverlayMode = static_cast<PerfOverlayMode>(mode);
+        emit perfOverlayModeChanged();
+    }
+
+    int lateFrames = settings.value(SER_PYROWAVELATEFRAMES, static_cast<int>(pyrowaveLateFrames)).toInt();
+    if (lateFrames >= PLF_OFF && lateFrames <= PLF_SMOOTHER && lateFrames != pyrowaveLateFrames) {
+        pyrowaveLateFrames = static_cast<PyrowaveLateFrames>(lateFrames);
+        emit pyrowaveLateFramesChanged();
+    }
+}
+
 void StreamingPreferences::save()
 {
     QSettings settings;
@@ -435,6 +470,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);
     settings.setValue(SER_OVERLAYMENUTRIGGER, static_cast<int>(overlayMenuTrigger));
     settings.setValue(SER_OVERLAYMENUHOLDMS, overlayMenuHoldMs);
+    settings.setValue(SER_OVERLAYMENUSESSIONONLY, overlayMenuSessionOnly);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
     settings.setValue(SER_PYROWAVEKEEPWARM, pyrowaveKeepWarm);
     settings.setValue(SER_UIGAMEPADNAV, uiGamepadNavigation);
