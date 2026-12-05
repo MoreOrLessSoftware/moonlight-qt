@@ -2781,17 +2781,18 @@ void FFmpegVideoDecoder::recordReceivedFrame(PDECODE_UNIT du)
 
     // Flip stats windows roughly every second
     if (LiGetMicroseconds() > m_ActiveWndVideoStats.measurementStartUs + 1000000) {
-        // Update overlay stats if it's enabled
-        if (Session::get()->getOverlayManager().isOverlayEnabled(Overlay::OverlayDebug)) {
+        // Update overlay stats if it's enabled. Drawing the text takes a few ms, which here,
+        // on the decoder thread, would delay this frame, so that's done in the background.
+        Overlay::OverlayManager& overlayManager = Session::get()->getOverlayManager();
+        if (overlayManager.isOverlayEnabled(Overlay::OverlayDebug)) {
             VIDEO_STATS lastTwoWndStats = {};
             addVideoStats(m_LastWndVideoStats, lastTwoWndStats);
             addVideoStats(m_ActiveWndVideoStats, lastTwoWndStats);
 
-            stringifyVideoStats(lastTwoWndStats,
-                                Session::get()->getOverlayManager().getOverlayText(Overlay::OverlayDebug),
-                                Session::get()->getOverlayManager().getOverlayMaxTextLength(),
-                                Session::get()->getOverlayManager().getDebugOverlayMode());
-            Session::get()->getOverlayManager().setOverlayTextUpdated(Overlay::OverlayDebug);
+            std::vector<char> text(overlayManager.getOverlayMaxTextLength());
+            stringifyVideoStats(lastTwoWndStats, text.data(), (int)text.size(),
+                                overlayManager.getDebugOverlayMode());
+            overlayManager.updateOverlayTextInBackground(Overlay::OverlayDebug, text.data());
         }
 
         // Accumulate these values into the global stats

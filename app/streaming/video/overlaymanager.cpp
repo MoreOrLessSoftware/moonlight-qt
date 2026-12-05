@@ -8,7 +8,10 @@ OverlayManager::OverlayManager() :
     m_Renderer(nullptr),
     m_Window(nullptr),
     m_DebugOverlayMode(StreamingPreferences::POM_DETAILED),
-    m_FontData(Path::readDataFile("ModeSeven.ttf"))
+    m_FontData(Path::readDataFile("ModeSeven.ttf")),
+    m_BackgroundStop(false),
+    m_BackgroundPending{},
+    m_BackgroundText{}
 {
     memset(m_Overlays, 0, sizeof(m_Overlays));
 
@@ -33,6 +36,16 @@ OverlayManager::OverlayManager() :
 
 OverlayManager::~OverlayManager()
 {
+    // It draws with the fonts
+    if (m_BackgroundThread.joinable()) {
+        {
+            std::lock_guard<std::mutex> lock(m_BackgroundLock);
+            m_BackgroundStop = true;
+        }
+        m_BackgroundWake.notify_all();
+        m_BackgroundThread.join();
+    }
+
     for (int i = 0; i < OverlayType::OverlayMax; i++) {
         if (m_Overlays[i].surface != nullptr) {
             SDL_FreeSurface(m_Overlays[i].surface);
@@ -68,6 +81,55 @@ void OverlayManager::updateOverlayText(OverlayType type, const char* text)
 {
     SDL_utf8strlcpy(m_Overlays[type].text, text, sizeof(m_Overlays[0].text));
     setOverlayTextUpdated(type);
+}
+
+void OverlayManager::updateOverlayTextInBackground(OverlayType type, const char* text)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_BackgroundLock);
+        SDL_utf8strlcpy(m_BackgroundText[type], text, sizeof(m_BackgroundText[type]));
+        m_BackgroundPending[type] = true;
+        if (!m_BackgroundThread.joinable()) {
+            m_BackgroundThread = std::thread(&OverlayManager::backgroundThread, this);
+        }
+    }
+    m_BackgroundWake.notify_one();
+}
+
+void OverlayManager::backgroundThread()
+{
+    char text[sizeof(m_BackgroundText[0])];
+    std::unique_lock<std::mutex> lock(m_BackgroundLock);
+
+    for (;;) {
+        m_BackgroundWake.wait(lock, [this] {
+            if (m_BackgroundStop) {
+                return true;
+            }
+            for (int i = 0; i < OverlayType::OverlayMax; i++) {
+                if (m_BackgroundPending[i]) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (m_BackgroundStop) {
+            return;
+        }
+
+        // Only the latest text for each overlay is drawn. Another can be set meanwhile.
+        for (int i = 0; i < OverlayType::OverlayMax; i++) {
+            if (!m_BackgroundPending[i]) {
+                continue;
+            }
+            m_BackgroundPending[i] = false;
+            SDL_strlcpy(text, m_BackgroundText[i], sizeof(text));
+
+            lock.unlock();
+            updateOverlayText((OverlayType)i, text);
+            lock.lock();
+        }
+    }
 }
 
 int OverlayManager::getOverlayMaxTextLength()
@@ -170,6 +232,9 @@ bool OverlayManager::isOverlaySupported(OverlayType type)
 
 void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)
 {
+    // Waits for an overlay being handed to the old renderer
+    std::lock_guard<std::recursive_mutex> renderLock(m_RenderLock);
+
     m_Renderer = renderer;
 
     // A new renderer (the first one, or after a full-screen toggle) starts without any
@@ -197,6 +262,8 @@ bool OverlayManager::isImageOverlay(OverlayType type)
 
 void OverlayManager::notifyOverlayUpdated(OverlayType type)
 {
+    std::lock_guard<std::recursive_mutex> renderLock(m_RenderLock);
+
     if (m_Renderer == nullptr) {
         return;
     }

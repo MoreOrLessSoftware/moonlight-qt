@@ -5,6 +5,10 @@
 #include "SDL_compat.h"
 #include <SDL_ttf.h>
 
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
 namespace Overlay {
 
 enum OverlayType {
@@ -39,6 +43,10 @@ public:
     bool isOverlayEnabled(OverlayType type);
     char* getOverlayText(OverlayType type);
     void updateOverlayText(OverlayType type, const char* text);
+    // Like updateOverlayText(), but the text is drawn into the overlay's image on a thread of
+    // the manager's own, as drawing it can take a few ms. For the stats, updated on the
+    // decoder thread, where that delayed the frame being decoded.
+    void updateOverlayTextInBackground(OverlayType type, const char* text);
     int getOverlayMaxTextLength();
     void setOverlayTextUpdated(OverlayType type);
     void setOverlayState(OverlayType type, bool enabled);
@@ -66,6 +74,7 @@ public:
 private:
     static bool isImageOverlay(OverlayType type);
     void notifyOverlayUpdated(OverlayType type);
+    void backgroundThread();
 
     struct {
         bool enabled;
@@ -83,6 +92,20 @@ private:
     SDL_Window* m_Window;
     int m_DebugOverlayMode;
     QByteArray m_FontData;
+
+    // Held while an overlay is drawn and handed to the renderer, so the background thread
+    // and the others don't draw with the same font at once, and the renderer isn't replaced
+    // (and deleted) while one is handed to it. Recursive, as setOverlayRenderer() draws
+    // overlays for the new renderer.
+    std::recursive_mutex m_RenderLock;
+
+    // For updateOverlayTextInBackground(). The thread starts with the first text.
+    std::mutex m_BackgroundLock;
+    std::condition_variable m_BackgroundWake;
+    std::thread m_BackgroundThread;
+    bool m_BackgroundStop;
+    bool m_BackgroundPending[OverlayMax];
+    char m_BackgroundText[OverlayMax][sizeof(m_Overlays[0].text)];
 };
 
 }
