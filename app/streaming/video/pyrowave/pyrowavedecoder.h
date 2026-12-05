@@ -70,6 +70,13 @@ public:
     // decode()
     virtual void flush() {}
 
+    // With ML_PYROWAVE_HANDOVER_LOG=1, logs where the time went from a frame being queued for
+    // the decoder (queuedUs) to it being handed over (now), for frames that took over 1.5 ms,
+    // and the average of each step at the end. pickedUpUs is when the decoder thread took it,
+    // and recordedUs when it had counted it in the stats, before gathering it into one buffer
+    // for decode(). Call it after decode() returned a frame.
+    void noteHandedOver(int64_t queuedUs, int64_t pickedUpUs, int64_t recordedUs);
+
 protected:
     PyrowaveDecoder();
 
@@ -90,6 +97,25 @@ protected:
     virtual AVFrame* decodePushedFrame() = 0;
 
     void setFrameColorProperties(AVFrame* frame);
+
+    // Points in decode() timed for noteHandedOver(), in order. Subclasses mark those in
+    // decodePushedFrame().
+    enum HandoverStep {
+        HS_ENTERED,         // decode() called
+        HS_LOCKED,          // m_SubmitLock taken
+        HS_PUSHED,          // the frame's data pushed to PyroWave
+        HS_RELEASED,        // the renderer had finished with the planes decoded into
+        HS_SUBMITTED,       // PyroWave's decode submitted
+        HS_CONTEXT_LOCKED,  // the renderer's device context taken, to have it wait
+        HS_SYNCED,          // the wait queued and flushed, or waited for on the CPU
+        HS_COUNT
+    };
+    void markHandoverStep(HandoverStep step)
+    {
+        if (m_HandoverLog) {
+            m_HandoverSteps[step] = LiGetMicroseconds();
+        }
+    }
 
     const PyrowaveApi* m_Api;
     PyrowaveHandles* m_Handles;
@@ -130,4 +156,13 @@ private:
     std::chrono::steady_clock::time_point m_LastSubmit;
     uint64_t m_KeepWarmJobs;
     uint64_t m_DecodesSubmitted;
+
+    // For noteHandedOver()
+    bool m_HandoverLog;
+    int64_t m_HandoverSteps[HS_COUNT];
+    int64_t m_HandoverTotals[HS_COUNT + 3];
+    int64_t m_HandoverStallTotals[HS_COUNT + 3];
+    uint64_t m_HandoverFrames;
+    uint64_t m_HandoverStalls;
+    void logHandoverTotals();
 };

@@ -179,7 +179,13 @@ PyrowaveDecoder::PyrowaveDecoder()
       m_KeepWarmInterval(0),
       m_KeepWarmBytes(0),
       m_KeepWarmJobs(0),
-      m_DecodesSubmitted(0)
+      m_DecodesSubmitted(0),
+      m_HandoverLog(qEnvironmentVariableIntValue("ML_PYROWAVE_HANDOVER_LOG") != 0),
+      m_HandoverSteps{},
+      m_HandoverTotals{},
+      m_HandoverStallTotals{},
+      m_HandoverFrames(0),
+      m_HandoverStalls(0)
 {
 }
 
@@ -252,6 +258,8 @@ void PyrowaveDecoder::destroyDecoder()
 {
     // Submits to the device
     stopKeepWarm();
+
+    logHandoverTotals();
 
     // Its thread waits on the subclass's sync objects
     delete m_StageTimer;
@@ -488,9 +496,15 @@ AVFrame* PyrowaveDecoder::decode(const uint8_t* data, size_t length, PartialFram
 {
     pyrowave_result result = PYROWAVE_SUCCESS;
 
+    if (m_HandoverLog) {
+        std::fill(std::begin(m_HandoverSteps), std::end(m_HandoverSteps), 0);
+    }
+    markHandoverStep(HS_ENTERED);
+
     // The keep-warm job submits to the same device between frames. It starts with the first
     // frame, once the subclass has finished setting up.
     std::lock_guard<std::mutex> submitLock(m_SubmitLock);
+    markHandoverStep(HS_LOCKED);
     if (!m_KeepWarmStarted) {
         startKeepWarm();
     }
@@ -590,6 +604,7 @@ AVFrame* PyrowaveDecoder::decode(const uint8_t* data, size_t length, PartialFram
     if (m_StageTimer != nullptr) {
         m_StageTimer->framePushed();
     }
+    markHandoverStep(HS_PUSHED);
 
     AVFrame* frame = decodePushedFrame();
     if (frame != nullptr) {
@@ -685,5 +700,79 @@ void PyrowaveDecoder::keepWarmThread()
             m_KeepWarmJobs++;
         }
         m_LastSubmit = std::chrono::steady_clock::now();
+    }
+}
+
+// The steps noteHandedOver() splits a frame's hand-over into: those before decode() (waiting
+// to be taken, counted in the stats, gathered), one per HandoverStep after the first, and
+// what followed the last until it was handed over
+#define HANDOVER_STEPS 10
+static const char* const k_HandoverStepNames[HANDOVER_STEPS] = {
+    "queued", "stats", "gather", "lock", "push", "release", "submit", "context", "sync", "after",
+};
+
+void PyrowaveDecoder::noteHandedOver(int64_t queuedUs, int64_t pickedUpUs, int64_t recordedUs)
+{
+    if (!m_HandoverLog || queuedUs == 0) {
+        return;
+    }
+
+    int64_t nowUs = LiGetMicroseconds();
+    static_assert(HANDOVER_STEPS == HS_COUNT + 3, "a name for each step");
+
+    // Times in order; a step a frame didn't pass through (such as the context, with CPU
+    // sync) takes none
+    int64_t points[HANDOVER_STEPS + 1];
+    points[0] = queuedUs;
+    points[1] = pickedUpUs;
+    points[2] = recordedUs;
+    for (int i = 0; i < HS_COUNT; i++) {
+        points[i + 3] = m_HandoverSteps[i] != 0 ? m_HandoverSteps[i] : points[i + 2];
+    }
+    points[HANDOVER_STEPS] = nowUs;
+
+    int64_t steps[HANDOVER_STEPS];
+    for (int i = 0; i < HANDOVER_STEPS; i++) {
+        steps[i] = qMax<int64_t>(0, points[i + 1] - points[i]);
+        m_HandoverTotals[i] += steps[i];
+    }
+    m_HandoverFrames++;
+
+    int64_t totalUs = nowUs - queuedUs;
+    if (totalUs <= 1500) {
+        return;
+    }
+    m_HandoverStalls++;
+
+    char line[512];
+    int len = snprintf(line, sizeof(line), "PyroWave: hand-over took %lld us:", (long long)totalUs);
+    for (int i = 0; i < HANDOVER_STEPS && len > 0 && len < (int)sizeof(line); i++) {
+        m_HandoverStallTotals[i] += steps[i];
+        len += snprintf(line + len, sizeof(line) - len, " %s %lld", k_HandoverStepNames[i], (long long)steps[i]);
+    }
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", line);
+}
+
+void PyrowaveDecoder::logHandoverTotals()
+{
+    if (!m_HandoverLog || m_HandoverFrames == 0) {
+        return;
+    }
+
+    for (int stalls = 0; stalls < 2; stalls++) {
+        uint64_t frames = stalls ? m_HandoverStalls : m_HandoverFrames;
+        const int64_t* totals = stalls ? m_HandoverStallTotals : m_HandoverTotals;
+        if (frames == 0) {
+            continue;
+        }
+
+        char line[512];
+        int len = snprintf(line, sizeof(line), "PyroWave: hand-over average over %llu %s, us:",
+                           (unsigned long long)frames, stalls ? "frames over 1.5 ms" : "frames");
+        for (int i = 0; i < HANDOVER_STEPS && len > 0 && len < (int)sizeof(line); i++) {
+            len += snprintf(line + len, sizeof(line) - len, " %s %lld", k_HandoverStepNames[i],
+                            (long long)(totals[i] / (int64_t)frames));
+        }
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "%s", line);
     }
 }

@@ -634,6 +634,7 @@ AVFrame* PyrowaveD3D11Decoder::decodePushedFrame()
             return nullptr;
         }
     }
+    markHandoverStep(HS_RELEASED);
 
     PyrowaveD3D11SetHandles& setHandles = m_D3D11Handles->sets[set->index];
 
@@ -667,6 +668,7 @@ AVFrame* PyrowaveD3D11Decoder::decodePushedFrame()
     if (m_StageTimer != nullptr) {
         m_StageTimer->decodeSubmitted(m_D3D11Handles->sync, decodedValue);
     }
+    markHandoverStep(HS_SUBMITTED);
 
     if (m_CpuSync) {
         // Wait here for PyroWave to finish decoding before D3D11 draws the planes
@@ -685,10 +687,12 @@ AVFrame* PyrowaveD3D11Decoder::decodePushedFrame()
         // waits on the fence the decoder thread signals on it next (see
         // D3D11VARenderer::captureDecodeBoundary()).
         lockContext();
+        markHandoverStep(HS_CONTEXT_LOCKED);
         m_DeviceContext->Wait(m_Fence.Get(), decodedValue);
         m_DeviceContext->Flush();
         unlockContext();
     }
+    markHandoverStep(HS_SYNCED);
 
     AVFrame* frame = av_frame_alloc();
     if (frame == nullptr) {

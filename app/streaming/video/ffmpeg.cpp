@@ -2504,7 +2504,9 @@ void FFmpegVideoDecoder::pyrowaveDecoderThreadProc()
 int FFmpegVideoDecoder::submitPyrowaveDecodeUnit(PDECODE_UNIT du)
 {
 #ifdef HAVE_PYROWAVE
+    int64_t pickedUpUs = LiGetMicroseconds();
     recordReceivedFrame(du);
+    int64_t recordedUs = LiGetMicroseconds();
 
     // Gather the frame into one buffer, leaving a partial frame's gaps where they are. In
     // record framing, also where records start in it, besides at its start.
@@ -2555,6 +2557,7 @@ int FFmpegVideoDecoder::submitPyrowaveDecodeUnit(PDECODE_UNIT du)
         // Every frame is a key frame, so the next one recovers on its own
         return DR_OK;
     }
+    m_Pyrowave->noteHandedOver((int64_t)du->enqueueTimeUs, pickedUpUs, recordedUs);
 
     m_FramesIn++;
     m_FramesOut++;
