@@ -26,6 +26,15 @@ Item {
         }
     }
 
+    function targetText(target, delayMs) {
+        switch (target) {
+        case 1: return qsTr("Client only")
+        case 2: return delayMs > 0 ? qsTr("Client then host (%1 ms)").arg(delayMs) : qsTr("Client then host")
+        case 3: return delayMs > 0 ? qsTr("Host then client (%1 ms)").arg(delayMs) : qsTr("Host then client")
+        default: return qsTr("Host only")
+        }
+    }
+
     StackView.onActivated: {
         SdlGamepadKeyNavigation.setUiNavMode(true)
     }
@@ -99,7 +108,7 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
-                            text: model.keys + "  ·  " + postActionText(model.postAction)
+                            text: model.keys + (model.target !== 0 ? "  ·  " + targetText(model.target, model.targetDelayMs) : "") + "  ·  " + postActionText(model.postAction)
                             font.pointSize: 10
                             opacity: 0.7
                             elide: Text.ElideRight
@@ -166,10 +175,13 @@ Item {
         property int row: -1
         property string icon: ""
         property var steps: []
+        readonly property var modifierKeys: commandModel.modifierKeys()
+        readonly property var pickableKeys: commandModel.pickableKeys()
+        property bool hasPickedModifier: false
 
         title: row < 0 ? qsTr("Add Command") : qsTr("Edit Command")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        width: Math.min(commandsPage.width - 40, 560)
+        width: Math.min(commandsPage.width - 40, 760)
 
         // Escape is a key to record while recording
         closePolicy: recorder.recording ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
@@ -177,12 +189,62 @@ Item {
         function openFor(index) {
             row = index
 
-            var command = index >= 0 ? commandModel.get(index) : { name: "", icon: "", postAction: 0, steps: [] }
+            var command = index >= 0 ? commandModel.get(index) : { name: "", icon: "", postAction: 0, target: 0, targetDelayMs: 0, steps: [] }
             nameField.text = command.name
             icon = command.icon
             steps = command.steps
             postActionBox.currentIndex = command.postAction
+            targetBox.currentIndex = command.target
+            targetDelayField.text = command.targetDelayMs > 0 ? String(command.targetDelayMs) : ""
+            resetChordPicker()
             open()
+        }
+
+        function updatePickedModifiers() {
+            var anyChecked = false
+            for (var i = 0; i < modifierRepeater.count; i++) {
+                var box = modifierRepeater.itemAt(i)
+                if (box && box.checked) {
+                    anyChecked = true
+                    break
+                }
+            }
+            hasPickedModifier = anyChecked
+        }
+
+        function resetChordPicker() {
+            for (var i = 0; i < modifierRepeater.count; i++) {
+                var box = modifierRepeater.itemAt(i)
+                if (box) {
+                    box.checked = false
+                }
+            }
+            hasPickedModifier = false
+            chordKeyBox.currentIndex = 0
+        }
+
+        function addPickedChord() {
+            recorder.stop()
+
+            var chord = []
+            for (var i = 0; i < modifierRepeater.count; i++) {
+                var box = modifierRepeater.itemAt(i)
+                if (box && box.checked) {
+                    chord.push(modifierKeys[i].vk)
+                }
+            }
+
+            var key = chordKeyBox.currentIndex >= 0 && chordKeyBox.currentIndex < pickableKeys.length ?
+                          pickableKeys[chordKeyBox.currentIndex].vk : 0
+            if (key !== 0) {
+                chord.push(key)
+            }
+
+            if (chord.length > 0) {
+                steps = steps.concat([chord])
+            }
+
+            resetChordPicker()
         }
 
         function updateOkButton() {
@@ -197,10 +259,13 @@ Item {
         onAboutToHide: recorder.stop()
 
         onAccepted: {
+            var delayMs = parseInt(targetDelayField.text, 10)
             var command = {
                 name: nameField.text,
                 icon: icon,
                 postAction: postActionBox.currentIndex,
+                target: targetBox.currentIndex,
+                targetDelayMs: (targetBox.currentIndex === 2 || targetBox.currentIndex === 3) && !isNaN(delayMs) ? Math.max(0, Math.min(60000, delayMs)) : 0,
                 steps: steps
             }
 
@@ -270,7 +335,7 @@ Item {
                 visible: commandEditor.steps.length === 0 && !recorder.recording
                 wrapMode: Text.Wrap
                 opacity: 0.7
-                text: qsTr("No keys yet. Press Record, then press each shortcut to send, one after another.")
+                text: qsTr("No keys yet. Press Record to capture shortcuts, or pick a chord below.")
             }
 
             RowLayout {
@@ -313,6 +378,57 @@ Item {
                 }
             }
 
+            Flow {
+                id: chordPickerFlow
+                Layout.fillWidth: true
+                spacing: 8
+
+                readonly property real rowHeight: Math.max(chordKeyBox.implicitHeight, chordAddButton.implicitHeight)
+
+                Label {
+                    text: qsTr("Or add a chord:")
+                    height: chordPickerFlow.rowHeight
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                Repeater {
+                    id: modifierRepeater
+                    model: commandEditor.modifierKeys
+
+                    delegate: CheckBox {
+                        text: modelData.name
+                        height: chordPickerFlow.rowHeight
+                        onClicked: recorder.stop()
+                        onCheckedChanged: commandEditor.updatePickedModifiers()
+                    }
+                }
+
+                AutoResizingComboBox {
+                    id: chordKeyBox
+                    height: chordPickerFlow.rowHeight
+                    maximumWidth: chordPickerFlow.width > 0 ? Math.min(200, chordPickerFlow.width) : 200
+                    model: commandEditor.pickableKeys
+                    textRole: "name"
+                    Accessible.name: qsTr("Key")
+                    Component.onCompleted: recalculateWidth()
+
+                    Connections {
+                        target: chordKeyBox.popup
+                        function onAboutToShow() {
+                            recorder.stop()
+                        }
+                    }
+                }
+
+                Button {
+                    id: chordAddButton
+                    height: chordPickerFlow.rowHeight
+                    text: qsTr("Add")
+                    enabled: commandEditor.hasPickedModifier || chordKeyBox.currentIndex > 0
+                    onClicked: commandEditor.addPickedChord()
+                }
+            }
+
             Label {
                 text: qsTr("Name")
                 font.bold: true
@@ -352,20 +468,80 @@ Item {
                 }
             }
 
-            Label {
-                text: qsTr("After sending the keys")
-                font.bold: true
-            }
-
-            ComboBox {
-                id: postActionBox
+            RowLayout {
                 Layout.fillWidth: true
-                model: [
-                    qsTr("Keep the menu open"),
-                    qsTr("Close the menu first"),
-                    qsTr("Disconnect"),
-                    qsTr("Quit the session")
-                ]
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 180
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("After sending the keys")
+                        font.bold: true
+                    }
+
+                    ComboBox {
+                        id: postActionBox
+                        Layout.fillWidth: true
+                        model: [
+                            qsTr("Keep the menu open"),
+                            qsTr("Close the menu first"),
+                            qsTr("Disconnect"),
+                            qsTr("Quit the session")
+                        ]
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 180
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Run on")
+                        font.bold: true
+                    }
+
+                    ComboBox {
+                        id: targetBox
+                        Layout.fillWidth: true
+                        model: [
+                            qsTr("Host only"),
+                            qsTr("Client only"),
+                            qsTr("Client then host"),
+                            qsTr("Host then client")
+                        ]
+                    }
+                }
+
+                ColumnLayout {
+                    visible: targetBox.currentIndex === 2 || targetBox.currentIndex === 3
+                    Layout.fillWidth: false
+                    Layout.minimumWidth: 110
+                    Layout.preferredWidth: 110
+                    Layout.maximumWidth: 110
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Delay (ms)")
+                        font.bold: true
+                    }
+
+                    TextField {
+                        id: targetDelayField
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 110
+                        placeholderText: "0"
+                        maximumLength: 5
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        validator: IntValidator { bottom: 0; top: 60000 }
+                    }
+                }
             }
 
             // Takes the keys while recording, where the system's hook doesn't. It has the focus

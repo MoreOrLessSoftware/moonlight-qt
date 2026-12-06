@@ -5,6 +5,10 @@
 #include <vector>
 #include "SDL_compat.h"
 
+#ifdef Q_OS_WIN32
+#include <windows.h>
+#endif
+
 #define VK_0 0x30
 #define VK_A 0x41
 
@@ -254,6 +258,12 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
                 return;
             }
         }
+    }
+
+    // Don't navigate the overlay menu or forward keys to the host while we're
+    // injecting a local (client-side) key sequence
+    if (m_LocalKeySequenceCount > 0) {
+        return;
     }
 
     // The overlay menu takes the keyboard while it's open: the arrow keys move, Enter or Space
@@ -597,7 +607,18 @@ struct KeySequence
 {
     std::vector<KeySequenceEvent> events;
     size_t next = 0;
+    bool local = false;
     SDL_Event done;
+};
+
+struct KeySequencePhaseDone
+{
+    bool wasLocal = false;
+    bool hasNextPhase = false;
+    bool nextLocal = false;
+    int nextDelayMs = 0;
+    QVector<QVector<int>> nextSteps;
+    SDL_Event finalDone;
 };
 
 int modifierForKey(int vk)
@@ -627,15 +648,45 @@ bool isExtendedKey(int vk)
     }
 }
 
+void sendLocalKey(int vk, bool up)
+{
+#ifdef Q_OS_WIN32
+    INPUT input = {};
+    input.type = INPUT_KEYBOARD;
+    input.ki.wVk = (WORD)vk;
+    input.ki.wScan = (WORD)MapVirtualKeyW((UINT)vk, MAPVK_VK_TO_VSC);
+    input.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (isExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0);
+    SendInput(1, &input, sizeof(input));
+#else
+    (void)vk;
+    (void)up;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "Sending custom command keys on the client is only supported on Windows");
+    }
+#endif
+}
+
 Uint32 keySequenceCallback(Uint32, void* param)
 {
     auto sequence = static_cast<KeySequence*>(param);
 
-    const KeySequenceEvent& event = sequence->events[sequence->next++];
-    LiSendKeyboardEvent2(event.keyCode, event.action, event.modifiers, 0);
-
     if (sequence->next < sequence->events.size()) {
-        return event.delayAfterMs;
+        const KeySequenceEvent& event = sequence->events[sequence->next++];
+        if (sequence->local) {
+            sendLocalKey(event.keyCode & 0xFF, event.action == KEY_ACTION_UP);
+        }
+        else {
+            LiSendKeyboardEvent2(event.keyCode, event.action, event.modifiers, 0);
+        }
+
+        // For local keys, wait one final tick after the last key-up so the OS finishes
+        // delivering the synthetic key events before we re-enable keyboard grab/forwarding
+        if (sequence->next < sequence->events.size() || sequence->local) {
+            return event.delayAfterMs;
+        }
     }
 
     SDL_PushEvent(&sequence->done);
@@ -645,14 +696,11 @@ Uint32 keySequenceCallback(Uint32, void* param)
 
 }
 
-void SdlInputHandler::sendKeySequence(const QVector<QVector<int>>& steps, Sint32 doneCode, void* doneData1, void* doneData2)
+void SdlInputHandler::startKeySequencePhase(const QVector<QVector<int>>& steps, bool local, const SDL_Event& done)
 {
     auto sequence = new KeySequence();
-    sequence->done = {};
-    sequence->done.type = SDL_USEREVENT;
-    sequence->done.user.code = doneCode;
-    sequence->done.user.data1 = doneData1;
-    sequence->done.user.data2 = doneData2;
+    sequence->local = local;
+    sequence->done = done;
 
     for (const QVector<int>& step : steps) {
         QVector<int> keys;
@@ -685,6 +733,11 @@ void SdlInputHandler::sendKeySequence(const QVector<QVector<int>>& steps, Sint32
         sequence->events.back().delayAfterMs = KEY_SEQUENCE_CHORD_DELAY_MS;
     }
 
+    if (local) {
+        m_LocalKeySequenceCount++;
+        updateKeyboardGrabState();
+    }
+
     if (sequence->events.empty()) {
         SDL_PushEvent(&sequence->done);
         delete sequence;
@@ -692,6 +745,107 @@ void SdlInputHandler::sendKeySequence(const QVector<QVector<int>>& steps, Sint32
     }
 
     SDL_AddTimer(1, keySequenceCallback, sequence);
+}
+
+void SdlInputHandler::handleKeySequencePhaseDone(void* data)
+{
+    std::unique_ptr<KeySequencePhaseDone> phase(static_cast<KeySequencePhaseDone*>(data));
+    if (!phase) {
+        return;
+    }
+
+    if (phase->wasLocal && m_LocalKeySequenceCount > 0) {
+        m_LocalKeySequenceCount--;
+        updateKeyboardGrabState();
+    }
+
+    if (phase->hasNextPhase) {
+        if (phase->nextDelayMs > 0) {
+            auto delayed = phase.release();
+            delayed->wasLocal = false;
+            Uint32 delayMs = (Uint32)delayed->nextDelayMs;
+            delayed->nextDelayMs = 0;
+            SDL_AddTimer(delayMs, [](Uint32, void* param) -> Uint32 {
+                SDL_Event phaseEvent = {};
+                phaseEvent.type = SDL_USEREVENT;
+                phaseEvent.user.code = SDL_CODE_KEY_SEQUENCE_PHASE_DONE;
+                phaseEvent.user.data1 = param;
+                SDL_PushEvent(&phaseEvent);
+                return 0;
+            }, delayed);
+            return;
+        }
+
+        if (phase->nextLocal) {
+            auto nextDone = new KeySequencePhaseDone();
+            nextDone->wasLocal = true;
+            nextDone->finalDone = phase->finalDone;
+
+            SDL_Event phaseEvent = {};
+            phaseEvent.type = SDL_USEREVENT;
+            phaseEvent.user.code = SDL_CODE_KEY_SEQUENCE_PHASE_DONE;
+            phaseEvent.user.data1 = nextDone;
+            startKeySequencePhase(phase->nextSteps, true, phaseEvent);
+        }
+        else {
+            startKeySequencePhase(phase->nextSteps, false, phase->finalDone);
+        }
+    }
+    else {
+        SDL_PushEvent(&phase->finalDone);
+    }
+}
+
+void SdlInputHandler::sendKeySequence(const QVector<QVector<int>>& steps, KeySequenceTarget target,
+                                      int targetDelayMs, Sint32 doneCode, void* doneData1, void* doneData2)
+{
+    SDL_Event finalDone = {};
+    finalDone.type = SDL_USEREVENT;
+    finalDone.user.code = doneCode;
+    finalDone.user.data1 = doneData1;
+    finalDone.user.data2 = doneData2;
+
+    if (target == KeySequenceHostOnly) {
+        startKeySequencePhase(steps, false, finalDone);
+        return;
+    }
+
+    auto phaseDone = new KeySequencePhaseDone();
+    phaseDone->finalDone = finalDone;
+
+    bool firstLocal = false;
+    switch (target) {
+    case KeySequenceClientOnly:
+        firstLocal = true;
+        phaseDone->wasLocal = true;
+        break;
+    case KeySequenceClientThenHost:
+        firstLocal = true;
+        phaseDone->wasLocal = true;
+        phaseDone->hasNextPhase = true;
+        phaseDone->nextLocal = false;
+        phaseDone->nextDelayMs = qBound(0, targetDelayMs, 60000);
+        phaseDone->nextSteps = steps;
+        break;
+    case KeySequenceHostThenClient:
+        firstLocal = false;
+        phaseDone->wasLocal = false;
+        phaseDone->hasNextPhase = true;
+        phaseDone->nextLocal = true;
+        phaseDone->nextDelayMs = qBound(0, targetDelayMs, 60000);
+        phaseDone->nextSteps = steps;
+        break;
+    default:
+        delete phaseDone;
+        startKeySequencePhase(steps, false, finalDone);
+        return;
+    }
+
+    SDL_Event phaseEvent = {};
+    phaseEvent.type = SDL_USEREVENT;
+    phaseEvent.user.code = SDL_CODE_KEY_SEQUENCE_PHASE_DONE;
+    phaseEvent.user.data1 = phaseDone;
+    startKeySequencePhase(steps, firstLocal, phaseEvent);
 }
 
 void SdlInputHandler::raiseAllKeys()

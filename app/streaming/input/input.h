@@ -16,6 +16,9 @@
 // From the battery poll timer to the main loop: check the gamepads' battery state
 #define SDL_CODE_GAMECONTROLLER_POLL_BATTERY 133
 
+// A local or multi-phase custom command key sequence phase finished (data1: phase state)
+#define SDL_CODE_KEY_SEQUENCE_PHASE_DONE 134
+
 #ifdef HAVE_GAMEINPUT
 class GameInputGamepads;
 #endif
@@ -231,10 +234,18 @@ public:
     void sendGuideButton(int slot);
     int getFirstGamepadSlot();
 
-    // Presses chords of keys (Windows virtual key codes) on the host one after another, each
-    // pressed in order and released in reverse, then posts an SDL user event with the given
-    // code and data once they're all released. Main thread.
-    void sendKeySequence(const QVector<QVector<int>>& steps, Sint32 doneCode, void* doneData1, void* doneData2);
+    enum KeySequenceTarget {
+        KeySequenceHostOnly,
+        KeySequenceClientOnly,
+        KeySequenceClientThenHost,
+        KeySequenceHostThenClient,
+    };
+
+    // Presses chords of keys (Windows virtual key codes) on the host and/or locally on the
+    // client one after another, each pressed in order and released in reverse, then posts an
+    // SDL user event with the given code and data once they're all released. Main thread.
+    void sendKeySequence(const QVector<QVector<int>>& steps, KeySequenceTarget target,
+                         int targetDelayMs, Sint32 doneCode, void* doneData1, void* doneData2);
 
     static
     QString getUnmappedGamepads();
@@ -300,6 +311,9 @@ private:
 
     void performSpecialKeyCombo(KeyCombo combo);
 
+    void startKeySequencePhase(const QVector<QVector<int>>& steps, bool local, const SDL_Event& done);
+    void handleKeySequencePhaseDone(void* data);
+
     // Starts or stops the timer for holding the overlay menu's trigger, for a change to the
     // gamepad's buttons. Main thread, or the GameInput thread for its gamepads.
     void updateOverlayMenuTrigger(GamepadState* state);
@@ -344,6 +358,7 @@ private:
     QSet<uint32_t> m_KeysDown;
     bool m_FakeMouseCaptureActive;
     bool m_KeyboardCaptureActive;
+    int m_LocalKeySequenceCount;
     QString m_OldIgnoreDevices;
     QString m_OldIgnoreDevicesExcept;
     QStringList m_IgnoreDeviceGuids;

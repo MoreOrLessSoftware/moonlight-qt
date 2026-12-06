@@ -44,6 +44,10 @@ QVariant OverlayMenuCommandModel::data(const QModelIndex& index, int role) const
         return OverlayMenuCommand::describeKeys(command.steps);
     case PostActionRole:
         return (int)command.postAction;
+    case TargetRole:
+        return (int)command.target;
+    case TargetDelayMsRole:
+        return command.targetDelayMs;
     default:
         return QVariant();
     }
@@ -57,6 +61,8 @@ QHash<int, QByteArray> OverlayMenuCommandModel::roleNames() const
         { IconRole, "icon" },
         { KeysRole, "keys" },
         { PostActionRole, "postAction" },
+        { TargetRole, "target" },
+        { TargetDelayMsRole, "targetDelayMs" },
     };
 }
 
@@ -81,6 +87,8 @@ QVariantMap OverlayMenuCommandModel::get(int row) const
         { "name", command.name },
         { "icon", command.icon },
         { "postAction", (int)command.postAction },
+        { "target", (int)command.target },
+        { "targetDelayMs", command.targetDelayMs },
         { "steps", steps },
     };
 }
@@ -93,6 +101,10 @@ OverlayMenuCommand OverlayMenuCommandModel::fromMap(const QVariantMap& map)
     command.postAction = (OverlayMenuCommand::PostAction)qBound((int)OverlayMenuCommand::PostActionNone,
                                                                 map.value("postAction").toInt(),
                                                                 (int)OverlayMenuCommand::PostActionQuit);
+    command.target = (OverlayMenuCommand::Target)qBound((int)OverlayMenuCommand::TargetHost,
+                                                        map.value("target").toInt(),
+                                                        (int)OverlayMenuCommand::TargetHostThenClient);
+    command.targetDelayMs = qBound(0, map.value("targetDelayMs").toInt(), 60000);
 
     const QVariantList steps = map.value("steps").toList();
     for (const QVariant& stepValue : steps) {
@@ -190,6 +202,34 @@ QString OverlayMenuCommandModel::describeKeys(const QVariantList& steps) const
     QVariantMap map;
     map.insert("steps", steps);
     return OverlayMenuCommand::describeKeys(fromMap(map).steps);
+}
+
+QVariantList OverlayMenuCommandModel::modifierKeys() const
+{
+    QVariantList result;
+    for (int vk : OverlayMenuCommand::modifierKeys()) {
+        result.append(QVariantMap {
+            { "vk", vk },
+            { "name", OverlayMenuCommand::keyName(vk) },
+        });
+    }
+    return result;
+}
+
+QVariantList OverlayMenuCommandModel::pickableKeys() const
+{
+    QVariantList result;
+    result.append(QVariantMap {
+        { "vk", 0 },
+        { "name", tr("(no other key)") },
+    });
+    for (int vk : OverlayMenuCommand::pickableKeys()) {
+        result.append(QVariantMap {
+            { "vk", vk },
+            { "name", OverlayMenuCommand::keyName(vk) },
+        });
+    }
+    return result;
 }
 
 QString OverlayMenuCommandModel::iconFontFamily() const

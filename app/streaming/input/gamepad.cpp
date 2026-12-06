@@ -1421,6 +1421,10 @@ bool SdlInputHandler::handleUserEvent(const SDL_UserEvent& event)
     case SDL_CODE_GAMECONTROLLER_POLL_BATTERY:
         pollGamepadBatteryStates();
         return true;
+
+    case SDL_CODE_KEY_SEQUENCE_PHASE_DONE:
+        handleKeySequencePhaseDone(event.data1);
+        return true;
     }
 
 #ifdef HAVE_GAMEINPUT

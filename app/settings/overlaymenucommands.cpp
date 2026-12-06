@@ -14,6 +14,7 @@
 #define SER_OVERLAYMENUCOMMANDS "overlaymenucommands"
 
 static const char* const k_PostActionNames[] = { "none", "closeMenu", "disconnect", "quit" };
+static const char* const k_TargetNames[] = { "host", "client", "clientThenHost", "hostThenClient" };
 
 QString OverlayMenuCommand::label() const
 {
@@ -104,6 +105,49 @@ QString OverlayMenuCommand::keyName(int vk)
     default:
         return QString("0x%1").arg(vk, 2, 16, QChar('0')).toUpper().replace("0X", "0x");
     }
+}
+
+const QVector<int>& OverlayMenuCommand::modifierKeys()
+{
+    // Ctrl, Shift, Alt, Win (left-side virtual key codes, as sent on the host)
+    static const QVector<int> keys = { 0xA2, 0xA0, 0xA4, 0x5B };
+    return keys;
+}
+
+const QVector<int>& OverlayMenuCommand::pickableKeys()
+{
+    static const QVector<int> keys = []() {
+        QVector<int> list;
+        for (int vk = 'A'; vk <= 'Z'; vk++) {
+            list.append(vk);
+        }
+        for (int vk = '0'; vk <= '9'; vk++) {
+            list.append(vk);
+        }
+        for (int vk = 0x70; vk <= 0x87; vk++) {
+            list.append(vk);
+        }
+
+        // All other named non-modifier keys handled by keyName()
+        static const int named[] = {
+            0x08, 0x09, 0x0D, 0x13, 0x14, 0x1B, 0x20,
+            0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28,
+            0x2C, 0x2D, 0x2E, 0x5D,
+            0x6A, 0x6B, 0x6D, 0x6E, 0x6F,
+            0x90, 0x91,
+            0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3,
+            0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0,
+            0xDB, 0xDC, 0xDD, 0xDE,
+        };
+        for (int vk : named) {
+            list.append(vk);
+        }
+        for (int vk = 0x60; vk <= 0x69; vk++) {
+            list.append(vk);
+        }
+        return list;
+    }();
+    return keys;
 }
 
 QString OverlayMenuCommand::iconImagePath(const QString& icon, bool* keepsColors)
@@ -197,6 +241,14 @@ QVector<OverlayMenuCommand> OverlayMenuCommand::fromJson(const QByteArray& json)
             }
         }
 
+        QString target = object.value("target").toString();
+        for (int i = 0; i < (int)(sizeof(k_TargetNames) / sizeof(k_TargetNames[0])); i++) {
+            if (target == k_TargetNames[i]) {
+                command.target = (Target)i;
+            }
+        }
+        command.targetDelayMs = qBound(0, object.value("targetDelayMs").toInt(0), 60000);
+
         for (const QJsonValue& stepValue : object.value("steps").toArray()) {
             QVector<int> step;
             for (const QJsonValue& key : stepValue.toArray()) {
@@ -236,6 +288,10 @@ QByteArray OverlayMenuCommand::toJson(const QVector<OverlayMenuCommand>& command
         object.insert("name", command.name);
         object.insert("icon", command.icon);
         object.insert("postAction", k_PostActionNames[command.postAction]);
+        object.insert("target", k_TargetNames[command.target]);
+        if (command.targetDelayMs > 0) {
+            object.insert("targetDelayMs", command.targetDelayMs);
+        }
         object.insert("steps", steps);
         array.append(object);
     }

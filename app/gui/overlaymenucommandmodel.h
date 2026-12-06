@@ -21,6 +21,8 @@ public:
         IconRole,
         KeysRole,
         PostActionRole,
+        TargetRole,
+        TargetDelayMsRole,
     };
 
     explicit OverlayMenuCommandModel(QObject* parent = nullptr);
@@ -37,6 +39,10 @@ public:
 
     // Like "Ctrl+Shift+Esc, Win+R", for a command's steps
     Q_INVOKABLE QString describeKeys(const QVariantList& steps) const;
+
+    // Modifiers and keys for the manual chord picker, each as { vk, name }
+    Q_INVOKABLE QVariantList modifierKeys() const;
+    Q_INVOKABLE QVariantList pickableKeys() const;
 
     // The Material Symbols font's family, and the text that draws an icon in it
     Q_INVOKABLE QString iconFontFamily() const;

@@ -366,7 +366,24 @@ void Session::activateOverlayMenuAction(int action)
                 closeOverlayMenu();
             }
 
-            m_InputHandler->sendKeySequence(command.steps, SDL_CODE_OVERLAY_MENU_COMMAND_DONE,
+            SdlInputHandler::KeySequenceTarget target = SdlInputHandler::KeySequenceHostOnly;
+            switch (command.target) {
+            case OverlayMenuCommand::TargetHost:
+                target = SdlInputHandler::KeySequenceHostOnly;
+                break;
+            case OverlayMenuCommand::TargetClient:
+                target = SdlInputHandler::KeySequenceClientOnly;
+                break;
+            case OverlayMenuCommand::TargetClientThenHost:
+                target = SdlInputHandler::KeySequenceClientThenHost;
+                break;
+            case OverlayMenuCommand::TargetHostThenClient:
+                target = SdlInputHandler::KeySequenceHostThenClient;
+                break;
+            }
+
+            m_InputHandler->sendKeySequence(command.steps, target, command.targetDelayMs,
+                                            SDL_CODE_OVERLAY_MENU_COMMAND_DONE,
                                             (void*)(intptr_t)command.postAction,
                                             (void*)(intptr_t)m_OverlayMenuCommandToken);
         }

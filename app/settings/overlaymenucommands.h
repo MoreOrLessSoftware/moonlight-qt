@@ -17,6 +17,13 @@ struct OverlayMenuCommand
         PostActionQuit,
     };
 
+    enum Target {
+        TargetHost,
+        TargetClient,
+        TargetClientThenHost,
+        TargetHostThenClient,
+    };
+
     QString name;
     // "material:<name>" for a Material Symbols icon, "image:<file>" for an image imported into
     // Path::getOverlayMenuIconDir() and drawn in the menu's colours, "image-color:<file>" for
@@ -26,6 +33,9 @@ struct OverlayMenuCommand
     // released in reverse (so modifiers go first).
     QVector<QVector<int>> steps;
     PostAction postAction = PostActionNone;
+    Target target = TargetHost;
+    // Delay between the two phases for TargetClientThenHost / TargetHostThenClient
+    int targetDelayMs = 0;
 
     // Its name, or its keys if it has none
     QString label() const;
@@ -33,6 +43,10 @@ struct OverlayMenuCommand
     // Like "Ctrl+Shift+Esc, Win+R"
     static QString describeKeys(const QVector<QVector<int>>& steps);
     static QString keyName(int vk);
+
+    // Modifiers and non-modifier keys offered by the manual chord picker
+    static const QVector<int>& modifierKeys();
+    static const QVector<int>& pickableKeys();
 
     // An image icon's file, and whether it keeps its own colours. Empty for any other icon.
     static QString iconImagePath(const QString& icon, bool* keepsColors = nullptr);
