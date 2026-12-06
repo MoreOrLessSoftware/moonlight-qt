@@ -166,6 +166,17 @@ private:
     ((frame)->opaque = (void*)(((uintptr_t)(frame)->opaque & ~((uintptr_t)0xFFFF << 16)) | ((uintptr_t)(uint16_t)(latency) << 16)))
 #define ML_FRAME_HOST_LATENCY(frame) ((uint16_t)(((uintptr_t)(frame)->opaque >> 16) & 0xFFFF))
 
+// The frame's data size in bytes, as it arrived, carried on the frame for the pacing trace.
+// The top 32 bits of the field ML_FRAME_SET_PARTIAL() uses, so only in 64-bit builds;
+// zero in 32-bit ones.
+#if UINTPTR_MAX > 0xFFFFFFFFu
+#define ML_FRAME_SET_BYTES(frame, bytes)     ((frame)->opaque = (void*)(((uintptr_t)(frame)->opaque & 0xFFFFFFFFu) | ((uintptr_t)(uint32_t)(bytes) << 32)))
+#define ML_FRAME_BYTES(frame) ((uint32_t)((uintptr_t)(frame)->opaque >> 32))
+#else
+#define ML_FRAME_SET_BYTES(frame, bytes) ((void)(frame), (void)(bytes))
+#define ML_FRAME_BYTES(frame) ((void)(frame), 0u)
+#endif
+
 // A point in the GPU's work for a frame, such as the end of its decode, for GpuTimer to
 // wait for. See markDecodeEnd() and markDrawEnd().
 typedef struct _GPU_MARK {

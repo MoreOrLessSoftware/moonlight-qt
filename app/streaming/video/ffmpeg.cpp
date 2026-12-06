@@ -2490,6 +2490,9 @@ void FFmpegVideoDecoder::deliverDecodedFrame(AVFrame* frame, const DECODE_UNIT* 
         // And how long the host took with it, for the capture-to-present statistic
         ML_FRAME_SET_HOST_LATENCY(frame, du->frameHostProcessingLatency);
 
+        // And its size, for the pacing trace
+        ML_FRAME_SET_BYTES(frame, qMax(0, du->fullLength));
+
         if (du->partialFrame) {
             ML_FRAME_SET_PARTIAL(frame,
                                  du->partialLate ? ML_FRAME_PARTIAL_LATE : ML_FRAME_PARTIAL_LOST,
@@ -2502,6 +2505,7 @@ void FFmpegVideoDecoder::deliverDecodedFrame(AVFrame* frame, const DECODE_UNIT* 
     else {
         ML_FRAME_RECEIVE_TIMING(frame) = 0;
         ML_FRAME_SET_HOST_LATENCY(frame, 0);
+        ML_FRAME_SET_BYTES(frame, 0);
         ML_FRAME_SET_PARTIAL(frame, ML_FRAME_PARTIAL_NONE, 100);
     }
 

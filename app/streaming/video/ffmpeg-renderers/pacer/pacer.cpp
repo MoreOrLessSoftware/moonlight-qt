@@ -1147,6 +1147,7 @@ int Pacer::cadenceThread(void* context)
         }
         row.partial = (uint8_t)ML_FRAME_PARTIAL_KIND(frame);
         row.partialPercent = (uint8_t)ML_FRAME_PARTIAL_PERCENT(frame);
+        row.frameBytes = ML_FRAME_BYTES(frame);
 
         // The frame's capture on our clock, as the statistics' capture to present uses it
         // (see countFrameStats()), so a trace can be lined up with the host's own times

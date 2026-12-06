@@ -50,6 +50,7 @@ typedef struct _PACER_TRACE_ROW {
     uint8_t partialPercent;     // About how much of its packets had arrived, where partial
     uint8_t drawnAhead;         // Drawn as the pacer took it, with the drawing waiting on the GPU for the decode
     int64_t cutTailUs;          // Cut short: when the whole frame would have been in, -1 never, 0 not reported
+    uint32_t frameBytes;        // Its data size as it arrived, 0 if unknown
 } PACER_TRACE_ROW, *PPACER_TRACE_ROW;
 
 // Writes one CSV row per presented frame and a summary on close. Rows are handed

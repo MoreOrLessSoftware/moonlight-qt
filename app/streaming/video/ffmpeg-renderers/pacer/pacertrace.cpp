@@ -235,13 +235,14 @@ PacerTrace* PacerTrace::startIfRequested(int displayHz, int streamFps, const QSt
                     << "#   the host doesn't answer clock sync or repeated the frame. capture_to_present_us = present_us -\n"
                     << "#   capture_local_us: the statistics' capture to present for the frame, which runs to when the GPU\n"
                     << "#   finished drawing where that was after Present() returned (only without frame pacing). -1 where unknown.\n"
+                    << "# frame_bytes: the frame's data size as it arrived, 0 if unknown.\n"
                     << "frame,host_us,arrival_us,smoothed_us,delay_us,target_us,render_start_us,present_us,"
                        "host_interval_us,present_interval_us,spacing_error_us,late_us,hold_us,draw_us,present_call_us,"
                        "source_interval_us,tear,tear_line_pct,queue_depth,dropped_before,learning,host_step,"
                        "dequeue_us,draw_due_us,present_id,displayed_id,displayed_us,presentation_mode,queued_presents,"
                        "display_latency_us,drained_before,tear_guard,displayed_refresh,sync_refresh,"
                        "first_packet_us,last_packet_us,decoded_us,receive_us,decode_us,decode_wait_us,partial,partial_pct,drawn_ahead,"
-                       "gpu_decoded_us,queued_us,capture_local_us,capture_to_present_us,cut_tail_us,tail_after_cut_us,tail_slack_us\n";
+                       "gpu_decoded_us,queued_us,capture_local_us,capture_to_present_us,cut_tail_us,tail_after_cut_us,tail_slack_us,frame_bytes\n";
 
     trace->m_Thread = SDL_CreateThread(PacerTrace::writerThread, "PacerTrace", trace);
     if (trace->m_Thread == nullptr) {
@@ -648,6 +649,7 @@ void PacerTrace::writeRow(const PACER_TRACE_ROW& row, const PACER_TRACE_ROW* nex
     else {
         m_Stream << ',';
     }
+    m_Stream << ',' << row.frameBytes;
     m_Stream << '\n';
 
     m_Previous = row;
