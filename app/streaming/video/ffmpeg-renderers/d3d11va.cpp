@@ -90,6 +90,7 @@ D3D11VARenderer::D3D11VARenderer(int decoderSelectionPass, bool amfDecoder)
       m_AmfDecoder(amfDecoder),
       m_AmfDeviceContext(nullptr),
       m_AmfFramesContext(nullptr),
+      m_AmfSplitFramesContext(nullptr),
       m_AmfMappingFailed(false)
 {
     m_ContextLock = SDL_CreateMutex();
@@ -163,6 +164,7 @@ D3D11VARenderer::~D3D11VARenderer()
     m_RenderSharedTextureArray.Reset();
 
     av_buffer_unref(&m_AmfFramesContext);
+    av_buffer_unref(&m_AmfSplitFramesContext);
     av_buffer_unref(&m_AmfDeviceContext);
     av_buffer_unref(&m_HwDeviceContext);
     m_DecodeDevice.Reset();
@@ -1945,15 +1947,10 @@ void D3D11VARenderer::failAmfDecoding()
     SDL_PushEvent(&event);
 }
 
-// AMF decodes into textures of its own, which aren't shared with the render device.
-// Copy each frame into one from our pool, on the decode device, so it renders like a
-// D3D11VA frame: through the shared texture array and the decode->render fence.
-bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
+// The texture an AMF frame was decoded into, which is on our decode device, and its
+// slice of the texture array. The texture belongs to the frame.
+bool D3D11VARenderer::getAmfFrameTexture(AVFrame* frame, ID3D11Texture2D** texture, UINT* slice, D3D11_BOX* picture)
 {
-    if (frame->format != AV_PIX_FMT_AMF_SURFACE) {
-        return true;
-    }
-
     auto surface = (amf::AMFSurface*)frame->data[0];
     if (surface->GetMemoryType() != amf::AMF_MEMORY_DX11) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -1963,14 +1960,14 @@ bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
     }
 
     amf::AMFPlane* lumaPlane = surface->GetPlaneAt(0);
-    auto texture = lumaPlane != nullptr ? (ID3D11Texture2D*)lumaPlane->GetNative() : nullptr;
-    if (texture == nullptr) {
+    *texture = lumaPlane != nullptr ? (ID3D11Texture2D*)lumaPlane->GetNative() : nullptr;
+    if (*texture == nullptr) {
         return false;
     }
 
     // Copying between devices would fail, so make sure AMF really is on ours
     ComPtr<ID3D11Device> textureDevice;
-    texture->GetDevice(&textureDevice);
+    (*texture)->GetDevice(&textureDevice);
     if (textureDevice.Get() != m_DecodeDevice.Get()) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "AMF frame isn't on the decode device");
@@ -1979,28 +1976,38 @@ bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
 
     // AMF decodes into texture arrays. It names the slice as a surface property, and
     // as private data on the texture.
-    UINT slice = 0;
+    *slice = 0;
     amf_int64 surfaceIndex;
     if (surface->GetProperty(L"TextureArrayIndex", &surfaceIndex) == AMF_OK) {
-        slice = (UINT)surfaceIndex;
+        *slice = (UINT)surfaceIndex;
     }
     else {
         int textureIndex;
         UINT size = sizeof(textureIndex);
-        if (SUCCEEDED(texture->GetPrivateData(k_AmfTextureArrayIndexGuid, &size, &textureIndex))) {
-            slice = (UINT)textureIndex;
+        if (SUCCEEDED((*texture)->GetPrivateData(k_AmfTextureArrayIndexGuid, &size, &textureIndex))) {
+            *slice = (UINT)textureIndex;
         }
     }
 
-    D3D11_TEXTURE2D_DESC textureDesc;
-    texture->GetDesc(&textureDesc);
+    // Where the picture is in the texture, which may be larger
+    picture->left = (UINT)lumaPlane->GetOffsetX();
+    picture->top = (UINT)lumaPlane->GetOffsetY();
+    picture->front = 0;
+    picture->right = picture->left + (UINT)lumaPlane->GetWidth();
+    picture->bottom = picture->top + (UINT)lumaPlane->GetHeight();
+    picture->back = 1;
+    return true;
+}
 
-    // Our pool matches AMF's textures, so whole slices copy across. The pacer can hold
-    // all of its outstanding frames while another is copied, as with PyroWave.
-    if (m_AmfFramesContext == nullptr) {
+// A frame from a pool of ours, set up from the first AMF texture copied into it, to copy
+// an AMF frame into. The pool can hold all of the pacer's outstanding frames while
+// another is copied, as with PyroWave. Returns nullptr if there is no free frame.
+AVFrame* D3D11VARenderer::getAmfCopyFrame(AVBufferRef** framesContext, const D3D11_TEXTURE2D_DESC& textureDesc, UINT width, UINT height)
+{
+    if (*framesContext == nullptr) {
         // Don't try again for every frame once it has failed
         if (m_AmfMappingFailed) {
-            return false;
+            return nullptr;
         }
 
         // The format comes from the texture, not AMF's frames context. FFmpeg sets that
@@ -2018,7 +2025,7 @@ bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
                          "AMF frame has unsupported texture format %d",
                          textureDesc.Format);
             failAmfDecoding();
-            return false;
+            return nullptr;
         }
 
         // The SRVs and shaders are picked from the stream's bit depth
@@ -2029,50 +2036,74 @@ bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
                          textureDesc.Format,
                          tenBit ? "10-bit" : "8-bit");
             failAmfDecoding();
-            return false;
+            return nullptr;
         }
 
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Copying AMF frames from %ux%u textures (format %d, array size %u), picture %dx%d at %d,%d",
+                    "Copying AMF frames from %ux%u textures (format %d, array size %u) into %ux%u frames",
                     textureDesc.Width, textureDesc.Height, textureDesc.Format, textureDesc.ArraySize,
-                    lumaPlane->GetWidth(), lumaPlane->GetHeight(),
-                    lumaPlane->GetOffsetX(), lumaPlane->GetOffsetY());
+                    width, height);
 
-        m_AmfFramesContext = createFramesContext(swFormat,
-                                                 textureDesc.Width, textureDesc.Height,
-                                                 PACER_MAX_OUTSTANDING_FRAMES + 2,
-                                                 D3D11_BIND_DECODER);
-        if (m_AmfFramesContext == nullptr) {
+        *framesContext = createFramesContext(swFormat, width, height,
+                                             PACER_MAX_OUTSTANDING_FRAMES + 2,
+                                             D3D11_BIND_DECODER);
+        if (*framesContext == nullptr) {
             failAmfDecoding();
-            return false;
+            return nullptr;
         }
     }
 
-    AVFrame* mappedFrame = av_frame_alloc();
-    if (mappedFrame == nullptr) {
-        return false;
+    AVFrame* copyFrame = av_frame_alloc();
+    if (copyFrame == nullptr) {
+        return nullptr;
     }
 
     // Fails when every frame in the pool is still queued for rendering
-    int err = av_hwframe_get_buffer(m_AmfFramesContext, mappedFrame, 0);
+    int err = av_hwframe_get_buffer(*framesContext, copyFrame, 0);
     if (err < 0) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "No free frame to copy the AMF frame into: %d",
                     err);
-        av_frame_free(&mappedFrame);
+        av_frame_free(&copyFrame);
+        return nullptr;
+    }
+
+    D3D11_TEXTURE2D_DESC copyDesc;
+    ((ID3D11Texture2D*)copyFrame->data[0])->GetDesc(&copyDesc);
+    if (copyDesc.Format != textureDesc.Format || copyDesc.Width != width || copyDesc.Height != height) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "AMF frame (%ux%u, format %d) doesn't match our frames (%ux%u, format %d)",
+                     width, height, textureDesc.Format,
+                     copyDesc.Width, copyDesc.Height, copyDesc.Format);
+        av_frame_free(&copyFrame);
+        return nullptr;
+    }
+
+    return copyFrame;
+}
+
+// AMF decodes into textures of its own, which aren't shared with the render device.
+// Copy each frame into one from our pool, on the decode device, so it renders like a
+// D3D11VA frame: through the shared texture array and the decode->render fence.
+bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
+{
+    if (frame->format != AV_PIX_FMT_AMF_SURFACE) {
+        return true;
+    }
+
+    ID3D11Texture2D* texture;
+    UINT slice;
+    D3D11_BOX picture;
+    if (!getAmfFrameTexture(frame, &texture, &slice, &picture)) {
         return false;
     }
 
-    auto mappedTexture = (ID3D11Texture2D*)mappedFrame->data[0];
-    D3D11_TEXTURE2D_DESC mappedDesc;
-    mappedTexture->GetDesc(&mappedDesc);
-    if (mappedDesc.Format != textureDesc.Format ||
-            mappedDesc.Width != textureDesc.Width || mappedDesc.Height != textureDesc.Height) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "AMF frame (%ux%u, format %d) doesn't match our frames (%ux%u, format %d)",
-                     textureDesc.Width, textureDesc.Height, textureDesc.Format,
-                     mappedDesc.Width, mappedDesc.Height, mappedDesc.Format);
-        av_frame_free(&mappedFrame);
+    D3D11_TEXTURE2D_DESC textureDesc;
+    texture->GetDesc(&textureDesc);
+
+    // Our pool matches AMF's textures, so whole slices copy across
+    AVFrame* mappedFrame = getAmfCopyFrame(&m_AmfFramesContext, textureDesc, textureDesc.Width, textureDesc.Height);
+    if (mappedFrame == nullptr) {
         return false;
     }
 
@@ -2080,7 +2111,7 @@ bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
     // AMF's next decode into this surface only once the copy is. Starting it now lets
     // it finish as soon as the decode does.
     lockContext(this);
-    m_DecodeDeviceContext->CopySubresourceRegion(mappedTexture, (UINT)(intptr_t)mappedFrame->data[1], 0, 0, 0,
+    m_DecodeDeviceContext->CopySubresourceRegion((ID3D11Texture2D*)mappedFrame->data[0], (UINT)(intptr_t)mappedFrame->data[1], 0, 0, 0,
                                                  texture, D3D11CalcSubresource(0, slice, textureDesc.MipLevels),
                                                  nullptr);
     m_DecodeDeviceContext->Flush();
@@ -2094,6 +2125,67 @@ bool D3D11VARenderer::mapDecodedFrame(AVFrame* frame)
     av_frame_unref(frame);
     av_frame_move_ref(frame, mappedFrame);
     av_frame_free(&mappedFrame);
+    return true;
+}
+
+// Joins the halves of a split frame (see CAPABILITY_SPLIT_FRAMES), each decoded by AMF,
+// into one frame from a pool of ours: the same copy a whole AMF frame takes (see
+// mapDecodedFrame()), in two parts. The joined frame takes bottom's properties.
+bool D3D11VARenderer::joinSplitFrame(AVFrame* top, AVFrame* bottom, AVFrame* joined)
+{
+    if (top->format != AV_PIX_FMT_AMF_SURFACE || bottom->format != AV_PIX_FMT_AMF_SURFACE) {
+        return false;
+    }
+
+    ID3D11Texture2D* topTexture;
+    ID3D11Texture2D* bottomTexture;
+    UINT topSlice, bottomSlice;
+    D3D11_BOX topPicture, bottomPicture;
+    if (!getAmfFrameTexture(top, &topTexture, &topSlice, &topPicture) ||
+            !getAmfFrameTexture(bottom, &bottomTexture, &bottomSlice, &bottomPicture)) {
+        return false;
+    }
+
+    D3D11_TEXTURE2D_DESC topDesc, bottomDesc;
+    topTexture->GetDesc(&topDesc);
+    bottomTexture->GetDesc(&bottomDesc);
+    UINT topHeight = topPicture.bottom - topPicture.top;
+    UINT bottomHeight = bottomPicture.bottom - bottomPicture.top;
+    UINT width = topPicture.right - topPicture.left;
+    if (topDesc.Format != bottomDesc.Format || width != bottomPicture.right - bottomPicture.left || (topHeight & 1)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "Halves of a split frame don't fit together (%ux%u format %d, %ux%u format %d)",
+                     width, topHeight, topDesc.Format,
+                     bottomPicture.right - bottomPicture.left, bottomHeight, bottomDesc.Format);
+        return false;
+    }
+
+    // Our pool is as wide as the halves and as high as both, rounded up for the chroma
+    AVFrame* joinedFrame = getAmfCopyFrame(&m_AmfSplitFramesContext, topDesc, width, (topHeight + bottomHeight + 1) & ~1U);
+    if (joinedFrame == nullptr) {
+        return false;
+    }
+
+    // As in mapDecodedFrame(), each copy runs on the GPU once its half is decoded
+    auto joinedTexture = (ID3D11Texture2D*)joinedFrame->data[0];
+    UINT joinedSlice = (UINT)(intptr_t)joinedFrame->data[1];
+    lockContext(this);
+    m_DecodeDeviceContext->CopySubresourceRegion(joinedTexture, joinedSlice, 0, 0, 0,
+                                                 topTexture, D3D11CalcSubresource(0, topSlice, topDesc.MipLevels),
+                                                 &topPicture);
+    m_DecodeDeviceContext->CopySubresourceRegion(joinedTexture, joinedSlice, 0, topHeight, 0,
+                                                 bottomTexture, D3D11CalcSubresource(0, bottomSlice, bottomDesc.MipLevels),
+                                                 &bottomPicture);
+    m_DecodeDeviceContext->Flush();
+    unlockContext(this);
+
+    av_frame_copy_props(joinedFrame, bottom);
+    joinedFrame->width = (int)width;
+    joinedFrame->height = (int)(topHeight + bottomHeight);
+
+    av_frame_unref(joined);
+    av_frame_move_ref(joined, joinedFrame);
+    av_frame_free(&joinedFrame);
     return true;
 }
 
@@ -2360,8 +2452,19 @@ int D3D11VARenderer::getRendererAttributes()
 
 int D3D11VARenderer::getDecoderCapabilities()
 {
-    return CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC |
-           CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1;
+    int capabilities = CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC |
+                       CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1;
+
+    // With AMF, H.264 and HEVC frames split into halves are decoded on two decoders, each
+    // half as soon as it arrives, and joined in the copy every AMF frame takes anyway (see
+    // joinSplitFrame()). ML_SPLIT_FRAMES=0 turns this off.
+    if (m_AmfDecoder && (m_DecoderParams.videoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265)) &&
+            !(m_DecoderParams.videoFormat & VIDEO_FORMAT_MASK_YUV444) &&
+            !(qEnvironmentVariableIsSet("ML_SPLIT_FRAMES") && qEnvironmentVariableIntValue("ML_SPLIT_FRAMES") == 0)) {
+        capabilities |= CAPABILITY_SPLIT_FRAMES;
+    }
+
+    return capabilities;
 }
 
 IFFmpegRenderer::InitFailureReason D3D11VARenderer::getInitFailureReason()

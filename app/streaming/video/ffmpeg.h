@@ -167,6 +167,20 @@ private:
     QQueue<DECODE_UNIT> m_FrameInfoQueue;
     bool takeFrameInfo(AVFrame* frame, PDECODE_UNIT du);
 
+    // Split frames (see CAPABILITY_SPLIT_FRAMES): a decoder for each half, set up when the
+    // first half arrives, and the decoded halves waiting for each other. Only the bottom
+    // half counts in m_FramesIn and m_FrameInfoQueue. Decoder thread only.
+    AVCodecContext* m_SplitDecoderCtx[2] = {};
+    AVFrame* m_SplitFrame[2] = {};
+    int m_SplitTopFrameNumber = -1;   // The last top half sent to its decoder
+    int m_SplitTopBytes = 0;          // Its size, counted with its bottom half
+    bool m_SplitDecodersFailed = false;
+    bool initializeSplitDecoders();
+    void freeSplitDecoders();
+    int submitSplitDecodeUnit(PDECODE_UNIT du);
+    int receiveSplitFrame(AVFrame* frame);
+    int writeDecodeUnit(PDECODE_UNIT du);
+
     // ML_DECODE_CALL_LOG=1 logs every 5 s how long the decoder thread spends in each of
     // FFmpeg's calls, to find where the time between a frame's last packet and its
     // hand-over goes. Decoder thread only.

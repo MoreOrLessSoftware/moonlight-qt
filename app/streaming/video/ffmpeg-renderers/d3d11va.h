@@ -34,6 +34,7 @@ public:
     virtual bool prepareFrame(AVFrame* frame) override;
     virtual void presentPreparedFrame() override;
     virtual bool mapDecodedFrame(AVFrame* frame) override;
+    virtual bool joinSplitFrame(AVFrame* top, AVFrame* bottom, AVFrame* joined) override;
     virtual uint64_t captureDecodeBoundary(AVFrame* frame) override;
     virtual bool waitForDecode(AVFrame* frame) override;
     virtual bool canPrepareBeforeDecode() override;
@@ -68,6 +69,8 @@ public:
 
 private:
     void failAmfDecoding();
+    bool getAmfFrameTexture(AVFrame* frame, ID3D11Texture2D** texture, UINT* slice, D3D11_BOX* picture);
+    AVFrame* getAmfCopyFrame(AVBufferRef** framesContext, const D3D11_TEXTURE2D_DESC& textureDesc, UINT width, UINT height);
 
     static void lockContext(void* lock_ctx);
     static void unlockContext(void* lock_ctx);
@@ -186,6 +189,7 @@ private:
     bool m_AmfDecoder;
     AVBufferRef* m_AmfDeviceContext;
     AVBufferRef* m_AmfFramesContext;
+    AVBufferRef* m_AmfSplitFramesContext; // Frames the halves of split frames are joined into, see joinSplitFrame()
     bool m_AmfMappingFailed;
     static SDL_atomic_t s_AmfDecodingFailed;
 };

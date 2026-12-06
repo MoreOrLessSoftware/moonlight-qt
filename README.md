@@ -41,6 +41,12 @@ Frame Pacing settings:
 
 On AMD GPUs on Windows, HEVC is decoded with AMD's AMF decoder in its low latency mode, which roughly halves decode time compared with D3D11VA on recent APUs. It falls back to D3D11VA where AMF isn't available.
 
+### Split Frame Decoding
+
+With AMF decoding, H.264 and HEVC frames can be decoded as a top half and a bottom half on two decoders. The top half is decoded while the bottom half is still being encoded and sent, and the halves are joined in the copy AMF frames already take, so the frame is ready sooner. Requires a host that splits frames this way, such as [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine#sequential-halves) with **Split frame encoding** set to **Sequential halves** (NVENC). Other hosts send whole frames as usual.
+
+On a Radeon 760M streaming a game at 4K and 65 FPS, decoding after the last packet went from 7.8 ms to 4.3 ms, and capture to present from 19.2 ms to 16.3 ms. Set `ML_SPLIT_FRAMES=0` to turn it off.
+
 ### PyroWave
 
 Support for [PyroWave](https://github.com/Themaister/pyrowave), an experimental wavelet codec for very low latency at very high bitrates on a wired LAN. Decoding runs in Vulkan compute on the GPU, with 4:2:0 and 4:4:4 and HDR support, on Windows and Linux. Requires a host that can encode PyroWave, such as [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine#pyrowave), which encodes it on Windows only. Late frames are shown partially decoded at their deadline rather than dropped.

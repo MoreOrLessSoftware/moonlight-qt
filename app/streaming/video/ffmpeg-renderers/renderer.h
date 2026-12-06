@@ -289,6 +289,14 @@ public:
         return true;
     }
 
+    // Joins the decoded top and bottom halves of a split frame (see CAPABILITY_SPLIT_FRAMES)
+    // into one frame this renderer can draw, put in joined, which takes bottom's properties.
+    // Called on the decoder thread in place of mapDecodedFrame(). Returns false to drop the
+    // frame. Only renderers that set CAPABILITY_SPLIT_FRAMES need it.
+    virtual bool joinSplitFrame(AVFrame*, AVFrame*, AVFrame*) {
+        return false;
+    }
+
     // Marks the GPU work that produced a frame. Called on the decoder thread as the
     // frame comes out of the decoder, before the next frame is decoded. Returns a value
     // for waitForDecode(), or 0 when there is nothing to wait for.

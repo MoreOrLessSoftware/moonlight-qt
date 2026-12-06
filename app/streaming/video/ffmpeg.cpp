@@ -337,6 +337,7 @@ void FFmpegVideoDecoder::reset()
     m_LoggedAv1RepeatedTile = false;
     m_FramesIn = m_FramesOut = 0;
     m_FrameInfoQueue.clear();
+    freeSplitDecoders();
     m_SendEndTimes.clear();
     m_DecodeCalls = {};
     m_PollsSinceFrame = 0;
@@ -2643,7 +2644,7 @@ void FFmpegVideoDecoder::decoderThreadProc()
             do {
                 int64_t receiveStartUs = m_DecodeCallLog ? (int64_t)LiGetMicroseconds() : 0;
                 enterDecodeCall("avcodec_receive_frame");
-                err = avcodec_receive_frame(m_VideoDecoderCtx, frame);
+                err = m_SplitDecoderCtx[1] != nullptr ? receiveSplitFrame(frame) : avcodec_receive_frame(m_VideoDecoderCtx, frame);
                 leaveDecodeCall();
                 if (m_DecodeCallLog) {
                     int64_t receiveEndUs = (int64_t)LiGetMicroseconds();
@@ -3098,21 +3099,10 @@ void FFmpegVideoDecoder::dumpVideoPacket(const AVPacket* packet)
     }
 }
 
-int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
+// Puts a DU's data in m_Pkt
+int FFmpegVideoDecoder::writeDecodeUnit(PDECODE_UNIT du)
 {
     PLENTRY entry = du->bufferList;
-    int err;
-
-    SDL_assert(m_CurrentTestMode != TestMode::TestFrameOnly);
-
-    // If this is the first frame, reject anything that's not an IDR frame
-    if (m_FramesIn == 0 && du->frameType != FRAME_TYPE_IDR) {
-        return DR_NEED_IDR;
-    }
-
-    int64_t startUs = m_DecodeCallLog ? (int64_t)LiGetMicroseconds() : 0;
-
-    recordReceivedFrame(du);
 
     int requiredBufferSize = du->fullLength;
     if (du->frameType == FRAME_TYPE_IDR) {
@@ -3146,6 +3136,37 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
     // The decoder carries this through to the frame, which matches the frame to its
     // DU in m_FrameInfoQueue even when the decoder drops a frame. See takeFrameInfo().
     m_Pkt->pts = du->frameNumber;
+    return offset;
+}
+
+int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
+{
+    int err;
+
+    SDL_assert(m_CurrentTestMode != TestMode::TestFrameOnly);
+
+    // If this is the first frame, reject anything that's not an IDR frame
+    if (m_FramesIn == 0 && du->frameType != FRAME_TYPE_IDR) {
+        return DR_NEED_IDR;
+    }
+
+    if (du->splitPart != 0) {
+        return submitSplitDecodeUnit(du);
+    }
+    else if (m_SplitDecoderCtx[1] != nullptr) {
+        // The host went back to whole frames. Frames still in the split decoders are dropped.
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "The host stopped splitting frames into halves");
+        m_FrameInfoQueue.clear();
+        m_FramesOut = m_FramesIn;
+        freeSplitDecoders();
+    }
+
+    int64_t startUs = m_DecodeCallLog ? (int64_t)LiGetMicroseconds() : 0;
+
+    recordReceivedFrame(du);
+
+    writeDecodeUnit(du);
 
     dumpVideoPacket(m_Pkt);
 
@@ -3223,3 +3244,233 @@ void FFmpegVideoDecoder::setPyrowaveLateFrames(int lateFrames)
 #endif
 }
 
+// Sets up a decoder for each half of split frames (see CAPABILITY_SPLIT_FRAMES), like the
+// stream's own decoder but half as high. The stream's decoder stays idle.
+bool FFmpegVideoDecoder::initializeSplitDecoders()
+{
+    if (m_SplitDecodersFailed) {
+        return false;
+    }
+
+    for (int half = 0; half < 2; half++) {
+        AVCodecContext* ctx = avcodec_alloc_context3(m_VideoDecoderCtx->codec);
+        if (ctx == nullptr) {
+            break;
+        }
+        m_SplitDecoderCtx[half] = ctx;
+
+        ctx->flags = m_VideoDecoderCtx->flags;
+        ctx->flags2 = m_VideoDecoderCtx->flags2;
+        ctx->err_recognition = m_VideoDecoderCtx->err_recognition;
+        ctx->thread_count = m_VideoDecoderCtx->thread_count;
+        ctx->thread_type = m_VideoDecoderCtx->thread_type;
+        ctx->width = m_OriginalVideoWidth;
+        ctx->height = m_OriginalVideoHeight / 2;
+        ctx->get_format = ffGetFormat;
+        ctx->pkt_timebase = m_VideoDecoderCtx->pkt_timebase;
+        ctx->extra_hw_frames = m_VideoDecoderCtx->extra_hw_frames;
+        ctx->opaque = this;
+
+        AVDictionary* options = nullptr;
+        if (!m_BackendRenderer->prepareDecoderContext(ctx, &options)) {
+            av_dict_free(&options);
+            break;
+        }
+
+        int err = avcodec_open2(ctx, m_VideoDecoderCtx->codec, &options);
+        av_dict_free(&options);
+        if (err < 0) {
+            char errorString[AV_ERROR_MAX_STRING_SIZE];
+            av_strerror(err, errorString, sizeof(errorString));
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Unable to open a %s decoder for split frames: %s",
+                         m_VideoDecoderCtx->codec->name,
+                         errorString);
+            break;
+        }
+
+        m_SplitFrame[half] = av_frame_alloc();
+        if (m_SplitFrame[half] == nullptr) {
+            break;
+        }
+
+        if (half == 1) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Decoding frames split into halves on two %s decoders",
+                        m_VideoDecoderCtx->codec->name);
+
+            // Whole frames still in the stream's decoder won't be received now
+            m_FrameInfoQueue.clear();
+            m_FramesOut = m_FramesIn;
+            return true;
+        }
+    }
+
+    freeSplitDecoders();
+    m_SplitDecodersFailed = true;
+    return false;
+}
+
+void FFmpegVideoDecoder::freeSplitDecoders()
+{
+    for (int half = 0; half < 2; half++) {
+        av_frame_free(&m_SplitFrame[half]);
+        avcodec_free_context(&m_SplitDecoderCtx[half]);
+    }
+    m_SplitTopFrameNumber = -1;
+    m_SplitDecodersFailed = false;
+}
+
+// Sends a half of a split frame to its decoder. The top half goes as soon as it arrives,
+// so its decode overlaps the bottom half's arrival. Only the bottom half counts as a
+// frame, in the stats and in m_FramesIn, since the frame comes out once both are decoded
+// (see receiveSplitFrame()).
+int FFmpegVideoDecoder::submitSplitDecodeUnit(PDECODE_UNIT du)
+{
+    int half = du->splitPart - 1;
+    if (half < 0 || half > 1) {
+        return DR_OK;
+    }
+
+    if (m_SplitDecoderCtx[1] == nullptr && !initializeSplitDecoders()) {
+        // Nothing this host sends can be shown, so don't ask for more key frames
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "The host sends frames split into halves, which can't be decoded; set ML_SPLIT_FRAMES=0");
+        }
+        return DR_OK;
+    }
+
+    if (half == 1) {
+        // A bottom half without its top half would leave the decoders out of step
+        if (m_SplitTopFrameNumber != du->frameNumber) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                        "Bottom half of split frame %d came without its top half",
+                        du->frameNumber);
+            return DR_NEED_IDR;
+        }
+
+        recordReceivedFrame(du);
+    }
+
+    int64_t startUs = m_DecodeCallLog ? (int64_t)LiGetMicroseconds() : 0;
+    writeDecodeUnit(du);
+
+    int64_t sendStartUs = m_DecodeCallLog ? (int64_t)LiGetMicroseconds() : 0;
+    enterDecodeCall("avcodec_send_packet");
+    int err = avcodec_send_packet(m_SplitDecoderCtx[half], m_Pkt);
+    leaveDecodeCall();
+    if (m_DecodeCallLog) {
+        int64_t sendEndUs = (int64_t)LiGetMicroseconds();
+        logSlowDecodeCall("avcodec_send_packet", sendStartUs, sendEndUs);
+        if (err >= 0 && half == 1) {
+            countDecodeSend(startUs, sendStartUs, sendEndUs);
+        }
+    }
+    if (err < 0) {
+        char errorstring[512];
+        av_strerror(err, errorstring, sizeof(errorstring));
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "avcodec_send_packet() failed for the %s half of frame %d: %s",
+                    half == 0 ? "top" : "bottom",
+                    du->frameNumber,
+                    errorstring);
+
+        if (++m_ConsecutiveFailedDecodes == FAILED_DECODES_RESET_THRESHOLD) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Resetting decoder due to consistent failure");
+
+            SDL_Event event;
+            event.type = SDL_RENDER_DEVICE_RESET;
+            SDL_PushEvent(&event);
+
+            // Don't consume any additional data
+            SDL_AtomicSet(&m_DecoderThreadShouldQuit, 1);
+        }
+
+        if (half == 0) {
+            m_SplitTopFrameNumber = -1;
+        }
+        return DR_NEED_IDR;
+    }
+
+    if (half == 0) {
+        m_SplitTopFrameNumber = du->frameNumber;
+        m_SplitTopBytes = qMax(0, du->fullLength);
+
+        // The bitrate counts both halves
+        m_BwTracker.AddBytes(du->fullLength);
+        return DR_OK;
+    }
+
+    // The frame's size in the pacing trace is both halves'
+    DECODE_UNIT frameInfo = *du;
+    frameInfo.fullLength += m_SplitTopBytes;
+    m_FrameInfoQueue.enqueue(frameInfo);
+    m_FramesIn++;
+    return DR_OK;
+}
+
+// Receives a split frame once both of its halves are decoded, joined into one frame by the
+// renderer. Returns AVERROR(EAGAIN) until then, like avcodec_receive_frame().
+int FFmpegVideoDecoder::receiveSplitFrame(AVFrame* frame)
+{
+    AVFrame* top = m_SplitFrame[0];
+    AVFrame* bottom = m_SplitFrame[1];
+
+    // The bottom half first: its frame number says which top half goes with it
+    if (bottom->buf[0] == nullptr) {
+        int err = avcodec_receive_frame(m_SplitDecoderCtx[1], bottom);
+        if (err < 0) {
+            return err;
+        }
+    }
+
+    for (;;) {
+        if (top->buf[0] == nullptr) {
+            int err = avcodec_receive_frame(m_SplitDecoderCtx[0], top);
+            if (err == AVERROR(EAGAIN)) {
+                return err;
+            }
+            if (err < 0) {
+                av_frame_unref(bottom);
+                return err;
+            }
+        }
+
+        if (top->pts == AV_NOPTS_VALUE || bottom->pts == AV_NOPTS_VALUE || top->pts == bottom->pts) {
+            break;
+        }
+        else if (top->pts < bottom->pts) {
+            // A top half whose bottom half never came
+            av_frame_unref(top);
+        }
+        else {
+            // This bottom half's top half never came out of its decoder. Its DU is
+            // dropped, and a key frame requested, by takeFrameInfo() once a later frame
+            // comes out.
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                        "Top half of split frame %d wasn't decoded",
+                        (int)bottom->pts);
+            av_frame_unref(bottom);
+            return AVERROR(EAGAIN);
+        }
+    }
+
+    bool joined = m_BackendRenderer->joinSplitFrame(top, bottom, frame);
+    int64_t pts = bottom->pts;
+    av_frame_unref(top);
+    av_frame_unref(bottom);
+    if (!joined) {
+        // Drop the frame, as when mapDecodedFrame() fails
+        if (!m_FrameInfoQueue.isEmpty() && (pts == AV_NOPTS_VALUE || m_FrameInfoQueue.head().frameNumber == pts)) {
+            m_FrameInfoQueue.dequeue();
+            m_FramesOut++;
+        }
+        return AVERROR(EAGAIN);
+    }
+
+    return 0;
+}
