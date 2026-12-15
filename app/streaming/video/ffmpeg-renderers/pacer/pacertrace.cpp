@@ -174,7 +174,10 @@ PacerTrace* PacerTrace::startIfRequested(int displayHz, int streamFps, const QSt
     }
 
     trace->m_Stream.setDevice(&trace->m_File);
-    trace->m_Stream << "# Moonlight frame pacing trace\n"
+    // The frame timing format (moonlight-common-c's docs/frame-timing.md) that a host tracing the
+    // session joins with its own trace; the columns past those it names are ours
+    trace->m_Stream << "# moonlight frame timing v1\n"
+                    << "# Moonlight frame pacing trace\n"
                     << "# display " << displayHz << " Hz (" << trace->m_PeriodUs << " us refresh period), stream "
                     << streamFps << " FPS, " << settings << "\n";
     if (!traceId.isEmpty()) {

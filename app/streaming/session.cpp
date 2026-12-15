@@ -1816,7 +1816,7 @@ bool Session::startConnectionAsync()
     SessionTrace::setActiveTrace(m_SessionTraceId);
     if (!m_SessionTraceId.isEmpty()) {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "The host is tracing this session as %s",
+                    "Session trace %s started",
                     qPrintable(m_SessionTraceId));
     }
     else if (isSessionTracingRequested()) {
