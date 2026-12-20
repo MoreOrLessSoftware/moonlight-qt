@@ -1,4 +1,5 @@
 #include "appmodel.h"
+#include "computermodel.h"
 
 AppModel::AppModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -17,6 +18,12 @@ void AppModel::initialize(ComputerManager* computerManager, int computerIndex, b
     m_Computer = m_ComputerManager->getComputers().at(computerIndex);
     m_CurrentGameId = m_Computer->currentGameId;
     m_ShowHiddenGames = showHiddenGames;
+    m_Connecting = m_Computer->state == NvComputer::CS_UNKNOWN;
+
+    {
+        QReadLocker lock(&m_Computer->lock);
+        ComputerModel::setLastComputerUuid(m_Computer->uuid);
+    }
 
     updateAppList(m_Computer->appList);
 }
@@ -45,6 +52,22 @@ Session* AppModel::createSessionForApp(int appIndex)
     NvApp app = m_VisibleApps.at(appIndex);
 
     return new Session(m_Computer, app);
+}
+
+bool AppModel::isConnecting() const
+{
+    return m_Connecting;
+}
+
+int AppModel::getAppIndex(int appId)
+{
+    for (int i = 0; i < m_VisibleApps.count(); i++) {
+        if (m_VisibleApps[i].id == appId) {
+            return i;
+        }
+    }
+
+    return -1;
 }
 
 int AppModel::getDirectLaunchAppIndex()
@@ -259,9 +282,17 @@ void AppModel::handleComputerStateChanged(NvComputer* computer)
 
     // If the computer has gone offline or we've been unpaired,
     // signal the UI so we can go back to the PC view.
-    if (m_Computer->state == NvComputer::CS_OFFLINE ||
-            m_Computer->pairState == NvComputer::PS_NOT_PAIRED) {
-        emit computerLost();
+    if (m_Computer->state == NvComputer::CS_OFFLINE) {
+        emit computerLost(m_Connecting ? tr("%1 is offline.").arg(m_Computer->name) : QString());
+        return;
+    }
+    else if (m_Computer->pairState == NvComputer::PS_NOT_PAIRED) {
+        emit computerLost(m_Connecting ? tr("%1 is no longer paired. Select it to pair it again.").arg(m_Computer->name) : QString());
+        return;
+    }
+    else if (m_Connecting && m_Computer->state == NvComputer::CS_ONLINE &&
+             !m_Computer->isSupportedServerVersion) {
+        emit computerLost(tr("The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.").arg(m_Computer->name));
         return;
     }
 
@@ -298,6 +329,12 @@ void AppModel::handleComputerStateChanged(NvComputer* computer)
 
         // Now update our internal state
         m_CurrentGameId = m_Computer->currentGameId;
+    }
+
+    // Last, so the app list and running game are up to date for a held launch
+    if (m_Connecting && m_Computer->state == NvComputer::CS_ONLINE) {
+        m_Connecting = false;
+        emit connectingChanged();
     }
 }
 

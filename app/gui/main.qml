@@ -41,6 +41,10 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        // Before showing the window, which draws its first frame at once on Windows,
+        // so that frame isn't an empty page in the wrong background color
+        stackView.initialize()
+
         // Show the window according to the user's preferences
         if (SystemProperties.hasDesktopEnvironment) {
             // Come back where the window was last time, at the same size. A maximized
@@ -132,11 +136,26 @@ ApplicationWindow {
         anchors.fill: parent
         focus: true
 
-        Component.onCompleted: {
+        property bool initialized: false
+
+        // Whichever comes first: this or the window being shown
+        Component.onCompleted: initialize()
+
+        function initialize() {
+            if (initialized) {
+                return
+            }
+            initialized = true
+
             // Perform our early initialization before constructing
             // the initial view and pushing it to the StackView
             doEarlyInit()
             push(initialView)
+
+            // In the same step, so nothing is drawn in between
+            if (currentItem && currentItem.openLastComputerAtStart) {
+                currentItem.openLastComputerAtStart()
+            }
         }
 
         onCurrentItemChanged: {
@@ -320,6 +339,55 @@ ApplicationWindow {
                 // the remaining space in the RowLayout. To "hide" it, we
                 // just set the text to empty string.
                 text: !titleLabel.visible ? stackView.currentItem.objectName : ""
+
+                // Leave room for the connecting indicator, so a long name elides before it
+                rightPadding: connectingRow.visible ? connectingRow.width + 15 : 0
+
+                // Beside the PC's name while its apps show before it's found online
+                Row {
+                    id: connectingRow
+                    readonly property var appView: stackView.currentItem instanceof AppView ? stackView.currentItem : null
+
+                    readonly property bool connecting: appView !== null && appView.appModel.connecting
+
+                    // Only once connecting has taken a moment, so PCs that answer quickly don't
+                    // flash it, or at once if an app is waiting on it
+                    visible: connecting && (connectingDelay.elapsed || appView.heldAppId !== 0) &&
+                             titleRowLabel.text !== ""
+
+                    Timer {
+                        id: connectingDelay
+                        property bool elapsed: false
+                        interval: 750
+                        running: connectingRow.connecting && !elapsed
+                        onTriggered: elapsed = true
+                    }
+
+                    onConnectingChanged: {
+                        if (!connecting) {
+                            connectingDelay.elapsed = false
+                        }
+                    }
+                    x: Math.min(titleRowLabel.contentWidth, titleRowLabel.width - titleRowLabel.rightPadding) + 15
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    BusyIndicator {
+                        running: connectingRow.visible
+                        width: 32
+                        height: 32
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Label {
+                        text: connectingRow.appView && connectingRow.appView.heldAppId !== 0 ?
+                                  qsTr("Connecting to start %1…").arg(connectingRow.appView.heldAppName) :
+                                  qsTr("Connecting…")
+                        font.pointSize: 12
+                        opacity: 0.7
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
             }
 
             Label {

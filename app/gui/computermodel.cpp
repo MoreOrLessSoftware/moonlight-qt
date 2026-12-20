@@ -1,6 +1,9 @@
 #include "computermodel.h"
 
+#include <QSettings>
 #include <QThreadPool>
+
+#define SER_LASTPCUUID "lastpcuuid"
 
 ComputerModel::ComputerModel(QObject* object)
     : QAbstractListModel(object) {}
@@ -240,6 +243,48 @@ void ComputerModel::handleComputerStateChanged(NvComputer* computer)
         int index = m_Computers.indexOf(computer);
         emit dataChanged(createIndex(index, 0), createIndex(index, 0));
     }
+}
+
+void ComputerModel::setLastComputerUuid(const QString& uuid)
+{
+    QSettings settings;
+    if (settings.value(SER_LASTPCUUID).toString() != uuid) {
+        settings.setValue(SER_LASTPCUUID, uuid);
+    }
+}
+
+int ComputerModel::getLastComputerIndex()
+{
+    QString uuid = QSettings().value(SER_LASTPCUUID).toString();
+    if (uuid.isEmpty()) {
+        return -1;
+    }
+
+    for (int i = 0; i < m_Computers.count(); i++) {
+        NvComputer* computer = m_Computers[i];
+        QReadLocker lock(&computer->lock);
+
+        if (computer->uuid == uuid) {
+            if (computer->state == NvComputer::CS_OFFLINE ||
+                    computer->pairState == NvComputer::PS_NOT_PAIRED ||
+                    !computer->isSupportedServerVersion) {
+                return -1;
+            }
+
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+QString ComputerModel::getComputerName(int computerIndex)
+{
+    Q_ASSERT(computerIndex < m_Computers.count());
+
+    NvComputer* computer = m_Computers[computerIndex];
+    QReadLocker lock(&computer->lock);
+    return computer->name;
 }
 
 #include "computermodel.moc"

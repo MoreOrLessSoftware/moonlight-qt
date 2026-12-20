@@ -14,6 +14,12 @@ CenteredGridView {
     property bool showHiddenGames
     property bool showGames
 
+    // The app clicked while connecting to the PC, launched once it's found online, or 0
+    property int heldAppId: 0
+    property string heldAppName
+    // Whether to offer to quit another running app for it, as a click does
+    property bool heldQuitsExistingApp
+
     id: appGrid
     focus: true
     activeFocusOnTab: true
@@ -21,10 +27,48 @@ CenteredGridView {
     bottomMargin: 5
     cellWidth: 230; cellHeight: 297;
 
-    function computerLost()
+    function computerLost(reason)
     {
+        heldAppId = 0
+
         // Go back to the PC view on PC loss
         stackView.pop()
+
+        // Only given if we opened before the PC was found, so say why we went back
+        if (reason && stackView.currentItem.showError) {
+            stackView.currentItem.showError(reason)
+        }
+    }
+
+    // Clicking the held app again lets go of it, clicking another holds that one instead
+    function holdApp(appId, appName, quitExistingApp)
+    {
+        if (heldAppId === appId) {
+            heldAppId = 0
+        }
+        else {
+            heldAppId = appId
+            heldAppName = appName
+            heldQuitsExistingApp = quitExistingApp
+        }
+    }
+
+    Connections {
+        target: appModel
+        function onConnectingChanged() {
+            if (appModel.connecting || heldAppId === 0) {
+                return
+            }
+
+            var appIndex = appModel.getAppIndex(heldAppId)
+            heldAppId = 0
+
+            // Not if the app is gone, or another page is in front of us
+            if (appIndex >= 0 && activated) {
+                currentIndex = appIndex
+                currentItem.launchOrResumeSelectedApp(heldQuitsExistingApp)
+            }
+        }
     }
 
     Component.onCompleted: {
@@ -49,7 +93,13 @@ CenteredGridView {
             if (directLaunchAppIndex >= 0) {
                 // Start the direct launch app if nothing else is running
                 currentIndex = directLaunchAppIndex
-                currentItem.launchOrResumeSelectedApp(false)
+                if (appModel.connecting) {
+                    // Once the PC is found online
+                    holdApp(currentItem.appId, currentItem.appName, false)
+                }
+                else {
+                    currentItem.launchOrResumeSelectedApp(false)
+                }
 
                 // Set showGames so we will not loop when the stream ends
                 showGames = true
@@ -77,6 +127,8 @@ CenteredGridView {
 
         property alias appContextMenu: appContextMenuLoader.item
         property alias appNameText: appNameTextLoader.item
+        readonly property int appId: model.appid
+        readonly property string appName: model.name
 
         // Dim the app if it's hidden
         opacity: model.hidden ? 0.4 : 1.0
@@ -115,6 +167,15 @@ CenteredGridView {
             ToolTip.delay: 1000
             ToolTip.timeout: 5000
             ToolTip.visible: (parent.hovered || parent.highlighted) && (!appNameText || appNameText.truncated)
+        }
+
+        // Waiting for the PC to be found online to launch this app
+        BusyIndicator {
+            visible: appGrid.heldAppId !== 0 && appGrid.heldAppId === model.appid
+            running: visible
+            anchors.centerIn: appIcon
+            width: 85
+            height: 85
         }
 
         Loader {
@@ -239,7 +300,11 @@ CenteredGridView {
             // For running games, buttons will appear to resume or quit which
             // will handle starting the game and clicks on the box art will
             // be ignored.
-            if (!model.running) {
+            if (appModel.connecting) {
+                // Nothing can be launched until the PC is found online
+                holdApp(model.appid, model.name, true)
+            }
+            else if (!model.running) {
                 launchOrResumeSelectedApp(true)
             }
         }

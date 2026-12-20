@@ -45,6 +45,15 @@ public:
 
     Q_INVOKABLE Session* createSessionForCurrentGame(int computerIndex);
 
+    // Remembers the PC whose apps were last shown, to open again on the next start
+    static void setLastComputerUuid(const QString& uuid);
+
+    // The PC whose apps were last shown, or -1 if there's none or it's known to be
+    // offline or unpaired
+    Q_INVOKABLE int getLastComputerIndex();
+
+    Q_INVOKABLE QString getComputerName(int computerIndex);
+
 signals:
     void pairingCompleted(QVariant error);
     void connectionTestCompleted(int result, QString blockedPorts);
@@ -55,6 +64,7 @@ private slots:
     void handlePairingCompleted(NvComputer* computer, QString error);
 
 private:
+
     QVector<NvComputer*> m_Computers;
     ComputerManager* m_ComputerManager;
 };

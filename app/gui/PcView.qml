@@ -27,6 +27,39 @@ CenteredGridView {
         currentIndex = -1
     }
 
+    // Called by main.qml right after pushing us at app start, before the window is first
+    // drawn, so the PC list isn't seen when the last used PC's apps open instead. They show
+    // the saved app list until the PC is found online, and come back here if it isn't.
+    function openLastComputerAtStart()
+    {
+        if (StreamingPreferences.openLastPc) {
+            var lastComputerIndex = computerModel.getLastComputerIndex()
+            if (lastComputerIndex >= 0) {
+                openAppView(lastComputerIndex, computerModel.getComputerName(lastComputerIndex), false, true)
+            }
+        }
+    }
+
+    // Shows why an app list that opened by itself went back here
+    function showError(text)
+    {
+        errorDialog.text = text
+        errorDialog.helpText = ""
+        errorDialog.open()
+    }
+
+    function openAppView(computerIndex, computerName, showHiddenGames, immediate)
+    {
+        var component = Qt.createComponent("AppView.qml")
+        var appView = component.createObject(stackView, {"computerIndex": computerIndex, "objectName": computerName, "showHiddenGames": showHiddenGames})
+        if (immediate) {
+            stackView.push(appView, {}, StackView.Immediate)
+        }
+        else {
+            stackView.push(appView)
+        }
+    }
+
     // Note: Any initialization done here that is critical for streaming must
     // also be done in CliStartStreamSegue.qml, since this code does not run
     // for command-line initiated streams.
@@ -173,11 +206,7 @@ CenteredGridView {
                 }
                 NavigableMenuItem {
                     text: qsTr("View All Apps")
-                    onTriggered: {
-                        var component = Qt.createComponent("AppView.qml")
-                        var appView = component.createObject(stackView, {"computerIndex": index, "objectName": model.name, "showHiddenGames": true})
-                        stackView.push(appView)
-                    }
+                    onTriggered: openAppView(index, model.name, true)
                     visible: model.online && model.paired
                 }
                 NavigableMenuItem {
@@ -228,9 +257,7 @@ CenteredGridView {
                 }
                 else if (model.paired) {
                     // go to game view
-                    var component = Qt.createComponent("AppView.qml")
-                    var appView = component.createObject(stackView, {"computerIndex": index, "objectName": model.name})
-                    stackView.push(appView)
+                    openAppView(index, model.name, false)
                 }
                 else {
                     var pin = computerModel.generatePinString()

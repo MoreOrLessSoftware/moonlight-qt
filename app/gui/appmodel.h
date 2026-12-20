@@ -10,6 +10,10 @@ class AppModel : public QAbstractListModel
 {
     Q_OBJECT
 
+    // The PC hasn't been polled yet since the app started, so the app list is the saved one,
+    // the running game isn't known and nothing can be launched yet
+    Q_PROPERTY(bool connecting READ isConnecting NOTIFY connectingChanged)
+
     enum Roles
     {
         NameRole = Qt::UserRole,
@@ -41,6 +45,11 @@ public:
 
     Q_INVOKABLE void setAppDirectLaunch(int appIndex, bool directLaunch);
 
+    // The index of the visible app with this ID, or -1
+    Q_INVOKABLE int getAppIndex(int appId);
+
+    bool isConnecting() const;
+
     QVariant data(const QModelIndex &index, int role) const override;
 
     int rowCount(const QModelIndex &parent) const override;
@@ -53,7 +62,9 @@ private slots:
     void handleBoxArtLoaded(NvComputer* computer, NvApp app, QUrl image);
 
 signals:
-    void computerLost();
+    // The reason is only given if the PC is lost while connecting
+    void computerLost(QString reason);
+    void connectingChanged();
 
 private:
     void updateAppList(QVector<NvApp> newList);
@@ -68,4 +79,5 @@ private:
     QVector<NvApp> m_VisibleApps, m_AllApps;
     int m_CurrentGameId;
     bool m_ShowHiddenGames;
+    bool m_Connecting;
 };

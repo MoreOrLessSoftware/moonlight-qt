@@ -201,6 +201,7 @@ public:
     Q_PROPERTY(bool gamepadMouse MEMBER gamepadMouse NOTIFY gamepadMouseChanged)
     Q_PROPERTY(bool detectNetworkBlocking MEMBER detectNetworkBlocking NOTIFY detectNetworkBlockingChanged)
     Q_PROPERTY(bool sessionTracing MEMBER sessionTracing NOTIFY sessionTracingChanged)
+    Q_PROPERTY(bool openLastPc MEMBER openLastPc NOTIFY openLastPcChanged)
     Q_PROPERTY(QStringList customResolutions MEMBER customResolutions NOTIFY customResolutionsChanged)
     Q_PROPERTY(QStringList customFrameRates MEMBER customFrameRates NOTIFY customFrameRatesChanged)
     Q_PROPERTY(PerfOverlayMode perfOverlayMode MEMBER perfOverlayMode NOTIFY perfOverlayModeChanged)
@@ -281,6 +282,8 @@ public:
     // Ask hosts that offer it to trace each session, and send them our pacing trace and log
     // once it ends, so they're kept together with the host's
     bool sessionTracing;
+    // Open the app list of the PC last used when the app starts
+    bool openLastPc;
     // Custom resolutions ("WIDTHxHEIGHT") and frame rates entered in the settings,
     // which they keep listing until they're cleared
     QStringList customResolutions;
@@ -351,6 +354,7 @@ signals:
     void gamepadMouseChanged();
     void detectNetworkBlockingChanged();
     void sessionTracingChanged();
+    void openLastPcChanged();
     void customResolutionsChanged();
     void customFrameRatesChanged();
     void perfOverlayModeChanged();

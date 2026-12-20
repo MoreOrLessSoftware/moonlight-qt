@@ -4331,6 +4331,22 @@ Item {
                         }
 
                         CheckBox {
+                            id: openLastPcCheck
+                            width: parent.width
+                            text: qsTr("Automatically open last used PC")
+                            font.pointSize: 12
+                            checked: StreamingPreferences.openLastPc
+                            onCheckedChanged: {
+                                StreamingPreferences.openLastPc = checked
+                            }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Starts in the app list of the PC you last used, once it's found online. Go back to see your other PCs.")
+                        }
+
+                        CheckBox {
                             id: detectNetworkBlocking
                             width: parent.width
                             text: qsTr("Automatically detect blocked connections")
