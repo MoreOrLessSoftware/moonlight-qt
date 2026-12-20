@@ -37,6 +37,61 @@
 #include "streaming/streamprocessmain.h"
 #include "settings/streamingpreferences.h"
 
+#ifdef Q_OS_WIN32
+#include <QAbstractNativeEventFilter>
+#include <qt_windows.h>
+
+// Windows shows a new window white until it's first drawn, and Qt Quick takes a moment to
+// set up its renderer for the first frame. Until that frame, paint the window in the
+// app's background color instead, so the window doesn't flash white when it opens.
+class FirstFrameBackgroundFilter : public QAbstractNativeEventFilter
+{
+public:
+    bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override
+    {
+        if (!m_Active || eventType != "windows_generic_MSG") {
+            return false;
+        }
+
+        MSG* msg = static_cast<MSG*>(message);
+        if (msg->message == WM_ERASEBKGND) {
+            fill(msg->hwnd, reinterpret_cast<HDC>(msg->wParam));
+            *result = 1;
+            return true;
+        }
+        else if (msg->message == WM_PAINT) {
+            // Qt still handles the paint, to draw its first frame
+            HDC dc = GetDC(msg->hwnd);
+            if (dc != nullptr) {
+                fill(msg->hwnd, dc);
+                ReleaseDC(msg->hwnd, dc);
+            }
+        }
+
+        return false;
+    }
+
+    // Once Qt has drawn the window itself
+    void stop()
+    {
+        m_Active = false;
+    }
+
+private:
+    static void fill(HWND hwnd, HDC dc)
+    {
+        // The Material dark background the GUI uses (see doEarlyInit() in main.qml)
+        HBRUSH brush = CreateSolidBrush(RGB(0x30, 0x30, 0x30));
+        RECT rect;
+        GetClientRect(hwnd, &rect);
+        FillRect(dc, &rect, brush);
+        DeleteObject(brush);
+    }
+
+    bool m_Active = true;
+};
+#endif
+
 static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
                   GlobalCommandLineParser::ParseResult commandLineParserResult)
 {
@@ -178,10 +233,29 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
         engine.rootContext()->setContextProperty("initialView", initialView);
         engine.rootContext()->setContextProperty("runConfigChecks", commandLineParserResult == GlobalCommandLineParser::NormalStartRequested);
 
+#ifdef Q_OS_WIN32
+        // Before loading, since that shows the window
+        static FirstFrameBackgroundFilter firstFrameFilter;
+        app.installNativeEventFilter(&firstFrameFilter);
+#endif
+
         // Load the main.qml file
         engine.load(QUrl(QStringLiteral("qrc:/gui/main.qml")));
         if (engine.rootObjects().isEmpty())
             return -1;
+
+#ifdef Q_OS_WIN32
+        QQuickWindow* mainWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));
+        if (mainWindow != nullptr) {
+            QObject::connect(mainWindow, &QQuickWindow::frameSwapped, &app, []() {
+                firstFrameFilter.stop();
+                qApp->removeNativeEventFilter(&firstFrameFilter);
+            }, Qt::SingleShotConnection);
+        }
+        else {
+            app.removeNativeEventFilter(&firstFrameFilter);
+        }
+#endif
     }
 
     // Traces of sessions that ended while we weren't running to send them
