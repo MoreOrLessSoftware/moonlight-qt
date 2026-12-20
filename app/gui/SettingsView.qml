@@ -3947,12 +3947,17 @@ Item {
                         CheckBox {
                             id: optimizeGameSettingsCheck
                             width: parent.width
-                            text: qsTr("Optimize game settings for streaming")
+                            text: qsTr("Optimize game settings")
                             font.pointSize:  12
                             checked: StreamingPreferences.gameOptimizations
                             onCheckedChanged: {
                                 StreamingPreferences.gameOptimizations = checked
                             }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Request the host to change its display resolution to match the stream (varies by host)")
                         }
 
                         CheckBox {
