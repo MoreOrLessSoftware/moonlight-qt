@@ -63,6 +63,26 @@ static int mapGamepadButtons(GameInputGamepadButtons buttons, bool swapFaceButto
     return flags;
 }
 
+void GameInputGamepads::TimingStats::add(uint64_t us)
+{
+    m_Buckets[(size_t)qMin<uint64_t>(us / k_BucketUs, m_Buckets.size() - 1)]++;
+    m_Count++;
+    m_Max = qMax(m_Max, us);
+}
+
+uint64_t GameInputGamepads::TimingStats::percentile(uint32_t percent) const
+{
+    const uint64_t target = ((uint64_t)m_Count * percent + 99) / 100;
+    uint64_t seen = 0;
+    for (size_t i = 0; i < m_Buckets.size() - 1; i++) {
+        seen += m_Buckets[i];
+        if (seen >= target) {
+            return qMin<uint64_t>((i + 1) * k_BucketUs, m_Max);
+        }
+    }
+    return m_Max;
+}
+
 GameInputGamepads::GameInputGamepads(SdlInputHandler& handler, bool backgroundInput)
     : m_Handler(handler),
       m_BackgroundInput(backgroundInput),
@@ -129,7 +149,29 @@ GameInputGamepads::~GameInputGamepads()
         m_Pads.clear();
     }
 
+    logTiming();
+
     m_GameInput->Release();
+}
+
+void GameInputGamepads::logTiming()
+{
+    const struct { const char* name; const TimingStats& stats; } timings[] = {
+        {"controller report to callback", m_DeliveryTiming},
+        {"callback to packet queued", m_HandlingTiming},
+        {"SetRumbleState() call", m_RumbleTiming},
+    };
+    for (const auto& timing : timings) {
+        if (timing.stats.count() > 0) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "GameInput timing: %s: p50 %llu us, p99 %llu us, max %llu us (%u samples)",
+                        timing.name,
+                        (unsigned long long)timing.stats.percentile(50),
+                        (unsigned long long)timing.stats.percentile(99),
+                        (unsigned long long)timing.stats.max(),
+                        timing.stats.count());
+        }
+    }
 }
 
 bool GameInputGamepads::isClaimedDevice(IGameInputDevice* device)
@@ -392,6 +434,10 @@ void CALLBACK GameInputGamepads::onGamepadReading(GameInputCallbackToken, void* 
         return;
     }
 
+    // Both timestamps are in microseconds on GameInput's clock
+    const uint64_t callbackTime = self->m_GameInput->GetCurrentTimestamp();
+    const uint64_t readingTime = reading->GetTimestamp();
+
     IGameInputDevice* device = nullptr;
     reading->GetDevice(&device);
 
@@ -409,6 +455,12 @@ void CALLBACK GameInputGamepads::onGamepadReading(GameInputCallbackToken, void* 
                 state->lt = triggerToByte(gamepad.leftTrigger);
                 state->rt = triggerToByte(gamepad.rightTrigger);
                 self->processReading(pad);
+
+                if (pad.timed) {
+                    self->m_DeliveryTiming.add(callbackTime > readingTime ? callbackTime - readingTime : 0);
+                    self->m_HandlingTiming.add(self->m_GameInput->GetCurrentTimestamp() - callbackTime);
+                }
+                pad.timed = true;
                 break;
             }
         }
@@ -659,30 +711,53 @@ void GameInputGamepads::notifyFocusLost()
     }
 }
 
+void GameInputGamepads::sendRumble(IGameInputDevice* device, const GameInputRumbleParams& rumble)
+{
+    const uint64_t start = m_GameInput->GetCurrentTimestamp();
+    device->SetRumbleState(&rumble);
+    m_RumbleTiming.add(m_GameInput->GetCurrentTimestamp() - start);
+}
+
+// SetRumbleState() is called without the lock, so a slow call can't hold up input. Pads are only
+// removed on this (main) thread, so the device stays valid.
 bool GameInputGamepads::rumble(int slot, uint16_t lowFreqMotor, uint16_t highFreqMotor)
 {
-    std::lock_guard<std::mutex> lock(m_Mutex);
-    auto it = m_Pads.find(slot);
-    if (it == m_Pads.end()) {
-        return false;
+    IGameInputDevice* device;
+    GameInputRumbleParams rumble;
+    {
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        auto it = m_Pads.find(slot);
+        if (it == m_Pads.end()) {
+            return false;
+        }
+
+        it->second.rumble.lowFrequency = lowFreqMotor / 65535.0f;
+        it->second.rumble.highFrequency = highFreqMotor / 65535.0f;
+        rumble = it->second.rumble;
+        device = it->second.device;
     }
 
-    it->second.rumble.lowFrequency = lowFreqMotor / 65535.0f;
-    it->second.rumble.highFrequency = highFreqMotor / 65535.0f;
-    it->second.device->SetRumbleState(&it->second.rumble);
+    sendRumble(device, rumble);
     return true;
 }
 
 bool GameInputGamepads::rumbleTriggers(int slot, uint16_t leftTrigger, uint16_t rightTrigger)
 {
-    std::lock_guard<std::mutex> lock(m_Mutex);
-    auto it = m_Pads.find(slot);
-    if (it == m_Pads.end()) {
-        return false;
+    IGameInputDevice* device;
+    GameInputRumbleParams rumble;
+    {
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        auto it = m_Pads.find(slot);
+        if (it == m_Pads.end()) {
+            return false;
+        }
+
+        it->second.rumble.leftTrigger = leftTrigger / 65535.0f;
+        it->second.rumble.rightTrigger = rightTrigger / 65535.0f;
+        rumble = it->second.rumble;
+        device = it->second.device;
     }
 
-    it->second.rumble.leftTrigger = leftTrigger / 65535.0f;
-    it->second.rumble.rightTrigger = rightTrigger / 65535.0f;
-    it->second.device->SetRumbleState(&it->second.rumble);
+    sendRumble(device, rumble);
     return true;
 }

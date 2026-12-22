@@ -22,6 +22,7 @@
 
 #include "SDL_compat.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <map>
@@ -86,7 +87,22 @@ private:
         int gamepadButtons = 0;             // Moonlight flags from the gamepad reading
         int systemButtons = 0;              // SPECIAL_FLAG / MISC_FLAG from the system button reading
         bool swapFaceButtons = false;       // the gamepad's setting (see GamepadSettings)
+        bool timed = false;                 // had a reading (the first one can be old, so it isn't timed)
         GameInput::v4::GameInputRumbleParams rumble {};
+    };
+
+    // Distribution of a duration in microseconds, for the timing summary in the log
+    class TimingStats {
+    public:
+        void add(uint64_t us);
+        uint32_t count() const { return m_Count; }
+        uint64_t max() const { return m_Max; }
+        uint64_t percentile(uint32_t percent) const;  // upper edge of its bucket
+    private:
+        static constexpr uint64_t k_BucketUs = 50;
+        std::array<uint32_t, 400> m_Buckets {};       // the last one also takes everything longer
+        uint32_t m_Count = 0;
+        uint64_t m_Max = 0;
     };
 
     static void CALLBACK onDevice(GameInput::v4::GameInputCallbackToken token, void* context,
@@ -106,6 +122,8 @@ private:
     void connectDevice(GameInput::v4::IGameInputDevice* device);
     void disconnectDevice(GameInput::v4::IGameInputDevice* device);
     void performAction(int slot, Action action);
+    void sendRumble(GameInput::v4::IGameInputDevice* device, const GameInput::v4::GameInputRumbleParams& rumble);
+    void logTiming();
 
     // GameInput callback thread, with m_Mutex held
     void processReading(Pad& pad);
@@ -118,6 +136,10 @@ private:
 
     std::mutex m_Mutex;                 // guards m_Pads and the GamepadState slots owned by GameInput
     std::map<int, Pad> m_Pads;          // keyed by slot
+
+    TimingStats m_DeliveryTiming;       // reading's timestamp to our callback, guarded by m_Mutex
+    TimingStats m_HandlingTiming;       // our callback to the input packet queued, guarded by m_Mutex
+    TimingStats m_RumbleTiming;         // SetRumbleState() calls, main thread only
 
     // Shutdown guard: callbacks still running after UnregisterCallback() must not touch us
     std::atomic<bool> m_ShuttingDown { false };
