@@ -42,7 +42,11 @@ public:
 
         m_SinceDropoutMs += m_PacketMs;
         m_SinceReserveChangeMs += m_PacketMs;
-        if (dropout) {
+        if (dropout && m_SinceDropoutMs < SAME_DROPOUT_MS) {
+            // The queue is still filling up again after the last one
+            startWindow();
+        }
+        else if (dropout) {
             m_Dropouts++;
             if (m_SinceDropoutMs < REPEATED_DROPOUT_MS) {
                 m_ReserveMs = std::min(m_ReserveMs + RESERVE_STEP_MS, MAX_RESERVE_MS);
@@ -167,6 +171,7 @@ private:
     static constexpr int MIN_RESERVE_MS = 10;
     static constexpr int MAX_RESERVE_MS = 30;
     static constexpr int RESERVE_STEP_MS = 10;
+    static constexpr int SAME_DROPOUT_MS = 1000;
     static constexpr int REPEATED_DROPOUT_MS = 60 * 1000;
     static constexpr int RESERVE_DECAY_MS = 3 * 60 * 1000;
 
