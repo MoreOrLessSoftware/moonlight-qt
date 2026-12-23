@@ -152,7 +152,8 @@ int SdlAudioRenderer::updateCatchUp()
     double sinceLastSubmitMs =
         (SDL_GetPerformanceCounter() - m_LastSubmitTime) * 1000.0 / SDL_GetPerformanceFrequency();
     bool dropout = m_LastSubmitTime != 0 && queuedMs == 0 &&
-            sinceLastSubmitMs > m_QueuedAfterLastSubmitMs + m_DeviceBufferMs;
+            sinceLastSubmitMs > m_QueuedAfterLastSubmitMs + m_DeviceBufferMs &&
+            sinceLastSubmitMs < AudioCatchUp::PAUSE_MS;
 
     queuedMs += LiGetPendingAudioDuration();
 

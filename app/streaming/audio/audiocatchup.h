@@ -15,6 +15,10 @@
 class AudioCatchUp
 {
 public:
+    // After this long without a packet, the host wasn't playing anything (it sends no audio then),
+    // or the connection was gone for longer than any reserve could cover. Not a dropout.
+    static constexpr int PAUSE_MS = 100;
+
     AudioCatchUp(int sampleRate, int samplesPerFrame, bool enabled)
         : m_Enabled(enabled),
           m_FramesPerMs(sampleRate / 1000),
