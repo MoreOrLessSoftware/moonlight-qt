@@ -90,6 +90,7 @@ CORE_HEADERS += \
     streaming/streamprocess.h \
     streaming/streamprocessmain.h \
     streaming/launchwindow.h \
+    streaming/audio/audiocatchup.h \
     streaming/audio/renderers/renderer.h \
     streaming/audio/renderers/sdl.h \
     streaming/video/decoder.h \

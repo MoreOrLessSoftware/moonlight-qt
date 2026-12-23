@@ -2,9 +2,16 @@
 
 #include <Limelight.h>
 
+#include <QByteArray>
+
 SdlAudioRenderer::SdlAudioRenderer()
     : m_AudioDevice(0),
-      m_AudioBuffer(nullptr)
+      m_AudioBuffer(nullptr),
+      m_ShortenedAudioBuffer(nullptr),
+      m_QueuedAfterLastSubmitMs(0),
+      m_LastSubmitTime(0),
+      m_LoggedEvents(0),
+      m_DiscardedInARow(0)
 {
     SDL_assert(!SDL_WasInit(SDL_INIT_AUDIO));
 
@@ -46,7 +53,8 @@ bool SdlAudioRenderer::prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* 
     }
 
     m_AudioBuffer = SDL_malloc(m_FrameSize);
-    if (m_AudioBuffer == nullptr) {
+    m_ShortenedAudioBuffer = SDL_malloc(m_FrameSize);
+    if (m_AudioBuffer == nullptr || m_ShortenedAudioBuffer == nullptr) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Failed to allocate audio buffer");
         return false;
@@ -66,6 +74,14 @@ bool SdlAudioRenderer::prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* 
                 "SDL audio driver: %s",
                 SDL_GetCurrentAudioDriver());
 
+    m_ChannelCount = opusConfig->channelCount;
+    m_DeviceBufferMs = have.samples * 1000.0 / have.freq;
+
+    // Set ML_AUDIO_CATCHUP=0 to compare without it
+    m_CatchUp = std::make_unique<AudioCatchUp>(opusConfig->sampleRate,
+                                               opusConfig->samplesPerFrame,
+                                               qgetenv("ML_AUDIO_CATCHUP") != "0");
+
     // Start playback
     SDL_PauseAudioDevice(m_AudioDevice, 0);
 
@@ -84,6 +100,22 @@ SdlAudioRenderer::~SdlAudioRenderer()
         SDL_free(m_AudioBuffer);
     }
 
+    if (m_ShortenedAudioBuffer != nullptr) {
+        SDL_free(m_ShortenedAudioBuffer);
+    }
+
+    if (m_CatchUp && m_CatchUp->hasStats()) {
+        logDiscardedPackets();
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Audio queue: p1 %d ms, p50 %d ms, p99 %d ms; low point first %.0f ms, highest %.0f ms, last %.0f ms; "
+                    "%d dropouts, %d packets discarded, reserve %d ms, caught up %d ms (%s, %d s)",
+                    m_CatchUp->percentileMs(1), m_CatchUp->percentileMs(50), m_CatchUp->percentileMs(99),
+                    m_CatchUp->firstLowMs(), m_CatchUp->highestLowMs(), m_CatchUp->lastLowMs(),
+                    m_CatchUp->dropouts(), m_CatchUp->discardedPackets(),
+                    m_CatchUp->reserveMs(), m_CatchUp->removedMs(),
+                    m_CatchUp->isEnabled() ? "on" : "off", m_CatchUp->elapsedSeconds());
+    }
+
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     SDL_assert(!SDL_WasInit(SDL_INIT_AUDIO));
 }
@@ -93,6 +125,58 @@ void* SdlAudioRenderer::getAudioBuffer(int*)
     return m_AudioBuffer;
 }
 
+// Keeps a bad connection from filling the log
+bool SdlAudioRenderer::shouldLogEvent()
+{
+    return m_LoggedEvents++ < 200;
+}
+
+void SdlAudioRenderer::logDiscardedPackets()
+{
+    if (m_DiscardedInARow > 0 && shouldLogEvent()) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Discarded %d audio packets in a row (%d ms): too much was waiting",
+                    m_DiscardedInARow, m_DiscardedInARow * (int)m_FrameDurationMs);
+    }
+    m_DiscardedInARow = 0;
+}
+
+// Returns how many frames to leave out of the next packet
+int SdlAudioRenderer::updateCatchUp()
+{
+    double queuedMs = SDL_GetQueuedAudioSize(m_AudioDevice) * (double)m_FrameDurationMs / m_FrameSize;
+
+    // SDL doesn't tell when it ran out of audio, and an empty queue can just mean that the device
+    // took the last of it a moment ago. It takes at most a buffer ahead of time, so it did run out
+    // if more time than that has passed since there was audio.
+    double sinceLastSubmitMs =
+        (SDL_GetPerformanceCounter() - m_LastSubmitTime) * 1000.0 / SDL_GetPerformanceFrequency();
+    bool dropout = m_LastSubmitTime != 0 && queuedMs == 0 &&
+            sinceLastSubmitMs > m_QueuedAfterLastSubmitMs + m_DeviceBufferMs;
+
+    queuedMs += LiGetPendingAudioDuration();
+
+    int dropoutsBefore = m_CatchUp->dropouts();
+    double remainingBeforeMs = m_CatchUp->remainingMs();
+    int framesToRemove = m_CatchUp->onPacket(queuedMs, dropout);
+
+    if (m_CatchUp->dropouts() != dropoutsBefore && shouldLogEvent()) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Audio dropout: %.1f ms since the last packet, with %.1f ms queued then; reserve %d ms, "
+                    "last catch-up %.1f s ago%s",
+                    sinceLastSubmitMs, m_QueuedAfterLastSubmitMs, m_CatchUp->reserveMs(),
+                    m_CatchUp->sinceCatchUpMs() / 1000,
+                    m_CatchUp->sinceCatchUpMs() < 0 ? " (none yet)" : remainingBeforeMs > 0 ? " (still running)" : "");
+    }
+    else if (remainingBeforeMs == 0 && m_CatchUp->remainingMs() > 0 && shouldLogEvent()) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Audio catch-up: removing %.1f ms; low point %.1f ms, reserve %d ms",
+                    m_CatchUp->remainingMs(), m_CatchUp->lastLowMs(), m_CatchUp->reserveMs());
+    }
+
+    return framesToRemove;
+}
+
 bool SdlAudioRenderer::submitAudio(int bytesWritten)
 {
     if (bytesWritten == 0) {
@@ -100,11 +184,16 @@ bool SdlAudioRenderer::submitAudio(int bytesWritten)
         return true;
     }
 
+    int framesToRemove = updateCatchUp();
+
     // Don't queue if there's already more than 30 ms of audio data waiting
     // in Moonlight's audio queue.
     if (LiGetPendingAudioDuration() > 30) {
+        m_CatchUp->onPacketDiscarded();
+        m_DiscardedInARow++;
         return true;
     }
+    logDiscardedPackets();
 
     // Provide backpressure on the queue to ensure too many frames don't build up
     // in SDL's audio queue, but don't wait forever to avoid a deadlock if the
@@ -124,11 +213,23 @@ bool SdlAudioRenderer::submitAudio(int bytesWritten)
         SDL_Delay(1);
     }
 
-    if (SDL_QueueAudio(m_AudioDevice, m_AudioBuffer, bytesWritten) < 0) {
+    void* audio = m_AudioBuffer;
+    int channelSize = m_ChannelCount * getAudioBufferSampleSize();
+    if (framesToRemove > 0 && bytesWritten / channelSize > framesToRemove) {
+        bytesWritten = channelSize * AudioCatchUp::shorten((const float*)m_AudioBuffer, bytesWritten / channelSize,
+                                                           m_ChannelCount, framesToRemove,
+                                                           (float*)m_ShortenedAudioBuffer);
+        audio = m_ShortenedAudioBuffer;
+    }
+
+    if (SDL_QueueAudio(m_AudioDevice, audio, bytesWritten) < 0) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Failed to queue audio sample: %s",
                      SDL_GetError());
     }
+
+    m_QueuedAfterLastSubmitMs = SDL_GetQueuedAudioSize(m_AudioDevice) * (double)m_FrameDurationMs / m_FrameSize;
+    m_LastSubmitTime = SDL_GetPerformanceCounter();
 
     return true;
 }
