@@ -218,6 +218,7 @@ public:
     Q_PROPERTY(UIDisplayMode uiDisplayMode MEMBER uiDisplayMode NOTIFY uiDisplayModeChanged)
     Q_PROPERTY(bool swapMouseButtons MEMBER swapMouseButtons NOTIFY mouseButtonsChanged)
     Q_PROPERTY(bool muteOnFocusLoss MEMBER muteOnFocusLoss NOTIFY muteOnFocusLossChanged)
+    Q_PROPERTY(bool audioCatchUp MEMBER audioCatchUp NOTIFY audioCatchUpChanged)
     Q_PROPERTY(bool backgroundGamepad MEMBER backgroundGamepad NOTIFY backgroundGamepadChanged)
     Q_PROPERTY(bool gameInputGamepads MEMBER gameInputGamepads NOTIFY gameInputGamepadsChanged)
     Q_PROPERTY(bool reverseScrollDirection MEMBER reverseScrollDirection NOTIFY reverseScrollDirectionChanged)
@@ -290,6 +291,8 @@ public:
     QStringList customFrameRates;
     bool swapMouseButtons;
     bool muteOnFocusLoss;
+    // Plays slightly faster to work off extra audio delay. See AudioCatchUp.
+    bool audioCatchUp;
     bool backgroundGamepad;
     bool gameInputGamepads;
     bool reverseScrollDirection;
@@ -362,6 +365,7 @@ signals:
     void overlayColorChanged();
     void mouseButtonsChanged();
     void muteOnFocusLossChanged();
+    void audioCatchUpChanged();
     void backgroundGamepadChanged();
     void gameInputGamepadsChanged();
     void reverseScrollDirectionChanged();

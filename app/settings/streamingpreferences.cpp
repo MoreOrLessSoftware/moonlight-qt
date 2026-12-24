@@ -75,6 +75,7 @@
 #define SER_OVERLAYMENUSESSIONONLY "overlaymenusessiononly"
 #define SER_KEEPAWAKE "keepawake"
 #define SER_PYROWAVEKEEPWARM "pyrowavekeepwarm"
+#define SER_AUDIOCATCHUP "audiocatchup"
 #define SER_UIGAMEPADNAV "uigamepadnav"
 #define SER_LANGUAGE "language"
 #define SER_RENDERER "renderer"
@@ -205,6 +206,7 @@ void StreamingPreferences::reload()
     packetSize = settings.value(SER_PACKETSIZE, 0).toInt();
     swapMouseButtons = settings.value(SER_SWAPMOUSEBUTTONS, false).toBool();
     muteOnFocusLoss = settings.value(SER_MUTEONFOCUSLOSS, false).toBool();
+    audioCatchUp = settings.value(SER_AUDIOCATCHUP, true).toBool();
     backgroundGamepad = settings.value(SER_BACKGROUNDGAMEPAD, false).toBool();
     gameInputGamepads = settings.value(SER_GAMEINPUTGAMEPADS, false).toBool();
     reverseScrollDirection = settings.value(SER_REVERSESCROLL, false).toBool();
@@ -467,6 +469,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_DEFAULTVER, CURRENT_DEFAULT_VER);
     settings.setValue(SER_SWAPMOUSEBUTTONS, swapMouseButtons);
     settings.setValue(SER_MUTEONFOCUSLOSS, muteOnFocusLoss);
+    settings.setValue(SER_AUDIOCATCHUP, audioCatchUp);
     settings.setValue(SER_BACKGROUNDGAMEPAD, backgroundGamepad);
     settings.setValue(SER_GAMEINPUTGAMEPADS, gameInputGamepads);
     settings.setValue(SER_REVERSESCROLL, reverseScrollDirection);

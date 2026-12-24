@@ -3297,6 +3297,22 @@ Item {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Mutes Moonlight's audio when you Alt+Tab out of the stream or click on a different window.")
                         }
+
+                        CheckBox {
+                            id: audioCatchUpCheck
+                            width: parent.width
+                            text: qsTr("Reduce audio delay that builds up while streaming")
+                            font.pointSize: 12
+                            checked: StreamingPreferences.audioCatchUp
+                            onCheckedChanged: {
+                                StreamingPreferences.audioCatchUp = checked
+                            }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Plays audio very slightly faster until the extra delay is gone. Turn this off if you hear a change in pitch.")
+                        }
                     }
                 }
             }

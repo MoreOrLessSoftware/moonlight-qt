@@ -9,7 +9,7 @@
 class SdlAudioRenderer : public IAudioRenderer
 {
 public:
-    SdlAudioRenderer();
+    explicit SdlAudioRenderer(bool catchUpEnabled);
 
     virtual ~SdlAudioRenderer();
 
@@ -32,6 +32,7 @@ private:
     Uint32 m_FrameDurationMs;
     int m_ChannelCount;
 
+    const bool m_CatchUpEnabled;
     std::unique_ptr<AudioCatchUp> m_CatchUp;
     void* m_ShortenedAudioBuffer;
     double m_DeviceBufferMs;

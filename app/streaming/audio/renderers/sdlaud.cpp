@@ -2,11 +2,10 @@
 
 #include <Limelight.h>
 
-#include <QByteArray>
-
-SdlAudioRenderer::SdlAudioRenderer()
+SdlAudioRenderer::SdlAudioRenderer(bool catchUpEnabled)
     : m_AudioDevice(0),
       m_AudioBuffer(nullptr),
+      m_CatchUpEnabled(catchUpEnabled),
       m_ShortenedAudioBuffer(nullptr),
       m_QueuedAfterLastSubmitMs(0),
       m_LastSubmitTime(0),
@@ -77,10 +76,9 @@ bool SdlAudioRenderer::prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* 
     m_ChannelCount = opusConfig->channelCount;
     m_DeviceBufferMs = have.samples * 1000.0 / have.freq;
 
-    // Set ML_AUDIO_CATCHUP=0 to compare without it
     m_CatchUp = std::make_unique<AudioCatchUp>(opusConfig->sampleRate,
                                                opusConfig->samplesPerFrame,
-                                               qgetenv("ML_AUDIO_CATCHUP") != "0");
+                                               m_CatchUpEnabled);
 
     // Start playback
     SDL_PauseAudioDevice(m_AudioDevice, 0);
