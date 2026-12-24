@@ -338,7 +338,7 @@ void GameInputGamepads::connectDevice(IGameInputDevice* device)
     }
 
     // The other side of a split screen's gamepad: kept, in case it becomes ours
-    if (!SplitScreen::isGamepadAllowed(gamepadId(device))) {
+    if (SplitScreen::isChild() && !SplitScreen::isGamepadAllowed(gamepadId(device))) {
         for (IGameInputDevice* parked : m_ParkedDevices) {
             if (parked == device) {
                 return;

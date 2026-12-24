@@ -1769,7 +1769,8 @@ int SdlInputHandler::getAttachedGamepadMask()
                                       guidStr, sizeof(guidStr));
 
             if (!m_IgnoreDeviceGuids.contains(guidStr, Qt::CaseInsensitive) &&
-                    SplitScreen::isGamepadAllowed(SplitScreen::gamepadIdForSdlDevice(i)))
+                    (!SplitScreen::isChild() ||
+                     SplitScreen::isGamepadAllowed(SplitScreen::gamepadIdForSdlDevice(i))))
             {
                 mask |= (1 << count++);
             }
