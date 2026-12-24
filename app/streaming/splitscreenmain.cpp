@@ -54,6 +54,7 @@ SplitScreenController::SplitScreenController(StreamingPreferences* preferences, 
       m_Selector(nullptr),
       m_SelectorForStreams(false),
       m_StreamsStarted(false),
+      m_QuittingAll(false),
       m_CoverTicks(0)
 {
     for (int side = 0; side < 2; side++) {
@@ -560,6 +561,17 @@ void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& m
         return;
     }
 
+    // Quit and exit started on one side: the other quits at the same time, not once this
+    // side's host has finished quitting its app
+    if (message.value("quitting").toBool()) {
+        for (int side = 0; side < 2; side++) {
+            if (m_Streams[side].socket == socket) {
+                quitOtherSide(side);
+            }
+        }
+        return;
+    }
+
     // A stream's menu moves the split
     if (message.contains("split")) {
         for (int side = 0; side < 2; side++) {
@@ -581,6 +593,20 @@ void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& m
     }
 }
 
+void SplitScreenController::quitOtherSide(int side)
+{
+    if (m_QuittingAll) {
+        return;
+    }
+    m_QuittingAll = true;
+
+    const Stream& other = m_Streams[1 - side];
+    if (!other.finished && other.socket != nullptr) {
+        qInfo() << "Split screen side" << side << "quit and exited: quitting side" << 1 - side;
+        sendMessage(other.socket, QJsonObject { { "quit", true } });
+    }
+}
+
 void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::ExitStatus status)
 {
     qInfo() << "Split screen side" << side << "ended with" << exitCode << status;
@@ -598,9 +624,7 @@ void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::E
     // Quit and exit (Ctrl+Alt+Shift+E) ends both
     int other = 1 - side;
     if (status == QProcess::NormalExit && exitCode == StreamProcess::k_ExitCodeQuitAndExit) {
-        if (!m_Streams[other].finished && m_Streams[other].socket != nullptr) {
-            sendMessage(m_Streams[other].socket, QJsonObject { { "quit", true } });
-        }
+        quitOtherSide(side);
     }
     // Otherwise, while the other side streams, this half offers to resume
     else if (m_Streams[other].started && !m_Streams[other].finished && m_Streams[side].backdrop != nullptr) {

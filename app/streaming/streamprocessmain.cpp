@@ -237,6 +237,14 @@ void StreamProcessController::onQuitStarting()
 {
     m_State = StateEnding;
 
+    // Quit and exit on a split screen's side: the other side quits now too, rather than once
+    // our host has finished quitting the app
+    if (m_SplitSocket != nullptr && m_SplitSocket->state() == QLocalSocket::ConnectedState &&
+            m_Session != nullptr && m_Session->isExitRequested()) {
+        SplitScreenController::sendMessage(m_SplitSocket, QJsonObject { { "quitting", true } });
+        m_SplitSocket->flush();
+    }
+
     // The card first, so the window shows it as soon as we have it back
     m_Window.showStatus(tr("Quitting %1...").arg(m_AppName));
     m_Window.resume();
@@ -448,9 +456,11 @@ void StreamProcessController::onSplitScreenMessage(const QJsonObject& message)
         }
     }
     else if (message.value("quit").toBool()) {
-        // The other stream quit and exited
+        // The other stream quit and exited (Ctrl+Alt+Shift+E), so we do the same: quit the
+        // app on the host, showing that we are, and exit
         m_ExitRequested = true;
         if (m_Session != nullptr && Session::get() == m_Session) {
+            m_Session->setShouldExit(true);
             m_Session->interrupt();
         }
         else {

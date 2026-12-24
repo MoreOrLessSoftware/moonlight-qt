@@ -98,6 +98,8 @@ private:
     GamepadSelector* m_Selector;
     bool m_SelectorForStreams;      // shown again while streaming (or before they start)
     bool m_StreamsStarted;
+    bool m_QuittingAll;             // quit and exit on one side: the other was told to quit too
+    void quitOtherSide(int side);
     QTimer m_EventTimer;
     QTimer m_CoverTimer;            // keeps the chooser up until the streams' windows are
     int m_CoverTicks;

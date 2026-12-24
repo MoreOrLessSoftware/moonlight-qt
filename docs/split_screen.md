@@ -71,7 +71,7 @@ Choosing Even (50%) puts both back at their starting size. The split isn't remem
 ## Ending
 
 - Ending one side's stream (disconnecting from the overlay menu, Ctrl+Alt+Shift+Q, or the host ending it) leaves the other side streaming. The ended half shows the host and app with a **Resume** button. **Start** or **A** on that side's gamepads (or Enter, or a click) starts its stream again, with the same gamepads. If the split has moved since, the stream comes back at the resolution of its new size, and a Sunshine host with the Virtual Display plugin switches its display to the closest resolution it has.
-- **Quit and exit** (Ctrl+Alt+Shift+E) on either side ends both.
+- **Quit and exit** (Ctrl+Alt+Shift+E) on either side ends both, quitting the app on both hosts.
 - When neither side is streaming any more, the split screen ends.
 
 ## Network
