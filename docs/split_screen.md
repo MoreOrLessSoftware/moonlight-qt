@@ -1,0 +1,99 @@
+# Split-Screen Streaming
+
+Stream from two hosts at once on one display, each in half of the screen, with each player's gamepad going to their own host. Windows only, and started from the command line for now.
+
+## Requirements
+
+- `MoonlightStream.exe` next to `Moonlight.exe`, as in every Windows install. The split screen runs in it, whichever of the two you start it from.
+- Two different hosts, both paired with this client. One host can't stream two sessions to the same client, so the same host twice is refused.
+- A host that makes its display match the resolution the client asks for, such as a virtual display that follows the client's mode. Each side asks for the size of its half (see [Layout](#layout)), so a host that streams its normal display would be scaled down to fit.
+
+## Starting a Split Screen
+
+```
+Moonlight.exe split <host1> <app1> <host2> <app2> [options]
+```
+
+The first host goes on the left (or the top), the second on the right (or the bottom). Hosts and apps are given as for `stream`: a host's name, UUID or IP address, and an app's name.
+
+| Option | |
+|---|---|
+| `--layout vertical` | Side by side (the default) |
+| `--layout horizontal` | One above the other |
+| `--gamepads1 <ids>`, `--gamepads2 <ids>` | Each host's gamepads, as IDs separated with `;`. Skips the gamepad chooser. The IDs are in the log (`Split screen gamepad: <name> (<id>)`). |
+| `--skip-gamepad-selector` | Starts without the chooser: the gamepads given, or every gamepad on the first host |
+| `--display-origin <x>,<y>` | The display to use, by its top left corner (the first display otherwise) |
+
+Every other `stream` option applies to both streams: `--bitrate`, `--fps`, `--video-codec`, `--video-send-rate`, `--video-fec`, `--preset` and so on. The resolution and display mode options are ignored, since each side's resolution comes from its half of the display.
+
+For example, two hosts on a 1 Gbps client network:
+
+```
+Moonlight.exe split nr200 "Virtual Display" ryzen "Virtual Display" --bitrate 200000 --fps 100 --video-send-rate 600 --video-fec 10
+```
+
+## Choosing Gamepads
+
+Before the streams start, a full-screen chooser shows a card for each connected gamepad. Each player:
+
+1. Pushes their gamepad left or right (up or down for a horizontal split), with the D-pad or the left stick, to move its card to their host. A card in the middle doesn't play.
+2. Presses **Start** or **A** to confirm. The card turns green and stays put; **B** takes it back.
+
+Pressing any button lights up that gamepad's card and gives it a short rumble, so each player can tell which card is theirs. Cards keep their row, so they don't move about when another one changes side.
+
+Both hosts start together once every connected gamepad has a side and is confirmed. **Enter** starts them straight away, whatever the gamepads say. **Back** (View / Select), **Esc** or the **Quit** button in the top right corner leaves without streaming.
+
+The chooser remembers each gamepad's side for next time, so they're already where they were when it opens.
+
+## Layout
+
+Each side is a borderless window over its half of the display, and its stream's resolution is the size of that half, rounded down to a multiple of 8 (any pixels left over are split around it). A 3440x1440 display gives two 1720x1440 streams, and a 1920x1080 display split horizontally gives two 1920x536 streams. The stream is never scaled.
+
+The taskbar stays out of the way of both windows, as it does for a full-screen one.
+
+## While Streaming
+
+- **Gamepads:** each stream uses only its own gamepads, and the host sees them as players 1, 2 and so on as usual. A gamepad that connects during the stream goes back to the side it was on before. A new one goes to the side with fewer gamepads.
+- **Overlay menu:** each side has its own, opened with its own gamepads' trigger. Ctrl+Alt+Shift+O opens the one in the window with the focus.
+- **Keyboard and mouse:** these go to the window with the focus. Click a side to move the focus there.
+- **Audio:** both hosts play, mixed together. Mute on focus loss is turned off for split screens, since one side never has the focus.
+- **Gamepads in the background:** always on for split screens, since only one window can have the focus.
+
+## Ending
+
+- Ending one side's stream (disconnecting from the overlay menu, Ctrl+Alt+Shift+Q, or the host ending it) leaves the other side streaming. The ended half shows the host and app with a **Resume** button. **Start** or **A** on that side's gamepads (or Enter, or a click) starts its stream again, with the same gamepads.
+- **Quit and exit** (Ctrl+Alt+Shift+E) on either side ends both.
+- When neither side is streaming any more, the split screen ends.
+
+## Network
+
+Both hosts send at the same time, and their bursts add up on the client's link. A host sends each frame's packets as fast as its video send rate allows, which without a client setting is the host's own, such as 2500 Mbps on a 2.5 Gbps host. Two hosts sending like that overflow a 1 Gbps client link even at modest bitrates, and frames are lost.
+
+- **Video send rate:** in a split screen, each side asks for half of the client's video send rate (the setting, or `--video-send-rate`), so both together stay under it. Set it below the client's slowest link: 600 Mbps on a 1 Gbps link gives each host 300 Mbps. Without one, each host sends at its own rate.
+- **Error correction:** a little FEC (`--video-fec 10`) recovers the odd packet that's still lost.
+- **Bitrate:** each side uses the full bitrate setting (or `--bitrate`); it isn't divided between them.
+
+On a 1 Gbps client with two hosts at 200 Mbps and 100 FPS each:
+
+| | Frames lost per side |
+|---|---|
+| No client send rate, no FEC | about 265 a minute |
+| Send rate 800 (400 per host) | 24 a minute |
+| Send rate 600 (300 per host) | about 15 a minute |
+| Send rate 600, 10% FEC | none |
+
+## Limitations
+
+- **Presentation:** the two windows are composed by the desktop, so neither side can use independent flip, VRR or tearing, as a full-screen stream can. This probably adds about a frame of latency compared with a single full-screen stream. It hasn't been measured.
+- **Gamepads:** can't be moved to the other side during the stream.
+- **Platform:** Windows only. The command line is the only way to start a split screen.
+- **Tested hardware:** Xbox controllers only, through GameInput and SDL. Other gamepads should work, but PlayStation and Switch pads haven't been tried with two stream processes.
+
+## How It Works
+
+`MoonlightStream.exe split` is a coordinator. moonlight-common-c streams one session per process, so the coordinator starts a `MoonlightStream.exe stream` process for each host. Each one gets its window's position and size, its side, its gamepads and the coordinator's local socket (`--split-rect`, `--split-side`, `--split-gamepads`, `--split-pipe`, which aren't meant to be used by hand). The coordinator and the streams send each other JSON lines over that socket: the stream's side when it connects, and its gamepads whenever they change.
+
+- **Gamepad IDs:** a gamepad is known by its Windows container ID, which is the same whether SDL or GameInput opens it, and in every process. SDL is switched to its RawInput driver for split screens, because XInput only gives a slot number.
+- **Gamepads that aren't a stream's:** a stream never opens the other side's gamepads, so setting one up for one side can't disturb the other.
+- **Ended side:** each side's black window sits just behind its stream's window, so the half shows it rather than the desktop when the stream ends. The resume screen is drawn on it.
+- **Logs:** each process writes its own log, and two started in the same second get the process ID in the name. The chooser saves each gamepad's side in the `splitscreen/gamepadsides` setting.
