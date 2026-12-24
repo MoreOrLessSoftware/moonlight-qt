@@ -3362,6 +3362,32 @@ int FFmpegVideoDecoder::submitSplitDecodeUnit(PDECODE_UNIT du)
     enterDecodeCall("avcodec_send_packet");
     int err = avcodec_send_packet(m_SplitDecoderCtx[half], m_Pkt);
     leaveDecodeCall();
+    if (err == AVERROR(EAGAIN)) {
+        // The decoder's output is full. Frames are taken from the bottom half's decoder
+        // first, so after a loss the top half's can fill with frames whose bottom halves
+        // never came (and the other way around), and nothing would take them out again.
+        // They can't be shown now anyway: drop them and send again.
+        int drained = 0;
+        if (half == 0) {
+            av_frame_unref(m_SplitFrame[0]);
+        }
+        AVFrame* stale = av_frame_alloc();
+        while (stale != nullptr && avcodec_receive_frame(m_SplitDecoderCtx[half], stale) == 0) {
+            av_frame_unref(stale);
+            drained++;
+        }
+        av_frame_free(&stale);
+
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "The %s half's decoder was full at frame %d; dropped %d decoded frames",
+                    half == 0 ? "top" : "bottom",
+                    du->frameNumber,
+                    drained);
+
+        enterDecodeCall("avcodec_send_packet");
+        err = avcodec_send_packet(m_SplitDecoderCtx[half], m_Pkt);
+        leaveDecodeCall();
+    }
     if (m_DecodeCallLog) {
         int64_t sendEndUs = (int64_t)LiGetMicroseconds();
         logSlowDecodeCall("avcodec_send_packet", sendStartUs, sendEndUs);
