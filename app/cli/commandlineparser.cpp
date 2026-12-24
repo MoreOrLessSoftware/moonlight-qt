@@ -452,6 +452,7 @@ void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
     parser.addValueOption("fps", "FPS");
     parser.addValueOption("bitrate", "bitrate in Kbps");
     parser.addValueOption("video-send-rate", "the rate in Mbps the host sends video at (0 for the host's own)");
+    parser.addValueOption("video-fec", "the percentage of video error correction (-1 for the host's own)");
     parser.addValueOption("packet-size", "video packet size");
     parser.addChoiceOption("display-mode", "display mode", m_WindowModeMap.keys());
     parser.addChoiceOption("audio-config", "audio config", m_AudioConfigMap.keys());
@@ -660,6 +661,15 @@ void StreamCommandLineParser::applyOptions(CommandLineParser& parser, StreamingP
                              .arg(MIN_VIDEO_SEND_RATE_MBPS).arg(MAX_VIDEO_SEND_RATE_MBPS));
         }
         preferences->videoSendRateMbps = rate;
+    }
+
+    // Resolve --video-fec option
+    if (parser.isSet("video-fec")) {
+        int fec = parser.getIntOption("video-fec");
+        if (fec < -1 || fec > 255) {
+            parser.showError("Video FEC must be -1 (the host's own) or 0 - 255%");
+        }
+        preferences->fecPercentage = fec;
     }
 
     // Resolve --video-decoder option
