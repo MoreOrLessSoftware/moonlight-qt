@@ -3,6 +3,7 @@
 #include "gamepadselector.h"
 #include "session.h"
 #include "splitscreen.h"
+#include "splitsidewindow.h"
 #include "streamprocess.h"
 #include "cli/commandlineparser.h"
 #include "settings/streamingpreferences.h"
@@ -176,6 +177,17 @@ bool SplitScreenController::layOut(int displayIndex)
     return true;
 }
 
+int SplitScreenController::splitSendRate() const
+{
+    // The send rate is what this client's network takes in bursts from a host. Both hosts
+    // send at once, so each gets half. Without one, each host sends at its own rate.
+    int rate = m_Preferences->videoSendRateMbps;
+    if (rate <= 0) {
+        return 0;
+    }
+    return qMax(MIN_VIDEO_SEND_RATE_MBPS, rate / 2);
+}
+
 QStringList SplitScreenController::streamArguments(int side) const
 {
     const Stream& stream = m_Streams[side];
@@ -188,6 +200,7 @@ QStringList SplitScreenController::streamArguments(int side) const
     // chose for the full display, since it would otherwise follow the smaller resolution.
     args << "--resolution" << QString("%1x%2").arg(rect.width()).arg(rect.height())
          << "--bitrate" << QString::number(m_Preferences->bitrateKbps)
+         << "--video-send-rate" << QString::number(splitSendRate())
          << "--display-mode" << "windowed"
          << "--background-gamepad"
          << "--no-mute-on-focus-loss"
@@ -238,21 +251,36 @@ void SplitScreenController::startStream(int side)
     AllowSetForegroundWindow((DWORD)stream.process->processId());
 #endif
 
-    // The chooser stays where the stream will be until its window is up
-    if (m_Selector != nullptr) {
-        m_CoverTicks = 0;
-        m_CoverTimer.start();
-    }
+    // The chooser stays where the stream will be until its window is up, and the backdrop
+    // goes behind it then
+    m_CoverTicks = 0;
+    m_CoverTimer.start();
 }
 
 void SplitScreenController::checkCovered()
 {
     // Waiting for every started stream's window, so the desktop never shows
     bool covered = true;
-    for (const Stream& stream : m_Streams) {
-        if (stream.started && !stream.finished && stream.process != nullptr &&
-                !StreamProcess::hasVisibleWindow(stream.process->processId())) {
+    for (int side = 0; side < 2; side++) {
+        Stream& stream = m_Streams[side];
+        if (!stream.started || stream.finished || stream.process == nullptr) {
+            continue;
+        }
+        if (!StreamProcess::hasVisibleWindow(stream.process->processId())) {
             covered = false;
+            continue;
+        }
+
+        // What its half shows if the stream ends
+        if (!stream.backdropPlaced) {
+            if (stream.backdrop == nullptr) {
+                stream.backdrop = new SplitSideWindow(stream.half, QString("%1: %2").arg(stream.host, stream.appName), this);
+                connect(stream.backdrop, &SplitSideWindow::resumeRequested, this, [this, side] { resumeStream(side); });
+            }
+            stream.backdropPlaced = stream.backdrop->placeBehind(stream.process->processId());
+            if (!stream.backdropPlaced) {
+                covered = false;
+            }
         }
     }
     if (!covered && ++m_CoverTicks * COVER_INTERVAL_MS < COVER_TIMEOUT_MS) {
@@ -302,10 +330,25 @@ void SplitScreenController::pumpEvents()
         if (m_Selector != nullptr && m_Selector->isActive() && m_Selector->handleEvent(event)) {
             continue;
         }
+        bool handled = false;
+        for (Stream& stream : m_Streams) {
+            if (!handled && stream.backdrop != nullptr && stream.backdrop->handleEvent(event)) {
+                handled = true;
+            }
+        }
+        if (handled) {
+            continue;
+        }
 
         switch (event.type) {
         case SDL_CONTROLLERDEVICEADDED:
-            // We don't open gamepads while streaming, just see them arrive
+            // We don't open gamepads while streaming, just see them arrive (unless a side
+            // that ended is asking whether to resume)
+            for (Stream& stream : m_Streams) {
+                if (stream.backdrop != nullptr) {
+                    stream.backdrop->addGamepad(event.cdevice.which);
+                }
+            }
             assignNewGamepad(SplitScreen::gamepadIdForSdlDevice(event.cdevice.which));
             break;
         case SDL_QUIT:
@@ -455,14 +498,42 @@ void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::E
     m_Streams[side].finished = true;
 
     // Quit and exit (Ctrl+Alt+Shift+E) ends both
+    int other = 1 - side;
     if (status == QProcess::NormalExit && exitCode == StreamProcess::k_ExitCodeQuitAndExit) {
-        int other = 1 - side;
         if (!m_Streams[other].finished && m_Streams[other].socket != nullptr) {
             sendMessage(m_Streams[other].socket, QJsonObject { { "quit", true } });
         }
     }
+    // Otherwise, while the other side streams, this half offers to resume
+    else if (m_Streams[other].started && !m_Streams[other].finished && m_Streams[side].backdrop != nullptr) {
+        m_Streams[side].backdrop->showEnded(m_Streams[side].gamepads);
+    }
 
     exitIfDone();
+}
+
+void SplitScreenController::resumeStream(int side)
+{
+    Stream& stream = m_Streams[side];
+    if (!stream.finished) {
+        return;
+    }
+
+    qInfo() << "Split screen side" << side << "resuming";
+
+    // The stream opens the gamepads, so the backdrop lets go of them first. It goes behind
+    // the new stream's window once that's up.
+    if (stream.backdrop != nullptr) {
+        stream.backdrop->showBlank();
+    }
+    stream.backdropPlaced = false;
+    if (stream.process != nullptr) {
+        stream.process->deleteLater();
+        stream.process = nullptr;
+    }
+    stream.started = false;
+    stream.finished = false;
+    startStream(side);
 }
 
 void SplitScreenController::assignNewGamepad(const QString& id)

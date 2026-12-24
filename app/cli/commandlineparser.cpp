@@ -451,6 +451,7 @@ void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
     parser.addToggleOption("vsync", "V-Sync");
     parser.addValueOption("fps", "FPS");
     parser.addValueOption("bitrate", "bitrate in Kbps");
+    parser.addValueOption("video-send-rate", "the rate in Mbps the host sends video at (0 for the host's own)");
     parser.addValueOption("packet-size", "video packet size");
     parser.addChoiceOption("display-mode", "display mode", m_WindowModeMap.keys());
     parser.addChoiceOption("audio-config", "audio config", m_AudioConfigMap.keys());
@@ -649,6 +650,16 @@ void StreamCommandLineParser::applyOptions(CommandLineParser& parser, StreamingP
         preferences->bitrateKbps = preferences->getDefaultBitrate(
             preferences->width, preferences->height, preferences->fps, preferences->enableYUV444,
             preferences->videoCodecConfig);
+    }
+
+    // Resolve --video-send-rate option
+    if (parser.isSet("video-send-rate")) {
+        int rate = parser.getIntOption("video-send-rate");
+        if (rate != 0 && (rate < MIN_VIDEO_SEND_RATE_MBPS || rate > MAX_VIDEO_SEND_RATE_MBPS)) {
+            parser.showError(QString("Video send rate must be 0 or %1 - %2 Mbps")
+                             .arg(MIN_VIDEO_SEND_RATE_MBPS).arg(MAX_VIDEO_SEND_RATE_MBPS));
+        }
+        preferences->videoSendRateMbps = rate;
     }
 
     // Resolve --video-decoder option

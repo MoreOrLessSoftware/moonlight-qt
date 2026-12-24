@@ -11,6 +11,7 @@
 #include <QTimer>
 
 class GamepadSelector;
+class SplitSideWindow;
 class QGuiApplication;
 class QLocalSocket;
 class SplitCommandLineParser;
@@ -20,7 +21,8 @@ class StreamingPreferences;
 // gamepads go to which host (GamepadSelector), then starts a stream process for each host
 // in its half of the display, with its gamepads. It stays to hand out gamepads that connect
 // later, to show the chooser again when a stream's menu asks for it, and to end both streams
-// for quit and exit. A stream that ends leaves the other one streaming. Windows only.
+// for quit and exit. A stream that ends leaves the other one streaming, and its half shows a
+// way to resume it (SplitSideWindow). Windows only.
 class SplitScreenController : public QObject
 {
     Q_OBJECT
@@ -39,6 +41,7 @@ private:
     bool start();
     bool layOut(int displayIndex);
     QStringList streamArguments(int side) const;
+    int splitSendRate() const;
     void startStreams();
     void startStream(int side);
     void checkCovered();
@@ -53,6 +56,7 @@ private:
     void onNewConnection();
     void onMessage(QLocalSocket* socket, const QJsonObject& message);
     void onStreamFinished(int side, int exitCode, QProcess::ExitStatus status);
+    void resumeStream(int side);
 
     void assignNewGamepad(const QString& id);
     void sendGamepads(int side);
@@ -69,6 +73,8 @@ private:
         QLocalSocket* socket = nullptr;
         bool started = false;
         bool finished = false;
+        SplitSideWindow* backdrop = nullptr;    // behind the stream's window
+        bool backdropPlaced = false;
     };
 
     StreamingPreferences* m_Preferences;

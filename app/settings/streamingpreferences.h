@@ -4,6 +4,10 @@
 #include <QRect>
 #include <QStringList>
 
+// The video send rate a client may ask for, in Mbps (0 leaves it to the host)
+#define MIN_VIDEO_SEND_RATE_MBPS 100
+#define MAX_VIDEO_SEND_RATE_MBPS 100000
+
 class StreamingPreferences : public QObject
 {
     Q_OBJECT

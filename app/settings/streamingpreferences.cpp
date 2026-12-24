@@ -44,8 +44,6 @@
 #define SER_VIDEOSENDRATE "videosendrate"
 
 // The video send rates Sunshine takes (its video_send_rate range)
-#define MIN_VIDEO_SEND_RATE_MBPS 100
-#define MAX_VIDEO_SEND_RATE_MBPS 100000
 
 #define SER_CONNWARNINGS "connwarnings"
 #define SER_CONFWARNINGS "confwarnings"
