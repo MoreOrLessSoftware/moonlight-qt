@@ -50,6 +50,7 @@ SplitScreenController::SplitScreenController(StreamingPreferences* preferences, 
       m_Horizontal(parser.isHorizontal()),
       m_SkipSelector(parser.skipGamepadSelector()),
       m_DisplayIndex(0),
+      m_Share(50),
       m_Selector(nullptr),
       m_SelectorForStreams(false),
       m_StreamsStarted(false),
@@ -145,22 +146,35 @@ bool SplitScreenController::layOut(int displayIndex)
         return false;
     }
     m_DisplayBounds = QRect(bounds.x, bounds.y, bounds.w, bounds.h);
+    placeSides();
 
+    // Each stream's resolution is its window's at the even split it starts with. Moving the
+    // split later scales the streams rather than changing it, until one is resumed.
+    for (int side = 0; side < 2; side++) {
+        m_Streams[side].streamSize = m_Streams[side].windowRect.size();
+    }
+
+    return true;
+}
+
+void SplitScreenController::placeSides()
+{
+    const QRect& bounds = m_DisplayBounds;
     for (int side = 0; side < 2; side++) {
         QRect half;
         if (m_Horizontal) {
-            int top = bounds.h / 2;
-            half = side == 0 ? QRect(bounds.x, bounds.y, bounds.w, top)
-                             : QRect(bounds.x, bounds.y + top, bounds.w, bounds.h - top);
+            int top = bounds.height() * m_Share / 100;
+            half = side == 0 ? QRect(bounds.x(), bounds.y(), bounds.width(), top)
+                             : QRect(bounds.x(), bounds.y() + top, bounds.width(), bounds.height() - top);
         }
         else {
-            int left = bounds.w / 2;
-            half = side == 0 ? QRect(bounds.x, bounds.y, left, bounds.h)
-                             : QRect(bounds.x + left, bounds.y, bounds.w - left, bounds.h);
+            int left = bounds.width() * m_Share / 100;
+            half = side == 0 ? QRect(bounds.x(), bounds.y(), left, bounds.height())
+                             : QRect(bounds.x() + left, bounds.y(), bounds.width() - left, bounds.height());
         }
 
-        // The stream is the size of its window, so it's never scaled. Any pixels left
-        // over from the alignment are split around it.
+        // At the even split, the stream is the size of its window, so it's never scaled. Any
+        // pixels left over from the alignment are split around it.
         QSize size(half.width() & ~(STREAM_SIZE_ALIGNMENT - 1), half.height() & ~(STREAM_SIZE_ALIGNMENT - 1));
         m_Streams[side].half = half;
         m_Streams[side].windowRect = QRect(half.x() + (half.width() - size.width()) / 2,
@@ -173,8 +187,68 @@ bool SplitScreenController::layOut(int displayIndex)
                     m_Streams[side].windowRect.x(), m_Streams[side].windowRect.y(),
                     size.width(), size.height());
     }
+}
 
-    return true;
+void SplitScreenController::moveSplit(int side, int percent)
+{
+    if (side < 0 || side > 1 || percent < 10 || percent > 90) {
+        return;
+    }
+
+    int share = side == 0 ? percent : 100 - percent;
+    if (share == m_Share) {
+        return;
+    }
+
+    qInfo() << "Split screen: side" << side << "asked for" << percent << "% of the display";
+    m_Share = share;
+    placeSides();
+
+    // Both windows move, and each stream is scaled to fit its new one. An ended side's
+    // backdrop follows its half.
+    for (int i = 0; i < 2; i++) {
+        sendRect(i);
+        if (m_Streams[i].backdrop != nullptr) {
+            m_Streams[i].backdrop->setBounds(m_Streams[i].half);
+        }
+    }
+
+    // The side that grew comes back at its new size
+    for (int i = 0; i < 2; i++) {
+        checkResolution(i);
+    }
+}
+
+void SplitScreenController::checkResolution(int side)
+{
+    // The larger side (or both, at an even split) streams at its window's size: it
+    // disconnects, leaving the game running, and connects again at that resolution (the host's
+    // virtual display follows). The smaller side keeps its resolution and is scaled down.
+    Stream& stream = m_Streams[side];
+    int share = side == 0 ? m_Share : 100 - m_Share;
+    if (share < 50 || !stream.started || stream.finished || stream.reconnecting ||
+            stream.socket == nullptr || stream.streamSize == stream.windowRect.size()) {
+        return;
+    }
+
+    qInfo() << "Split screen side" << side << "reconnecting at" << stream.windowRect.size()
+            << "from" << stream.streamSize;
+    stream.reconnecting = true;
+    sendMessage(stream.socket, QJsonObject { { "reconnect", true } });
+}
+
+void SplitScreenController::sendRect(int side)
+{
+    const Stream& stream = m_Streams[side];
+    if (stream.socket == nullptr) {
+        return;
+    }
+
+    const QRect& rect = stream.windowRect;
+    sendMessage(stream.socket, QJsonObject {
+        { "rect", QJsonArray { rect.x(), rect.y(), rect.width(), rect.height() } },
+        { "share", side == 0 ? m_Share : 100 - m_Share },
+    });
 }
 
 int SplitScreenController::splitSendRate() const
@@ -198,7 +272,7 @@ QStringList SplitScreenController::streamArguments(int side) const
 
     // What makes it one side of the split. The bitrate is the one the settings and options
     // chose for the full display, since it would otherwise follow the smaller resolution.
-    args << "--resolution" << QString("%1x%2").arg(rect.width()).arg(rect.height())
+    args << "--resolution" << QString("%1x%2").arg(stream.streamSize.width()).arg(stream.streamSize.height())
          << "--bitrate" << QString::number(m_Preferences->bitrateKbps)
          << "--video-send-rate" << QString::number(splitSendRate())
          << "--display-mode" << "windowed"
@@ -477,6 +551,21 @@ void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& m
 
             // Gamepads may have arrived since it started
             sendGamepads(side);
+
+            // And the split may have moved: its share, for the stream menu, and its size if it
+            // started before the move
+            sendRect(side);
+            checkResolution(side);
+        }
+        return;
+    }
+
+    // A stream's menu moves the split
+    if (message.contains("split")) {
+        for (int side = 0; side < 2; side++) {
+            if (m_Streams[side].socket == socket) {
+                moveSplit(side, message.value("split").toInt());
+            }
         }
         return;
     }
@@ -496,6 +585,15 @@ void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::E
 {
     qInfo() << "Split screen side" << side << "ended with" << exitCode << status;
     m_Streams[side].finished = true;
+
+    // Disconnected to come back at its new size (resuming starts it at its window's size)
+    if (m_Streams[side].reconnecting) {
+        m_Streams[side].reconnecting = false;
+        if (status == QProcess::NormalExit && exitCode != StreamProcess::k_ExitCodeQuitAndExit) {
+            resumeStream(side);
+            return;
+        }
+    }
 
     // Quit and exit (Ctrl+Alt+Shift+E) ends both
     int other = 1 - side;
@@ -533,6 +631,9 @@ void SplitScreenController::resumeStream(int side)
     }
     stream.started = false;
     stream.finished = false;
+
+    // The split may have moved since the stream started, so it comes back at its window's size
+    stream.streamSize = stream.windowRect.size();
     startStream(side);
 }
 

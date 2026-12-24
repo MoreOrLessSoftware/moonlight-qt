@@ -1737,6 +1737,10 @@ bool D3D11VARenderer::notifyWindowChanged(PWINDOW_STATE_CHANGE_INFO stateInfo)
 
         unlockContext(this);
 
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Resized the swap chain to %dx%d",
+                    stateInfo->width, stateInfo->height);
+
         // We've handled this state change
         stateInfo->stateChangeFlags &= ~WINDOW_STATE_CHANGE_SIZE;
     }

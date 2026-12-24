@@ -40,6 +40,8 @@ public:
         // Opens the page with Quit Session and Disconnect (the button is Quit Session when
         // quitting is the default, see setQuitIsDefault())
         ActionDisconnectPage,
+        // The split screen's divider: options for this side's share of the display
+        ActionScreenSplit,
         // Custom command n is ActionCustomBase + n
         ActionCustomBase = 100,
         // Option n of the options showing is ActionOptionBase + n
@@ -90,6 +92,10 @@ public:
     // Whether the Late Frames button is shown (only with PyroWave). Takes effect the next time
     // the menu opens.
     void setShowLateFrames(bool show);
+
+    // Whether the Screen Split button is shown (only on a side of a split screen). Takes
+    // effect the next time the menu opens.
+    void setShowScreenSplit(bool show);
 
     // Whether ending the stream quits the app on the host anyway (the quit app after the
     // stream setting, or --quit-after). Quit Session then takes Disconnect's place: it's the
@@ -188,6 +194,7 @@ private:
     bool m_Open;
     bool m_ShowJitterTolerance;
     bool m_ShowLateFrames;
+    bool m_ShowScreenSplit;
     bool m_QuitIsDefault;
     bool m_ShowGamepadButtons;
     // Quit Session and Disconnect are showing in place of the main buttons. Quitting closes the

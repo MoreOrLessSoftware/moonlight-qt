@@ -22,7 +22,9 @@ QRect s_WindowRect;
 int s_Side = 0;
 QString s_PipeName;
 QStringList s_Gamepads;
+int s_Share = 50;
 void (*s_ChooserRequestHandler)() = nullptr;
+void (*s_SplitRequestHandler)(int) = nullptr;
 }
 
 namespace SplitScreen
@@ -82,6 +84,24 @@ QRect windowRect()
     return s_WindowRect;
 }
 
+void setWindowRect(const QRect& rect)
+{
+    QMutexLocker lock(&s_Lock);
+    s_WindowRect = rect;
+}
+
+int share()
+{
+    QMutexLocker lock(&s_Lock);
+    return s_Share;
+}
+
+void setShare(int percent)
+{
+    QMutexLocker lock(&s_Lock);
+    s_Share = percent;
+}
+
 int side()
 {
     QMutexLocker lock(&s_Lock);
@@ -126,6 +146,23 @@ void requestChooser()
 {
     if (s_ChooserRequestHandler != nullptr) {
         s_ChooserRequestHandler();
+    }
+}
+
+void setSplitRequestHandler(void (*handler)(int percent))
+{
+    s_SplitRequestHandler = handler;
+}
+
+bool canRequestSplit()
+{
+    return s_SplitRequestHandler != nullptr;
+}
+
+void requestSplit(int percent)
+{
+    if (s_SplitRequestHandler != nullptr) {
+        s_SplitRequestHandler(percent);
     }
 }
 

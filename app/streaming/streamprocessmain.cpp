@@ -371,6 +371,17 @@ void StreamProcessController::connectToSplitScreen()
     m_SplitSocket->connectToServer(SplitScreen::pipeName());
 
     SplitScreen::setChooserRequestHandler(&StreamProcessController::requestSplitScreenChooser);
+    SplitScreen::setSplitRequestHandler(&StreamProcessController::requestSplitScreenSplit);
+}
+
+void StreamProcessController::requestSplitScreenSplit(int percent)
+{
+    if (s_Instance == nullptr || s_Instance->m_SplitSocket == nullptr ||
+            s_Instance->m_SplitSocket->state() != QLocalSocket::ConnectedState) {
+        return;
+    }
+
+    SplitScreenController::sendMessage(s_Instance->m_SplitSocket, QJsonObject { { "split", percent } });
 }
 
 void StreamProcessController::requestSplitScreenChooser()
@@ -406,6 +417,35 @@ void StreamProcessController::onSplitScreenMessage(const QJsonObject& message)
         event.type = SDL_USEREVENT;
         event.user.code = SDL_CODE_SPLIT_SCREEN_GAMEPADS;
         SDL_PushEvent(&event);
+    }
+    else if (message.contains("rect")) {
+        // The split moved: our window follows, and the stream is scaled to fit it
+        QJsonArray rect = message.value("rect").toArray();
+        if (rect.size() == 4) {
+            QRect windowRect(rect[0].toInt(), rect[1].toInt(), rect[2].toInt(), rect[3].toInt());
+            SplitScreen::setShare(message.value("share").toInt(50));
+            if (windowRect.isValid() && windowRect != SplitScreen::windowRect()) {
+                qInfo() << "Split screen: our window is now" << windowRect;
+                SplitScreen::setWindowRect(windowRect);
+
+                SDL_Event event = {};
+                event.type = SDL_USEREVENT;
+                event.user.code = SDL_CODE_SPLIT_SCREEN_RECT;
+                SDL_PushEvent(&event);
+            }
+        }
+    }
+    else if (message.value("reconnect").toBool()) {
+        // The split moved and we're the larger side: disconnect, leaving the game running, for
+        // the coordinator to start us again at our window's size
+        qInfo() << "Split screen: disconnecting to reconnect at" << SplitScreen::windowRect().size();
+        if (m_Session != nullptr && Session::get() == m_Session) {
+            m_Session->setLeaveHostAppRunning();
+            m_Session->interrupt();
+        }
+        else {
+            onCanceled();
+        }
     }
     else if (message.value("quit").toBool()) {
         // The other stream quit and exited

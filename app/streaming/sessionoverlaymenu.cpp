@@ -7,6 +7,8 @@
 
 #include <QCoreApplication>
 
+#include "splitscreen.h"
+
 // How long a message (like why a host command failed) shows on its button
 #define OVERLAY_MENU_MESSAGE_MS 4000
 
@@ -42,6 +44,9 @@ static_assert(SDL_arraysize(k_PerfOverlayModeNames) == StreamingPreferences::POM
 // Network jitter tolerance's choices, as in the settings
 static const int k_JitterTolerancePercentiles[] = { 90, 97, 99 };
 
+// Screen Split's choices: this side's share of the display, in percent
+static const int k_ScreenSplitShares[] = { 30, 40, 50, 60, 70 };
+
 void Session::openOverlayMenu(int slot)
 {
     if (m_OverlayMenu.isOpen()) {
@@ -50,6 +55,7 @@ void Session::openOverlayMenu(int slot)
 
     // Guide and Mouse need a gamepad to act for
     m_OverlayMenu.setShowGamepadButtons(m_InputHandler->getFirstGamepadSlot() >= 0);
+    m_OverlayMenu.setShowScreenSplit(SplitScreen::canRequestSplit());
     if (!m_OverlayMenu.open(m_Window)) {
         return;
     }
@@ -286,6 +292,22 @@ void Session::activateOverlayMenuAction(int action)
                                     QCoreApplication::translate("OverlayMenu", "Balanced"),
                                     QCoreApplication::translate("OverlayMenu", "Smoother (more blur)") },
                                   lateFrames);
+        break;
+    }
+
+    case OverlayMenu::ActionScreenSplit: {
+        int share = SplitScreen::share();
+        QStringList labels;
+        int checked = -1;
+        for (int i = 0; i < (int)SDL_arraysize(k_ScreenSplitShares); i++) {
+            labels.append(k_ScreenSplitShares[i] == 50 ?
+                              QCoreApplication::translate("OverlayMenu", "Even (50%)") :
+                              QCoreApplication::translate("OverlayMenu", "This side %1%").arg(k_ScreenSplitShares[i]));
+            if (k_ScreenSplitShares[i] == share) {
+                checked = i;
+            }
+        }
+        m_OverlayMenu.showOptions(action, labels, checked);
         break;
     }
 
@@ -641,6 +663,17 @@ void Session::pickOverlayMenuOption(int option)
             saveOverlayMenuChoice([](StreamingPreferences* prefs, int value) {
                 prefs->pacingArrivalPercentile = value;
             }, m_PacingArrivalPercentileOverride);
+        }
+        break;
+
+    case OverlayMenu::ActionScreenSplit:
+        if (option >= 0 && option < (int)SDL_arraysize(k_ScreenSplitShares)) {
+            // The coordinator moves both sides' windows. The larger side reconnects at its
+            // new size, and the smaller one is scaled down to fit.
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Asking for %d%% of the split screen from the overlay menu",
+                        k_ScreenSplitShares[option]);
+            SplitScreen::requestSplit(k_ScreenSplitShares[option]);
         }
         break;
 

@@ -59,9 +59,18 @@ The taskbar stays out of the way of both windows, as it does for a full-screen o
 - **Audio:** both hosts play, mixed together. Mute on focus loss is turned off for split screens, since one side never has the focus.
 - **Gamepads in the background:** always on for split screens, since only one window can have the focus.
 
+## Moving the Split
+
+**Screen Split** in either side's overlay menu gives that side 30%, 40%, 50% (even), 60% or 70% of the display, for a game that needs more room or a menu that doesn't fit. Both windows move straight away. Then:
+
+- The larger side (both sides, back at an even split) disconnects, leaving its game running, and connects again at the resolution of its new size. Its half is black for the few seconds that takes. A Sunshine host with the Virtual Display plugin switches its display to match.
+- The smaller side keeps streaming at its resolution and is scaled down to fit, keeping its shape, with black bars above and below.
+
+Choosing Even (50%) puts both back at their starting size. The split isn't remembered: every split screen starts even.
+
 ## Ending
 
-- Ending one side's stream (disconnecting from the overlay menu, Ctrl+Alt+Shift+Q, or the host ending it) leaves the other side streaming. The ended half shows the host and app with a **Resume** button. **Start** or **A** on that side's gamepads (or Enter, or a click) starts its stream again, with the same gamepads.
+- Ending one side's stream (disconnecting from the overlay menu, Ctrl+Alt+Shift+Q, or the host ending it) leaves the other side streaming. The ended half shows the host and app with a **Resume** button. **Start** or **A** on that side's gamepads (or Enter, or a click) starts its stream again, with the same gamepads. If the split has moved since, the stream comes back at the resolution of its new size, and a Sunshine host with the Virtual Display plugin switches its display to the closest resolution it has.
 - **Quit and exit** (Ctrl+Alt+Shift+E) on either side ends both.
 - When neither side is streaming any more, the split screen ends.
 
@@ -86,6 +95,7 @@ On a 1 Gbps client with two hosts at 200 Mbps and 100 FPS each:
 
 - **Presentation:** the two windows are composed by the desktop, so neither side can use independent flip, VRR or tearing, as a full-screen stream can. This probably adds about a frame of latency compared with a single full-screen stream. It hasn't been measured.
 - **Gamepads:** can't be moved to the other side during the stream.
+- **Moving the split:** the side that grows reconnects, which takes a few seconds. A host that can't change its display's resolution comes back at its old size, scaled to fit.
 - **Platform:** Windows only. The command line is the only way to start a split screen.
 - **Tested hardware:** Xbox controllers only, through GameInput and SDL. Other gamepads should work, but PlayStation and Switch pads haven't been tried with two stream processes.
 

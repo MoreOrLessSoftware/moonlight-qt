@@ -2322,6 +2322,16 @@ void Session::exec()
                     m_InputHandler->syncSplitScreenGamepads();
                 }
                 break;
+            case SDL_CODE_SPLIT_SCREEN_RECT: {
+                // The split moved. The resize recreates or adjusts the renderer, which scales
+                // the stream to fit, as for any window resize.
+                QRect rect = SplitScreen::windowRect();
+                if (m_Window != nullptr && rect.isValid()) {
+                    SDL_SetWindowPosition(m_Window, rect.x(), rect.y());
+                    SDL_SetWindowSize(m_Window, rect.width(), rect.height());
+                }
+                break;
+            }
             case SDL_CODE_GAMECONTROLLER_RUMBLE:
                 m_InputHandler->rumble((uint16_t)(uintptr_t)event.user.data1,
                                        (uint16_t)((uintptr_t)event.user.data2 >> 16),

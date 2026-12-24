@@ -40,6 +40,10 @@ private:
 
     bool start();
     bool layOut(int displayIndex);
+    void placeSides();
+    void moveSplit(int side, int percent);
+    void sendRect(int side);
+    void checkResolution(int side);
     QStringList streamArguments(int side) const;
     int splitSendRate() const;
     void startStreams();
@@ -68,11 +72,13 @@ private:
         QString appName;
         QRect half;                 // its half of the display, in SDL's display coordinates
         QRect windowRect;           // the stream's window in it
+        QSize streamSize;           // the stream's resolution: its window's when it started
         QStringList gamepads;
         QProcess* process = nullptr;
         QLocalSocket* socket = nullptr;
         bool started = false;
         bool finished = false;
+        bool reconnecting = false;  // disconnected to come back at its window's size
         SplitSideWindow* backdrop = nullptr;    // behind the stream's window
         bool backdropPlaced = false;
     };
@@ -83,6 +89,7 @@ private:
     bool m_SkipSelector;
     int m_DisplayIndex;
     QRect m_DisplayBounds;
+    int m_Share;                    // the first side's share of the display, in percent
     Stream m_Streams[2];
 
     // Every gamepad we've seen: 0 or 1 for a side, -1 for neither

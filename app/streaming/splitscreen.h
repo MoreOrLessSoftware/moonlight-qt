@@ -11,6 +11,10 @@ struct SDL_Window;
 // SdlInputHandler::syncSplitScreenGamepads()
 #define SDL_CODE_SPLIT_SCREEN_GAMEPADS 150
 
+// Posted when the coordinator moves the split, for the session to move its window to
+// SplitScreen::windowRect()
+#define SDL_CODE_SPLIT_SCREEN_RECT 151
+
 // Split-screen streaming: a coordinator ("split") starts one stream process per host, each
 // streaming in its own part of the display with the gamepads it was given. This is the
 // state a stream process has as one of those children. It's process-wide since a process
@@ -32,8 +36,14 @@ namespace SplitScreen
     // Whether we're streaming one side of a split screen
     bool isChild();
 
-    // Where our window goes, in SDL's display coordinates
+    // Where our window goes, in SDL's display coordinates. The coordinator changes it when
+    // the split moves; the stream keeps its resolution and is scaled to fit.
     QRect windowRect();
+    void setWindowRect(const QRect& rect);
+
+    // Our share of the display (along the split), in percent
+    int share();
+    void setShare(int percent);
 
     // 0 for the left (or top) side, 1 for the right (or bottom)
     int side();
@@ -54,6 +64,12 @@ namespace SplitScreen
     void setChooserRequestHandler(void (*handler)());
     bool canRequestChooser();
     void requestChooser();
+
+    // Asks the coordinator to move the split, giving us this share of the display in
+    // percent (for the stream menu)
+    void setSplitRequestHandler(void (*handler)(int percent));
+    bool canRequestSplit();
+    void requestSplit(int percent);
 
     // A gamepad's ID, the same in every process and in SDL and GameInput: the device's
     // container ID on Windows, or its path where there's none

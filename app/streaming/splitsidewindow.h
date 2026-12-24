@@ -32,6 +32,9 @@ public:
     // Blank again, letting go of the gamepads (for a stream to open)
     void showBlank();
 
+    // Moves the window to a new part of the display, as when the split moves
+    void setBounds(const QRect& bounds);
+
     bool isAsking() const;
 
     // A gamepad arrived: opened if it's one of ours

@@ -31,6 +31,7 @@ OverlayMenu::OverlayMenu(Overlay::OverlayManager& overlays) :
     m_Open(false),
     m_ShowJitterTolerance(false),
     m_ShowLateFrames(false),
+      m_ShowScreenSplit(false),
     m_QuitIsDefault(false),
     m_ShowGamepadButtons(true),
     m_DisconnectPage(false),
@@ -70,6 +71,11 @@ void OverlayMenu::setCustomCommands(const QVector<QPair<QString, QString>>& comm
 void OverlayMenu::setShowJitterTolerance(bool show)
 {
     m_ShowJitterTolerance = show;
+}
+
+void OverlayMenu::setShowScreenSplit(bool show)
+{
+    m_ShowScreenSplit = show;
 }
 
 void OverlayMenu::setShowLateFrames(bool show)
@@ -387,6 +393,9 @@ void OverlayMenu::buildItems()
     }
     if (m_ShowLateFrames) {
         m_Column.append({ ActionLateFrames, "blur_on", QCoreApplication::translate("OverlayMenu", "Late Frames") });
+    }
+    if (m_ShowScreenSplit) {
+        m_Column.append({ ActionScreenSplit, "vertical_split", QCoreApplication::translate("OverlayMenu", "Screen Split") });
     }
     if (m_QuitIsDefault) {
         m_Column.append({ ActionDisconnectPage, "power_settings_new", QCoreApplication::translate("OverlayMenu", "Quit Session") });

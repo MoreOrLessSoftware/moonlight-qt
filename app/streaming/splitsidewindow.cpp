@@ -275,6 +275,20 @@ bool SplitSideWindow::handleEvent(const SDL_Event& event)
     }
 }
 
+void SplitSideWindow::setBounds(const QRect& bounds)
+{
+    if (bounds == m_Bounds) {
+        return;
+    }
+
+    m_Bounds = bounds;
+    if (m_Window != nullptr) {
+        SDL_SetWindowPosition(m_Window, bounds.x(), bounds.y());
+        SDL_SetWindowSize(m_Window, bounds.width(), bounds.height());
+        render();
+    }
+}
+
 void SplitSideWindow::render()
 {
 #ifdef Q_OS_WIN32
