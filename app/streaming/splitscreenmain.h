@@ -1,0 +1,92 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QLocalServer>
+#include <QMap>
+#include <QObject>
+#include <QProcess>
+#include <QRect>
+#include <QSize>
+#include <QStringList>
+#include <QTimer>
+
+class GamepadSelector;
+class QGuiApplication;
+class QLocalSocket;
+class SplitCommandLineParser;
+class StreamingPreferences;
+
+// "split <host1> <app1> <host2> <app2>": the coordinator of a split screen. It asks which
+// gamepads go to which host (GamepadSelector), then starts a stream process for each host
+// in its half of the display, with its gamepads. It stays to hand out gamepads that connect
+// later, to show the chooser again when a stream's menu asks for it, and to end both streams
+// for quit and exit. A stream that ends leaves the other one streaming. Windows only.
+class SplitScreenController : public QObject
+{
+    Q_OBJECT
+
+public:
+    // Runs the split screen for these command line arguments, returning its exit code
+    static int run(QGuiApplication& app);
+
+    // Messages between us and the streams, one JSON object a line
+    static void sendMessage(QLocalSocket* socket, const QJsonObject& message);
+    static QList<QJsonObject> readMessages(QLocalSocket* socket);
+
+private:
+    SplitScreenController(StreamingPreferences* preferences, const SplitCommandLineParser& parser);
+
+    bool start();
+    bool layOut(int displayIndex);
+    QStringList streamArguments(int side) const;
+    void startStreams();
+    void startStream(int side);
+    void checkCovered();
+    void exitIfDone();
+
+    void pumpEvents();
+    void showSelector(bool forStreams);
+    void onSelectorAccepted();
+    void onSelectorCanceled();
+    void finishSelector(bool accepted);
+
+    void onNewConnection();
+    void onMessage(QLocalSocket* socket, const QJsonObject& message);
+    void onStreamFinished(int side, int exitCode, QProcess::ExitStatus status);
+
+    void assignNewGamepad(const QString& id);
+    void sendGamepads(int side);
+    void loadSides();
+    void saveSides();
+
+    struct Stream {
+        QString host;
+        QString appName;
+        QRect half;                 // its half of the display, in SDL's display coordinates
+        QRect windowRect;           // the stream's window in it
+        QStringList gamepads;
+        QProcess* process = nullptr;
+        QLocalSocket* socket = nullptr;
+        bool started = false;
+        bool finished = false;
+    };
+
+    StreamingPreferences* m_Preferences;
+    QStringList m_StreamOptions;
+    bool m_Horizontal;
+    bool m_SkipSelector;
+    int m_DisplayIndex;
+    QRect m_DisplayBounds;
+    Stream m_Streams[2];
+
+    // Every gamepad we've seen: 0 or 1 for a side, -1 for neither
+    QMap<QString, int> m_Sides;
+
+    GamepadSelector* m_Selector;
+    bool m_SelectorForStreams;      // shown again while streaming (or before they start)
+    bool m_StreamsStarted;
+    QTimer m_EventTimer;
+    QTimer m_CoverTimer;            // keeps the chooser up until the streams' windows are
+    int m_CoverTicks;
+    QLocalServer m_Server;
+};

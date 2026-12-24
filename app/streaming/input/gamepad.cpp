@@ -1,4 +1,5 @@
 #include "streaming/session.h"
+#include "streaming/splitscreen.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -822,6 +823,18 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
             return;
         }
 #endif
+
+        // The other side of a split screen's gamepad. It isn't opened at all, since opening
+        // some (PlayStation and Switch pads) sets them up, which the other side does too.
+        if (SplitScreen::isChild()) {
+            QString id = SplitScreen::gamepadIdForSdlDevice(event->which);
+            if (!SplitScreen::isGamepadAllowed(id)) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                            "Leaving gamepad %s (%s) to the other side",
+                            SDL_GameControllerNameForIndex(event->which), qPrintable(id));
+                return;
+            }
+        }
 
         controller = SDL_GameControllerOpen(event->which);
         if (controller == NULL) {
@@ -1755,7 +1768,8 @@ int SdlInputHandler::getAttachedGamepadMask()
             SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i),
                                       guidStr, sizeof(guidStr));
 
-            if (!m_IgnoreDeviceGuids.contains(guidStr, Qt::CaseInsensitive))
+            if (!m_IgnoreDeviceGuids.contains(guidStr, Qt::CaseInsensitive) &&
+                    SplitScreen::isGamepadAllowed(SplitScreen::gamepadIdForSdlDevice(i)))
             {
                 mask |= (1 << count++);
             }
@@ -1763,4 +1777,55 @@ int SdlInputHandler::getAttachedGamepadMask()
     }
 
     return mask;
+}
+
+void SdlInputHandler::syncSplitScreenGamepads()
+{
+    // SDL gamepads that went to the other side
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        GamepadState* state = &m_GamepadState[i];
+        if (state->controller == nullptr) {
+            continue;
+        }
+
+        QString id = SplitScreen::gamepadIdForJoystick(SDL_GameControllerGetJoystick(state->controller));
+        if (!SplitScreen::isGamepadAllowed(id)) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Gamepad %d (%s) went to the other side",
+                        state->index, qPrintable(id));
+            SDL_ControllerDeviceEvent event = {};
+            event.type = SDL_CONTROLLERDEVICEREMOVED;
+            event.which = state->jsId;
+            handleControllerDeviceEvent(&event);
+        }
+    }
+
+    // And ones that came to us, as if they'd just arrived
+    int numJoysticks = SDL_NumJoysticks();
+    for (int i = 0; i < numJoysticks; i++) {
+        if (!SDL_IsGameController(i)) {
+            continue;
+        }
+
+        SDL_JoystickID instanceId = SDL_JoystickGetDeviceInstanceID(i);
+        bool open = false;
+        for (int j = 0; j < MAX_GAMEPADS; j++) {
+            if (m_GamepadState[j].controller != nullptr && m_GamepadState[j].jsId == instanceId) {
+                open = true;
+                break;
+            }
+        }
+        if (!open && SplitScreen::isGamepadAllowed(SplitScreen::gamepadIdForSdlDevice(i))) {
+            SDL_ControllerDeviceEvent event = {};
+            event.type = SDL_CONTROLLERDEVICEADDED;
+            event.which = i;
+            handleControllerDeviceEvent(&event);
+        }
+    }
+
+#ifdef HAVE_GAMEINPUT
+    if (m_GameInput) {
+        m_GameInput->syncSplitScreenGamepads();
+    }
+#endif
 }

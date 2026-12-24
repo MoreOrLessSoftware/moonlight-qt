@@ -44,6 +44,9 @@ CORE_SOURCES += \
     streaming/streamprocess.cpp \
     streaming/streamprocessmain.cpp \
     streaming/launchwindow.cpp \
+    streaming/splitscreen.cpp \
+    streaming/splitscreenmain.cpp \
+    streaming/gamepadselector.cpp \
     streaming/audio/audio.cpp \
     streaming/audio/renderers/sdlaud.cpp \
     streaming/bandwidth.cpp \
@@ -90,6 +93,9 @@ CORE_HEADERS += \
     streaming/streamprocess.h \
     streaming/streamprocessmain.h \
     streaming/launchwindow.h \
+    streaming/splitscreen.h \
+    streaming/splitscreenmain.h \
+    streaming/gamepadselector.h \
     streaming/audio/audiocatchup.h \
     streaming/audio/renderers/renderer.h \
     streaming/audio/renderers/sdl.h \

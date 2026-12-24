@@ -2,13 +2,18 @@
 
 #include "session.h"
 #include "sessiontrace.h"
+#include "splitscreen.h"
 #include "streamprocess.h"
 #include "backend/computermanager.h"
 #include "cli/commandlineparser.h"
 #include "cli/startstream.h"
 #include "settings/streamingpreferences.h"
 
+#include "splitscreenmain.h"
+
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QLocalSocket>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QTimer>
@@ -21,6 +26,8 @@
 // How long our window stays up for the GUI to show its own after the stream
 #define GUI_SHOW_TIMEOUT_MS 3000
 
+StreamProcessController* StreamProcessController::s_Instance;
+
 int StreamProcessController::run(QGuiApplication& app)
 {
     StreamingPreferences* preferences = StreamingPreferences::get();
@@ -32,6 +39,17 @@ int StreamProcessController::run(QGuiApplication& app)
 
     QPoint displayOrigin;
     bool hasDisplayOrigin = streamParser.getDisplayOrigin(&displayOrigin);
+
+    // One side of a split screen
+    QRect splitRect;
+    int splitSide;
+    QString splitPipe, splitGamepads;
+    if (streamParser.getSplit(&splitRect, &splitSide, &splitPipe, &splitGamepads)) {
+        SplitScreen::setChild(splitRect, splitSide, splitPipe, SplitScreen::parseGamepadList(splitGamepads));
+        SplitScreen::prepareSdlJoysticks();
+        qInfo() << "Streaming split-screen side" << splitSide << "at" << splitRect
+                << "with gamepads" << SplitScreen::gamepads();
+    }
 
     StreamProcessController controller(preferences, streamParser.getHost(), streamParser.getAppName(),
                                        streamParser.getAppId(), hasDisplayOrigin ? &displayOrigin : nullptr,
@@ -56,8 +74,10 @@ StreamProcessController::StreamProcessController(StreamingPreferences* preferenc
       m_State(StateLaunching),
       m_Launcher(nullptr),
       m_Session(nullptr),
-      m_Finished(false)
+      m_Finished(false),
+      m_SplitSocket(nullptr)
 {
+    s_Instance = this;
     if (displayOrigin != nullptr) {
         m_DisplayOrigin = *displayOrigin;
     }
@@ -65,6 +85,10 @@ StreamProcessController::StreamProcessController(StreamingPreferences* preferenc
 
 bool StreamProcessController::start()
 {
+    if (!SplitScreen::pipeName().isEmpty()) {
+        connectToSplitScreen();
+    }
+
     if (!m_Window.create(m_Preferences, m_HasDisplayOrigin ? &m_DisplayOrigin : nullptr)) {
         return false;
     }
@@ -288,9 +312,10 @@ void StreamProcessController::finish()
     }
     m_Finished = true;
 
-    // Quit and exit (Ctrl+Alt+Shift+E) closes the GUI too. From the command line, it's
-    // just the end of the stream.
-    int exitCode = m_ExitRequested && m_GuiPid != 0 ? StreamProcess::k_ExitCodeQuitAndExit : 0;
+    // Quit and exit (Ctrl+Alt+Shift+E) closes the GUI too, or the split screen's other
+    // stream. From the command line, it's just the end of the stream.
+    int exitCode = m_ExitRequested && (m_GuiPid != 0 || SplitScreen::isChild()) ?
+                StreamProcess::k_ExitCodeQuitAndExit : 0;
 
 #ifdef Q_OS_WIN32
     if (m_GuiPid != 0 && !m_ExitRequested) {
@@ -326,6 +351,72 @@ void StreamProcessController::finish()
 #endif
 
     QCoreApplication::exit(exitCode);
+}
+
+void StreamProcessController::connectToSplitScreen()
+{
+    m_SplitSocket = new QLocalSocket(this);
+    connect(m_SplitSocket, &QLocalSocket::connected, this, [this] {
+        SplitScreenController::sendMessage(m_SplitSocket, QJsonObject { { "hello", SplitScreen::side() } });
+    });
+    connect(m_SplitSocket, &QLocalSocket::readyRead, this, [this] {
+        for (const QJsonObject& message : SplitScreenController::readMessages(m_SplitSocket)) {
+            onSplitScreenMessage(message);
+        }
+    });
+    connect(m_SplitSocket, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError) {
+        // The stream goes on without it
+        qWarning() << "Split screen: lost the coordinator:" << m_SplitSocket->errorString();
+    });
+    m_SplitSocket->connectToServer(SplitScreen::pipeName());
+
+    SplitScreen::setChooserRequestHandler(&StreamProcessController::requestSplitScreenChooser);
+}
+
+void StreamProcessController::requestSplitScreenChooser()
+{
+    if (s_Instance == nullptr || s_Instance->m_SplitSocket == nullptr ||
+            s_Instance->m_SplitSocket->state() != QLocalSocket::ConnectedState) {
+        return;
+    }
+
+#ifdef Q_OS_WIN32
+    // The chooser takes the foreground from our stream
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
+    SplitScreenController::sendMessage(s_Instance->m_SplitSocket, QJsonObject { { "choose-gamepads", true } });
+}
+
+void StreamProcessController::onSplitScreenMessage(const QJsonObject& message)
+{
+    if (message.contains("gamepads")) {
+        QStringList gamepads;
+        for (const QJsonValue& id : message.value("gamepads").toArray()) {
+            gamepads.append(id.toString());
+        }
+        if (gamepads == SplitScreen::gamepads()) {
+            return;
+        }
+
+        qInfo() << "Split screen: our gamepads are now" << gamepads;
+        SplitScreen::setGamepads(gamepads);
+
+        // The session's input handler opens and closes them on its thread
+        SDL_Event event = {};
+        event.type = SDL_USEREVENT;
+        event.user.code = SDL_CODE_SPLIT_SCREEN_GAMEPADS;
+        SDL_PushEvent(&event);
+    }
+    else if (message.value("quit").toBool()) {
+        // The other stream quit and exited
+        m_ExitRequested = true;
+        if (m_Session != nullptr && Session::get() == m_Session) {
+            m_Session->interrupt();
+        }
+        else {
+            onCanceled();
+        }
+    }
 }
 
 QString StreamProcessController::streamHint() const

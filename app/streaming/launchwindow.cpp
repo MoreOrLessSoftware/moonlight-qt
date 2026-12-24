@@ -1,6 +1,7 @@
 #include "launchwindow.h"
 
 #include "session.h"
+#include "splitscreen.h"
 #include "streamutils.h"
 #include "settings/streamingpreferences.h"
 
@@ -104,13 +105,25 @@ bool LaunchWindow::create(StreamingPreferences* preferences, const QPoint* displ
     // The session switches to its own full-screen mode (and display mode) once the stream
     // starts. Until then, a full-screen window that doesn't change the display mode.
     Uint32 flags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
-    if (preferences->windowMode != StreamingPreferences::WM_WINDOWED) {
+    if (SplitScreen::isChild()) {
+        // Our part of the display, which never changes
+        QRect rect = SplitScreen::windowRect();
+        x = rect.x();
+        y = rect.y();
+        width = rect.width();
+        height = rect.height();
+        flags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS;
+    }
+    else if (preferences->windowMode != StreamingPreferences::WM_WINDOWED) {
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
     }
 
     m_Window = createWindow("Moonlight", x, y, width, height, flags);
     if (m_Window == nullptr) {
         return false;
+    }
+    if (SplitScreen::isChild()) {
+        SplitScreen::markFullScreen(m_Window);
     }
 
     SDL_RaiseWindow(m_Window);
@@ -191,6 +204,14 @@ void LaunchWindow::prepareWindowRelease()
         height = bounds.h;
         flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP;
     }
+    else if (SplitScreen::isChild()) {
+        QRect rect = SplitScreen::windowRect();
+        x = rect.x();
+        y = rect.y();
+        width = rect.width();
+        height = rect.height();
+        flags |= SDL_WINDOW_BORDERLESS;
+    }
     else {
         SDL_GetWindowPosition(m_Window, &x, &y);
         SDL_GetWindowSize(m_Window, &width, &height);
@@ -203,6 +224,9 @@ void LaunchWindow::prepareWindowRelease()
     m_NextWindow = createWindow(SDL_GetWindowTitle(m_Window), x, y, width, height, flags);
     if (m_NextWindow == nullptr) {
         return;
+    }
+    if (SplitScreen::isChild()) {
+        SplitScreen::markFullScreen(m_NextWindow);
     }
 
 #ifdef Q_OS_WIN32

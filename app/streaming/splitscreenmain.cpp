@@ -1,0 +1,555 @@
+#include "splitscreenmain.h"
+
+#include "gamepadselector.h"
+#include "session.h"
+#include "splitscreen.h"
+#include "streamprocess.h"
+#include "cli/commandlineparser.h"
+#include "settings/streamingpreferences.h"
+
+#include "SDL_compat.h"
+
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocalSocket>
+#include <QSettings>
+
+#ifdef Q_OS_WIN32
+#include <Windows.h>
+#endif
+
+#define SER_GAMEPAD_SIDES "splitscreen/gamepadsides"
+
+// How long the chooser waits for the streams' windows to cover it before it goes anyway
+#define COVER_TIMEOUT_MS 10000
+#define COVER_INTERVAL_MS 50
+
+// Stream sizes are multiples of this, which encoders handle best
+#define STREAM_SIZE_ALIGNMENT 8
+
+int SplitScreenController::run(QGuiApplication& app)
+{
+    StreamingPreferences* preferences = StreamingPreferences::get();
+    SplitCommandLineParser parser;
+    parser.parse(app.arguments(), preferences);
+
+    SplitScreenController controller(preferences, parser);
+    if (!controller.start()) {
+        return -1;
+    }
+
+    return app.exec();
+}
+
+SplitScreenController::SplitScreenController(StreamingPreferences* preferences, const SplitCommandLineParser& parser)
+    : m_Preferences(preferences),
+      m_StreamOptions(parser.getStreamOptions()),
+      m_Horizontal(parser.isHorizontal()),
+      m_SkipSelector(parser.skipGamepadSelector()),
+      m_DisplayIndex(0),
+      m_Selector(nullptr),
+      m_SelectorForStreams(false),
+      m_StreamsStarted(false),
+      m_CoverTicks(0)
+{
+    for (int side = 0; side < 2; side++) {
+        m_Streams[side].host = parser.getHost(side);
+        m_Streams[side].appName = parser.getAppName(side);
+        m_Streams[side].gamepads = SplitScreen::parseGamepadList(parser.getGamepads(side));
+    }
+
+    QPoint origin;
+    if (parser.getDisplayOrigin(&origin)) {
+        m_DisplayIndex = Session::findDisplayIndex(origin);
+    }
+
+    // Gamepads given on the command line need no chooser
+    if (!m_Streams[0].gamepads.isEmpty() || !m_Streams[1].gamepads.isEmpty()) {
+        m_SkipSelector = true;
+    }
+
+    m_EventTimer.setInterval(16);
+    connect(&m_EventTimer, &QTimer::timeout, this, &SplitScreenController::pumpEvents);
+
+    m_CoverTimer.setInterval(COVER_INTERVAL_MS);
+    connect(&m_CoverTimer, &QTimer::timeout, this, &SplitScreenController::checkCovered);
+
+    connect(&m_Server, &QLocalServer::newConnection, this, &SplitScreenController::onNewConnection);
+}
+
+bool SplitScreenController::start()
+{
+    if (!layOut(m_DisplayIndex)) {
+        return false;
+    }
+
+    // Before anything that could reach a stream
+    QString serverName = QString("MoonlightSplitScreen-%1").arg(QCoreApplication::applicationPid());
+    if (!m_Server.listen(serverName)) {
+        qWarning() << "Split screen: unable to listen on" << serverName << ":" << m_Server.errorString();
+        return false;
+    }
+
+    // For the chooser, and to hand out gamepads that connect later. The chooser keeps
+    // reading gamepads while a stream's window has the foreground.
+    SplitScreen::prepareSdlJoysticks();
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) failed: %s",
+                    SDL_GetError());
+    }
+
+    loadSides();
+    for (int side = 0; side < 2; side++) {
+        for (const QString& id : std::as_const(m_Streams[side].gamepads)) {
+            m_Sides[id] = side;
+        }
+    }
+
+    m_EventTimer.start();
+
+    if (m_SkipSelector) {
+        if (m_Streams[0].gamepads.isEmpty() && m_Streams[1].gamepads.isEmpty()) {
+            // Every gamepad plays on the first host, as when streaming one
+            SDL_PumpEvents();
+            for (int i = 0; i < SDL_NumJoysticks(); i++) {
+                if (SDL_IsGameController(i)) {
+                    QString id = SplitScreen::gamepadIdForSdlDevice(i);
+                    if (!id.isEmpty() && !m_Streams[0].gamepads.contains(id)) {
+                        m_Streams[0].gamepads.append(id);
+                        m_Sides[id] = 0;
+                    }
+                }
+            }
+        }
+        startStreams();
+    }
+    else {
+        showSelector(false);
+    }
+
+    return true;
+}
+
+bool SplitScreenController::layOut(int displayIndex)
+{
+    SDL_Rect bounds;
+    if (SDL_GetDisplayBounds(displayIndex, &bounds) != 0) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                     "SDL_GetDisplayBounds(%d) failed: %s",
+                     displayIndex, SDL_GetError());
+        return false;
+    }
+    m_DisplayBounds = QRect(bounds.x, bounds.y, bounds.w, bounds.h);
+
+    for (int side = 0; side < 2; side++) {
+        QRect half;
+        if (m_Horizontal) {
+            int top = bounds.h / 2;
+            half = side == 0 ? QRect(bounds.x, bounds.y, bounds.w, top)
+                             : QRect(bounds.x, bounds.y + top, bounds.w, bounds.h - top);
+        }
+        else {
+            int left = bounds.w / 2;
+            half = side == 0 ? QRect(bounds.x, bounds.y, left, bounds.h)
+                             : QRect(bounds.x + left, bounds.y, bounds.w - left, bounds.h);
+        }
+
+        // The stream is the size of its window, so it's never scaled. Any pixels left
+        // over from the alignment are split around it.
+        QSize size(half.width() & ~(STREAM_SIZE_ALIGNMENT - 1), half.height() & ~(STREAM_SIZE_ALIGNMENT - 1));
+        m_Streams[side].half = half;
+        m_Streams[side].windowRect = QRect(half.x() + (half.width() - size.width()) / 2,
+                                           half.y() + (half.height() - size.height()) / 2,
+                                           size.width(), size.height());
+
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Split screen side %d: %s %s at %d,%d (%dx%d)",
+                    side, qPrintable(m_Streams[side].host), qPrintable(m_Streams[side].appName),
+                    m_Streams[side].windowRect.x(), m_Streams[side].windowRect.y(),
+                    size.width(), size.height());
+    }
+
+    return true;
+}
+
+QStringList SplitScreenController::streamArguments(int side) const
+{
+    const Stream& stream = m_Streams[side];
+    const QRect& rect = stream.windowRect;
+
+    QStringList args = { "stream", stream.host, stream.appName };
+    args.append(m_StreamOptions);
+
+    // What makes it one side of the split. The bitrate is the one the settings and options
+    // chose for the full display, since it would otherwise follow the smaller resolution.
+    args << "--resolution" << QString("%1x%2").arg(rect.width()).arg(rect.height())
+         << "--bitrate" << QString::number(m_Preferences->bitrateKbps)
+         << "--display-mode" << "windowed"
+         << "--background-gamepad"
+         << "--no-mute-on-focus-loss"
+         << "--split-rect" << QString("%1,%2,%3,%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height())
+         << "--split-side" << QString::number(side)
+         << "--split-pipe" << m_Server.serverName()
+         << "--split-gamepads" << SplitScreen::formatGamepadList(stream.gamepads);
+    return args;
+}
+
+void SplitScreenController::startStreams()
+{
+    for (int side = 0; side < 2; side++) {
+        startStream(side);
+    }
+}
+
+void SplitScreenController::startStream(int side)
+{
+    Stream& stream = m_Streams[side];
+    if (stream.started) {
+        return;
+    }
+    stream.started = true;
+    m_StreamsStarted = true;
+    saveSides();
+
+    QString program = QCoreApplication::applicationFilePath();
+    stream.process = new QProcess(this);
+    stream.process->setProgram(program);
+    stream.process->setArguments(streamArguments(side));
+    stream.process->setProcessChannelMode(QProcess::ForwardedChannels);
+    connect(stream.process, &QProcess::finished, this, [this, side](int exitCode, QProcess::ExitStatus status) {
+        onStreamFinished(side, exitCode, status);
+    });
+
+    qInfo() << "Split screen side" << side << "starting:" << program << stream.process->arguments();
+    stream.process->start();
+    if (!stream.process->waitForStarted(-1)) {
+        qWarning() << "Unable to start" << program << ":" << stream.process->errorString();
+        stream.finished = true;
+        exitIfDone();
+        return;
+    }
+
+#ifdef Q_OS_WIN32
+    // Its window takes the foreground from ours
+    AllowSetForegroundWindow((DWORD)stream.process->processId());
+#endif
+
+    // The chooser stays where the stream will be until its window is up
+    if (m_Selector != nullptr) {
+        m_CoverTicks = 0;
+        m_CoverTimer.start();
+    }
+}
+
+void SplitScreenController::checkCovered()
+{
+    // Waiting for every started stream's window, so the desktop never shows
+    bool covered = true;
+    for (const Stream& stream : m_Streams) {
+        if (stream.started && !stream.finished && stream.process != nullptr &&
+                !StreamProcess::hasVisibleWindow(stream.process->processId())) {
+            covered = false;
+        }
+    }
+    if (!covered && ++m_CoverTicks * COVER_INTERVAL_MS < COVER_TIMEOUT_MS) {
+        return;
+    }
+    m_CoverTimer.stop();
+
+    if (m_Selector == nullptr) {
+        return;
+    }
+
+    if (!m_Selector->isActive()) {
+        m_Selector->deleteLater();
+        m_Selector = nullptr;
+        exitIfDone();
+    }
+}
+
+void SplitScreenController::exitIfDone()
+{
+    // Done when no stream is left and the chooser isn't waiting for one
+    if (m_Selector != nullptr && m_Selector->isActive()) {
+        return;
+    }
+    for (const Stream& stream : m_Streams) {
+        if (stream.started && !stream.finished) {
+            return;
+        }
+    }
+
+    saveSides();
+    if (m_Selector != nullptr) {
+        m_Selector->closeGamepads();
+        m_Selector->hide();
+    }
+    QCoreApplication::exit(0);
+}
+
+void SplitScreenController::pumpEvents()
+{
+    if (m_Selector != nullptr) {
+        m_Selector->tick();
+    }
+
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        if (m_Selector != nullptr && m_Selector->isActive() && m_Selector->handleEvent(event)) {
+            continue;
+        }
+
+        switch (event.type) {
+        case SDL_CONTROLLERDEVICEADDED:
+            // We don't open gamepads while streaming, just see them arrive
+            assignNewGamepad(SplitScreen::gamepadIdForSdlDevice(event.cdevice.which));
+            break;
+        case SDL_QUIT:
+            // Our own window only exists for the chooser
+            break;
+        }
+    }
+}
+
+void SplitScreenController::showSelector(bool forStreams)
+{
+    if (m_Selector != nullptr && m_Selector->isActive()) {
+        return;
+    }
+    if (m_Selector != nullptr) {
+        m_CoverTimer.stop();
+        delete m_Selector;
+        m_Selector = nullptr;
+    }
+
+    m_SelectorForStreams = forStreams;
+    m_Selector = new GamepadSelector(m_DisplayBounds, m_Horizontal,
+                                     QString("%1: %2").arg(m_Streams[0].host, m_Streams[0].appName),
+                                     QString("%1: %2").arg(m_Streams[1].host, m_Streams[1].appName),
+                                     this);
+    m_Selector->setSides(m_Sides);
+    connect(m_Selector, &GamepadSelector::accepted, this, &SplitScreenController::onSelectorAccepted);
+    connect(m_Selector, &GamepadSelector::canceled, this, &SplitScreenController::onSelectorCanceled);
+
+    // Arrivals queued before now are the gamepads it opens itself
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_CONTROLLERDEVICEADDED, SDL_CONTROLLERDEVICEREMOVED);
+
+    // Over the streams, if they're up
+    if (!m_Selector->show(forStreams)) {
+        delete m_Selector;
+        m_Selector = nullptr;
+        if (!m_StreamsStarted) {
+            startStreams();
+        }
+        return;
+    }
+}
+
+void SplitScreenController::onSelectorAccepted()
+{
+    finishSelector(true);
+}
+
+void SplitScreenController::onSelectorCanceled()
+{
+    finishSelector(false);
+}
+
+void SplitScreenController::finishSelector(bool accepted)
+{
+    if (m_Selector == nullptr || !m_Selector->isActive()) {
+        return;
+    }
+
+    if (!m_SelectorForStreams) {
+        // Before streaming: both sides start together, with their gamepads
+        if (accepted) {
+            for (int side = 0; side < 2; side++) {
+                if (!m_Streams[side].started) {
+                    m_Streams[side].gamepads = m_Selector->gamepadsForSide(side);
+                }
+            }
+            m_Sides = m_Selector->sides();
+        }
+        m_Selector->closeGamepads();
+
+        if (accepted) {
+            startStreams();
+        }
+        else {
+            m_CoverTimer.stop();
+            m_Selector->hide();
+            m_Selector->deleteLater();
+            m_Selector = nullptr;
+            exitIfDone();
+        }
+        return;
+    }
+
+    // Shown again while streaming: the streams get their gamepads back, maybe changed
+    if (accepted) {
+        for (int side = 0; side < 2; side++) {
+            m_Streams[side].gamepads = m_Selector->gamepadsForSide(side);
+        }
+        m_Sides = m_Selector->sides();
+    }
+    m_Selector->closeGamepads();
+    m_Selector->hide();
+    m_Selector->deleteLater();
+    m_Selector = nullptr;
+    saveSides();
+    for (int side = 0; side < 2; side++) {
+        sendGamepads(side);
+    }
+}
+
+void SplitScreenController::onNewConnection()
+{
+    while (QLocalSocket* socket = m_Server.nextPendingConnection()) {
+        connect(socket, &QLocalSocket::readyRead, this, [this, socket] {
+            for (const QJsonObject& message : readMessages(socket)) {
+                onMessage(socket, message);
+            }
+        });
+        connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+    }
+}
+
+void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& message)
+{
+    if (message.contains("hello")) {
+        int side = message.value("hello").toInt(-1);
+        if (side == 0 || side == 1) {
+            m_Streams[side].socket = socket;
+            connect(socket, &QObject::destroyed, this, [this, side, socket] {
+                if (m_Streams[side].socket == socket) {
+                    m_Streams[side].socket = nullptr;
+                }
+            });
+
+            // Gamepads may have arrived since it started
+            sendGamepads(side);
+        }
+        return;
+    }
+
+    // A stream's menu asks to choose gamepads again
+    if (message.value("choose-gamepads").toBool()) {
+        for (int side = 0; side < 2; side++) {
+            if (m_Streams[side].socket != nullptr) {
+                sendMessage(m_Streams[side].socket, QJsonObject { { "gamepads", QJsonArray() } });
+            }
+        }
+        showSelector(true);
+    }
+}
+
+void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::ExitStatus status)
+{
+    qInfo() << "Split screen side" << side << "ended with" << exitCode << status;
+    m_Streams[side].finished = true;
+
+    // Quit and exit (Ctrl+Alt+Shift+E) ends both
+    if (status == QProcess::NormalExit && exitCode == StreamProcess::k_ExitCodeQuitAndExit) {
+        int other = 1 - side;
+        if (!m_Streams[other].finished && m_Streams[other].socket != nullptr) {
+            sendMessage(m_Streams[other].socket, QJsonObject { { "quit", true } });
+        }
+    }
+
+    exitIfDone();
+}
+
+void SplitScreenController::assignNewGamepad(const QString& id)
+{
+    if (id.isEmpty() || !m_StreamsStarted) {
+        return;
+    }
+
+    // One we know goes where it went before (each stream picks it up itself)
+    if (m_Sides.contains(id)) {
+        int side = m_Sides.value(id);
+        if (side >= 0 && !m_Streams[side].gamepads.contains(id)) {
+            m_Streams[side].gamepads.append(id);
+            sendGamepads(side);
+        }
+        return;
+    }
+
+    // A new one goes to the streaming side with fewer, or the first
+    bool streaming[2];
+    for (int i = 0; i < 2; i++) {
+        streaming[i] = m_Streams[i].started && !m_Streams[i].finished;
+    }
+    if (!streaming[0] && !streaming[1]) {
+        return;
+    }
+    int side = 0;
+    if (!streaming[0] || (streaming[1] && m_Streams[1].gamepads.size() < m_Streams[0].gamepads.size())) {
+        side = 1;
+    }
+    qInfo() << "Split screen: new gamepad" << id << "goes to side" << side;
+    m_Sides[id] = side;
+    m_Streams[side].gamepads.append(id);
+    sendGamepads(side);
+    saveSides();
+}
+
+void SplitScreenController::sendGamepads(int side)
+{
+    if (m_Streams[side].socket == nullptr) {
+        return;
+    }
+
+    QJsonArray gamepads;
+    for (const QString& id : std::as_const(m_Streams[side].gamepads)) {
+        gamepads.append(id);
+    }
+    sendMessage(m_Streams[side].socket, QJsonObject { { "gamepads", gamepads } });
+}
+
+void SplitScreenController::loadSides()
+{
+    QSettings settings;
+    QVariantMap sides = settings.value(SER_GAMEPAD_SIDES).toMap();
+    for (auto it = sides.constBegin(); it != sides.constEnd(); ++it) {
+        m_Sides[it.key()] = it.value().toInt();
+    }
+}
+
+void SplitScreenController::saveSides()
+{
+    QVariantMap sides;
+    for (auto it = m_Sides.constBegin(); it != m_Sides.constEnd(); ++it) {
+        sides[it.key()] = it.value();
+    }
+    QSettings settings;
+    settings.setValue(SER_GAMEPAD_SIDES, sides);
+}
+
+void SplitScreenController::sendMessage(QLocalSocket* socket, const QJsonObject& message)
+{
+    socket->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
+    socket->flush();
+}
+
+QList<QJsonObject> SplitScreenController::readMessages(QLocalSocket* socket)
+{
+    QList<QJsonObject> messages;
+    while (socket->canReadLine()) {
+        QByteArray line = socket->readLine().trimmed();
+        if (line.isEmpty()) {
+            continue;
+        }
+        QJsonDocument document = QJsonDocument::fromJson(line);
+        if (document.isObject()) {
+            messages.append(document.object());
+        }
+    }
+    return messages;
+}

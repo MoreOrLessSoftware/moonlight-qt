@@ -3,6 +3,7 @@
 #include "input.h"
 #include "streaming/session.h"
 #include "settings/gamepadsettings.h"
+#include "streaming/splitscreen.h"
 
 #include <Limelight.h>
 
@@ -149,9 +150,66 @@ GameInputGamepads::~GameInputGamepads()
         m_Pads.clear();
     }
 
+    for (IGameInputDevice* device : m_ParkedDevices) {
+        device->Release();
+    }
+    m_ParkedDevices.clear();
+
     logTiming();
 
     m_GameInput->Release();
+}
+
+QString GameInputGamepads::gamepadId(IGameInputDevice* device)
+{
+    GUID container = {};
+    device->GetContainerId(&container);
+    static const GUID k_NoContainer = {};
+    if (!IsEqualGUID(container, k_NoContainer)) {
+        return SplitScreen::gamepadIdForContainer(&container);
+    }
+
+    char path[1024] = {};
+    device->GetPnpPath(sizeof(path), path);
+    return QString::fromUtf8(path);
+}
+
+void GameInputGamepads::syncSplitScreenGamepads()
+{
+    if (m_GameInput == nullptr) {
+        return;
+    }
+
+    // Ours no longer
+    std::vector<IGameInputDevice*> leaving;
+    {
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        for (auto& [slot, pad] : m_Pads) {
+            if (!SplitScreen::isGamepadAllowed(gamepadId(pad.device))) {
+                leaving.push_back(pad.device);
+            }
+        }
+    }
+    for (IGameInputDevice* device : leaving) {
+        device->AddRef();
+        disconnectDevice(device);
+        m_ParkedDevices.push_back(device);
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "GameInput gamepad %s went to the other side",
+                    qPrintable(gamepadId(device)));
+    }
+
+    // Ours now
+    std::vector<IGameInputDevice*> parked;
+    parked.swap(m_ParkedDevices);
+    for (IGameInputDevice* device : parked) {
+        if (SplitScreen::isGamepadAllowed(gamepadId(device))) {
+            connectDevice(device);
+            device->Release();
+        }
+        else {
+            m_ParkedDevices.push_back(device);
+        }
+    }
 }
 
 void GameInputGamepads::logTiming()
@@ -279,6 +337,22 @@ void GameInputGamepads::connectDevice(IGameInputDevice* device)
         return;
     }
 
+    // The other side of a split screen's gamepad: kept, in case it becomes ours
+    if (!SplitScreen::isGamepadAllowed(gamepadId(device))) {
+        for (IGameInputDevice* parked : m_ParkedDevices) {
+            if (parked == device) {
+                return;
+            }
+        }
+        char name[256] = {};
+        device->GetDisplayName(sizeof(name), name);
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Leaving GameInput gamepad %s (%s) to the other side",
+                    name, qPrintable(gamepadId(device)));
+        device->AddRef();
+        m_ParkedDevices.push_back(device);
+        return;
+    }
+
     {
         std::lock_guard<std::mutex> lock(m_Mutex);
         for (auto& [slot, pad] : m_Pads) {
@@ -381,6 +455,14 @@ void GameInputGamepads::connectDevice(IGameInputDevice* device)
 
 void GameInputGamepads::disconnectDevice(IGameInputDevice* device)
 {
+    for (auto it = m_ParkedDevices.begin(); it != m_ParkedDevices.end(); ++it) {
+        if (*it == device) {
+            (*it)->Release();
+            m_ParkedDevices.erase(it);
+            return;
+        }
+    }
+
     Pad pad;
     bool found = false;
     {

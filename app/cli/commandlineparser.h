@@ -4,7 +4,11 @@
 
 #include <QMap>
 #include <QPoint>
+#include <QRect>
 #include <QString>
+#include <QStringList>
+
+class CommandLineParser;
 
 class GlobalCommandLineParser
 {
@@ -15,6 +19,7 @@ public:
         QuitRequested,
         PairRequested,
         ListRequested,
+        SplitRequested,
     };
 
     GlobalCommandLineParser();
@@ -73,7 +78,16 @@ public:
     bool isStreamProcess() const;
     bool getDisplayOrigin(QPoint* origin) const;
 
+    // Set when we're one side of a split screen (see SplitScreen)
+    bool getSplit(QRect* rect, int* side, QString* pipe, QString* gamepads) const;
+
 private:
+    friend class SplitCommandLineParser;
+
+    // The options 'stream' takes, which 'split' takes too
+    void addOptions(CommandLineParser& parser) const;
+    void applyOptions(CommandLineParser& parser, StreamingPreferences* preferences) const;
+
     QString m_Host;
     QString m_AppName;
     int m_AppId = 0;
@@ -81,11 +95,49 @@ private:
     bool m_StreamProcess = false;
     QPoint m_DisplayOrigin;
     bool m_HasDisplayOrigin = false;
+    QRect m_SplitRect;
+    int m_SplitSide = 0;
+    QString m_SplitPipe;
+    QString m_SplitGamepads;
     QMap<QString, StreamingPreferences::WindowMode> m_WindowModeMap;
     QMap<QString, StreamingPreferences::AudioConfig> m_AudioConfigMap;
     QMap<QString, StreamingPreferences::VideoCodecConfig> m_VideoCodecMap;
     QMap<QString, StreamingPreferences::VideoDecoderSelection> m_VideoDecoderMap;
     QMap<QString, StreamingPreferences::CaptureSysKeysMode> m_CaptureSysKeysModeMap;
+};
+
+// "split <host1> <app1> <host2> <app2>": two streams at once, each in half the display
+class SplitCommandLineParser
+{
+public:
+    SplitCommandLineParser();
+    virtual ~SplitCommandLineParser();
+
+    // Also applies the stream options to the preferences, as the streams will
+    void parse(const QStringList &args, StreamingPreferences *preferences);
+
+    QString getHost(int side) const;
+    QString getAppName(int side) const;
+
+    // As given with --gamepads1/2 (IDs separated with ';'), or empty
+    QString getGamepads(int side) const;
+
+    bool isHorizontal() const;
+    bool skipGamepadSelector() const;
+    bool getDisplayOrigin(QPoint* origin) const;
+
+    // The stream options to pass on to both streams
+    QStringList getStreamOptions() const;
+
+private:
+    QString m_Hosts[2];
+    QString m_AppNames[2];
+    QString m_Gamepads[2];
+    bool m_Horizontal = false;
+    bool m_SkipGamepadSelector = false;
+    QPoint m_DisplayOrigin;
+    bool m_HasDisplayOrigin = false;
+    QStringList m_StreamOptions;
 };
 
 class ListCommandLineParser

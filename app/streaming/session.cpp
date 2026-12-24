@@ -7,6 +7,7 @@
 #include "SDL_compat.h"
 #include "utils.h"
 #include "sessiontrace.h"
+#include "splitscreen.h"
 
 #ifdef HAVE_FFMPEG
 #include "video/ffmpeg.h"
@@ -1686,6 +1687,11 @@ void Session::updateOptimalWindowDisplayMode()
 
 void Session::toggleFullscreen()
 {
+    // A split screen's side stays where it is
+    if (SplitScreen::isChild()) {
+        return;
+    }
+
     bool fullScreen = !(SDL_GetWindowFlags(m_Window) & m_FullScreenFlag);
 
 #if defined(Q_OS_WIN32) || defined(Q_OS_DARWIN)
@@ -2310,6 +2316,11 @@ void Session::exec()
                 break;
             case SDL_CODE_FLUSH_WINDOW_EVENT_BARRIER:
                 m_FlushingWindowEventsRef--;
+                break;
+            case SDL_CODE_SPLIT_SCREEN_GAMEPADS:
+                if (m_InputHandler != nullptr) {
+                    m_InputHandler->syncSplitScreenGamepads();
+                }
                 break;
             case SDL_CODE_GAMECONTROLLER_RUMBLE:
                 m_InputHandler->rumble((uint16_t)(uintptr_t)event.user.data1,

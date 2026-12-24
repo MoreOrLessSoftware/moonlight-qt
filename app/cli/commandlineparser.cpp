@@ -139,6 +139,19 @@ public:
     void addValueOption(QString name, QString descriptiveName)
     {
         addOption(QCommandLineOption(name, QString("Specify %1 to use.").arg(descriptiveName), name));
+        m_ValueOptions.append(name);
+    }
+
+    void addValueOption(const QCommandLineOption& option)
+    {
+        addOption(option);
+        m_ValueOptions.append(option.names());
+    }
+
+    // Whether the option is followed by a value
+    bool takesValue(const QString& name) const
+    {
+        return m_ValueOptions.contains(name);
     }
 
     // For the GUI and the stream process to pass things between them
@@ -147,6 +160,7 @@ public:
         QCommandLineOption option(name, QString(), name);
         option.setFlags(QCommandLineOption::HiddenFromHelp);
         addOption(option);
+        m_ValueOptions.append(name);
     }
 
     void addHiddenFlagOption(QString name)
@@ -160,10 +174,12 @@ public:
     {
         addOption(QCommandLineOption(name, QString("Select %1: %2.").arg(descriptiveName, choices.join('/')), name));
         m_Choices[name] = choices;
+        m_ValueOptions.append(name);
     }
 
 private:
     QMap<QString, QStringList> m_Choices;
+    QStringList m_ValueOptions;
 };
 
 GlobalCommandLineParser::GlobalCommandLineParser()
@@ -186,6 +202,7 @@ GlobalCommandLineParser::ParseResult GlobalCommandLineParser::parse(const QStrin
         "  list            List the available apps on a host\n"
         "  quit            Quit the currently running app\n"
         "  stream          Start streaming an app\n"
+        "  split           Stream from two hosts at once, side by side\n"
         "  pair            Pair a new host\n"
         "\n"
         "See 'moonlight <action> --help' for help of specific action."
@@ -214,6 +231,8 @@ GlobalCommandLineParser::ParseResult GlobalCommandLineParser::parse(const QStrin
                 return QuitRequested;
             } else if (action == "stream") {
                 return StreamRequested;
+            } else if (action == "split") {
+                return SplitRequested;
             } else if (action == "pair") {
                 return PairRequested;
             } else if (action == "list") {
@@ -368,6 +387,62 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     parser.addPositionalArgument("host", "Host computer name, UUID, or IP address", "<host>");
     parser.addPositionalArgument("app", "App to stream", "\"<app>\"");
 
+    addOptions(parser);
+
+    // For the split screen's coordinator to tell one of its streams where it goes
+    parser.addHiddenValueOption("split-rect");
+    parser.addHiddenValueOption("split-side");
+    parser.addHiddenValueOption("split-pipe");
+    parser.addHiddenValueOption("split-gamepads");
+
+    if (!parser.parse(args)) {
+        parser.showError(parser.errorText());
+    }
+
+    parser.handleUnknownOptions();
+
+    applyOptions(parser, preferences);
+
+    // Verify that both host and app has been provided
+    auto posArgs = parser.positionalArguments();
+    if (posArgs.length() < 2) {
+        parser.showError("Host not provided");
+    }
+    m_Host = parser.positionalArguments().at(1);
+
+    if (posArgs.length() < 3) {
+        parser.showError("App not provided");
+    }
+    m_AppName = parser.positionalArguments().at(2);
+
+    // Passed by the GUI when it hands a stream to the stream process
+    m_AppId = parser.value("app-id").toInt();
+    m_GuiPid = parser.value("gui-pid").toLongLong();
+    m_StreamProcess = parser.isSet("stream-process");
+    if (parser.isSet("display-origin")) {
+        QStringList origin = parser.value("display-origin").split(',');
+        if (origin.size() == 2) {
+            m_DisplayOrigin = QPoint(origin[0].toInt(), origin[1].toInt());
+            m_HasDisplayOrigin = true;
+        }
+    }
+
+    if (parser.isSet("split-rect")) {
+        QStringList rect = parser.value("split-rect").split(',');
+        if (rect.size() == 4) {
+            m_SplitRect = QRect(rect[0].toInt(), rect[1].toInt(), rect[2].toInt(), rect[3].toInt());
+        }
+        if (m_SplitRect.isEmpty()) {
+            parser.showError("Invalid split-rect");
+        }
+        m_SplitSide = parser.value("split-side").toInt();
+        m_SplitPipe = parser.value("split-pipe");
+        m_SplitGamepads = parser.value("split-gamepads");
+    }
+}
+
+void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
+{
     parser.addFlagOption("720",  "1280x720 resolution");
     parser.addFlagOption("1080", "1920x1080 resolution");
     parser.addFlagOption("1440", "2560x1440 resolution");
@@ -399,20 +474,17 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     parser.addChoiceOption("capture-system-keys", "capture system key combos", m_CaptureSysKeysModeMap.keys());
     parser.addChoiceOption("video-codec", "video codec", m_VideoCodecMap.keys());
     parser.addChoiceOption("video-decoder", "video decoder", m_VideoDecoderMap.keys());
-    parser.addOption(QCommandLineOption("preset",
-                                        "Apply a saved video preset first, so any other options override its values.",
-                                        "name"));
+    parser.addValueOption(QCommandLineOption("preset",
+                                             "Apply a saved video preset first, so any other options override its values.",
+                                             "name"));
     parser.addHiddenValueOption("app-id");
     parser.addHiddenValueOption("display-origin");
     parser.addHiddenValueOption("gui-pid");
     parser.addHiddenFlagOption("stream-process");
+}
 
-    if (!parser.parse(args)) {
-        parser.showError(parser.errorText());
-    }
-
-    parser.handleUnknownOptions();
-
+void StreamCommandLineParser::applyOptions(CommandLineParser& parser, StreamingPreferences* preferences) const
+{
     // Apply the video preset before any individual option so those can override it
     if (parser.isSet("preset")) {
         QString requestedPreset = parser.value("preset");
@@ -587,30 +659,6 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     // This method will not return and terminates the process if --version or
     // --help is specified
     parser.handleHelpAndVersionOptions();
-
-    // Verify that both host and app has been provided
-    auto posArgs = parser.positionalArguments();
-    if (posArgs.length() < 2) {
-        parser.showError("Host not provided");
-    }
-    m_Host = parser.positionalArguments().at(1);
-
-    if (posArgs.length() < 3) {
-        parser.showError("App not provided");
-    }
-    m_AppName = parser.positionalArguments().at(2);
-
-    // Passed by the GUI when it hands a stream to the stream process
-    m_AppId = parser.value("app-id").toInt();
-    m_GuiPid = parser.value("gui-pid").toLongLong();
-    m_StreamProcess = parser.isSet("stream-process");
-    if (parser.isSet("display-origin")) {
-        QStringList origin = parser.value("display-origin").split(',');
-        if (origin.size() == 2) {
-            m_DisplayOrigin = QPoint(origin[0].toInt(), origin[1].toInt());
-            m_HasDisplayOrigin = true;
-        }
-    }
 }
 
 int StreamCommandLineParser::getAppId() const
@@ -634,6 +682,15 @@ bool StreamCommandLineParser::getDisplayOrigin(QPoint* origin) const
     return m_HasDisplayOrigin;
 }
 
+bool StreamCommandLineParser::getSplit(QRect* rect, int* side, QString* pipe, QString* gamepads) const
+{
+    *rect = m_SplitRect;
+    *side = m_SplitSide;
+    *pipe = m_SplitPipe;
+    *gamepads = m_SplitGamepads;
+    return !m_SplitRect.isEmpty();
+}
+
 QString StreamCommandLineParser::getHost() const
 {
     return m_Host;
@@ -642,6 +699,158 @@ QString StreamCommandLineParser::getHost() const
 QString StreamCommandLineParser::getAppName() const
 {
     return m_AppName;
+}
+
+SplitCommandLineParser::SplitCommandLineParser()
+{
+}
+
+SplitCommandLineParser::~SplitCommandLineParser()
+{
+}
+
+void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences *preferences)
+{
+    CommandLineParser parser;
+    parser.setupCommonOptions();
+    parser.setApplicationDescription(
+        "\n"
+        "Streams two apps from two hosts at once, each in half of the display, with\n"
+        "the stream resolution of its half. Before the streams start, a screen asks\n"
+        "which gamepads go to which host. Other options are as for 'stream'."
+    );
+    parser.addPositionalArgument("split", "Start split-screen streams");
+    parser.addPositionalArgument("host1", "First (left or top) host's name, UUID, or IP address", "<host1>");
+    parser.addPositionalArgument("app1", "App to stream from the first host", "\"<app1>\"");
+    parser.addPositionalArgument("host2", "Second (right or bottom) host's name, UUID, or IP address", "<host2>");
+    parser.addPositionalArgument("app2", "App to stream from the second host", "\"<app2>\"");
+
+    StreamCommandLineParser streamParser;
+    streamParser.addOptions(parser);
+
+    // Only ours, not passed to the streams
+    static const QStringList k_SplitOptions = { "layout", "gamepads1", "gamepads2", "skip-gamepad-selector" };
+    parser.addChoiceOption("layout", "the split: vertical (side by side) or horizontal (one above the other)",
+                           { "vertical", "horizontal" });
+    parser.addValueOption("gamepads1", "the first host's gamepads, as IDs separated with ';'");
+    parser.addValueOption("gamepads2", "the second host's gamepads, as IDs separated with ';'");
+    parser.addFlagOption("skip-gamepad-selector", "the gamepads given (or every gamepad on the first host) without asking");
+
+    if (!parser.parse(args)) {
+        parser.showError(parser.errorText());
+    }
+
+    parser.handleUnknownOptions();
+    parser.handleHelpAndVersionOptions();
+
+    auto posArgs = parser.positionalArguments();
+    if (posArgs.length() < 5) {
+        parser.showError("Two hosts and two apps are needed");
+    }
+    for (int i = 0; i < 2; i++) {
+        m_Hosts[i] = posArgs.at(1 + i * 2);
+        m_AppNames[i] = posArgs.at(2 + i * 2);
+    }
+    if (QString::compare(m_Hosts[0], m_Hosts[1], Qt::CaseInsensitive) == 0) {
+        parser.showError("The two hosts must be different: a host streams one session at a time");
+    }
+
+    if (parser.isSet("layout")) {
+        m_Horizontal = parser.getChoiceOptionValue("layout").compare("horizontal", Qt::CaseInsensitive) == 0;
+    }
+    m_Gamepads[0] = parser.value("gamepads1");
+    m_Gamepads[1] = parser.value("gamepads2");
+    m_SkipGamepadSelector = parser.isSet("skip-gamepad-selector");
+
+    if (parser.isSet("display-origin")) {
+        QStringList origin = parser.value("display-origin").split(',');
+        if (origin.size() == 2) {
+            m_DisplayOrigin = QPoint(origin[0].toInt(), origin[1].toInt());
+            m_HasDisplayOrigin = true;
+        }
+    }
+
+    // The options for the streams: everything but the positional arguments, our own
+    // options and the ones each stream gets from us
+    static const QStringList k_NotForwarded = {
+        "720", "1080", "1440", "4K", "resolution", "display-mode", "display-origin",
+        "app-id", "gui-pid", "stream-process", "help", "version",
+    };
+    for (int i = 1; i < args.size(); i++) {
+        const QString& arg = args.at(i);
+        if (!arg.startsWith('-') || arg == "-") {
+            continue;
+        }
+
+        QString name = arg;
+        while (name.startsWith('-')) {
+            name.remove(0, 1);
+        }
+        bool hasInlineValue = name.contains('=');
+        if (hasInlineValue) {
+            name = name.left(name.indexOf('='));
+        }
+        bool hasValue = parser.takesValue(name) && !hasInlineValue && i + 1 < args.size();
+
+        if (k_SplitOptions.contains(name) || k_NotForwarded.contains(name)) {
+            if (k_NotForwarded.mid(0, 5).contains(name)) {
+                fprintf(stderr, "Warning: each stream's resolution is the size of its half of the display, so --%s is ignored\n",
+                        qPrintable(name));
+            }
+        }
+        else {
+            m_StreamOptions.append(arg);
+            if (hasValue) {
+                m_StreamOptions.append(args.at(i + 1));
+            }
+        }
+
+        if (hasValue) {
+            i++;
+        }
+    }
+
+    // The settings the streams start from, with these options, to pass on what they
+    // can't work out alone (the bitrate, which would otherwise follow the resolution)
+    QStringList streamArgs = { args.value(0), "stream", m_Hosts[0], m_AppNames[0] };
+    streamArgs.append(m_StreamOptions);
+    streamParser.parse(streamArgs, preferences);
+}
+
+QString SplitCommandLineParser::getHost(int side) const
+{
+    return m_Hosts[side];
+}
+
+QString SplitCommandLineParser::getAppName(int side) const
+{
+    return m_AppNames[side];
+}
+
+QString SplitCommandLineParser::getGamepads(int side) const
+{
+    return m_Gamepads[side];
+}
+
+bool SplitCommandLineParser::isHorizontal() const
+{
+    return m_Horizontal;
+}
+
+bool SplitCommandLineParser::skipGamepadSelector() const
+{
+    return m_SkipGamepadSelector;
+}
+
+bool SplitCommandLineParser::getDisplayOrigin(QPoint* origin) const
+{
+    *origin = m_DisplayOrigin;
+    return m_HasDisplayOrigin;
+}
+
+QStringList SplitCommandLineParser::getStreamOptions() const
+{
+    return m_StreamOptions;
 }
 
 ListCommandLineParser::ListCommandLineParser()

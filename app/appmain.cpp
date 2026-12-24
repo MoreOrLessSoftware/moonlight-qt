@@ -460,8 +460,16 @@ int MoonlightApp::run(int argc, char *argv[], const QString& logPrefix, const Ru
     if (IS_UNSPECIFIED_HANDLE(oldConErr))
 #endif
     {
-        s_LoggerFile = new QFile(tempDir.filePath(QString("%1-%2.log").arg(logPrefix).arg(QDateTime::currentSecsSinceEpoch())));
-        if (s_LoggerFile->open(QIODevice::WriteOnly | QIODevice::Text)) {
+        // A split screen starts two stream processes at once, which mustn't share a log
+        qint64 logTime = QDateTime::currentSecsSinceEpoch();
+        s_LoggerFile = new QFile(tempDir.filePath(QString("%1-%2.log").arg(logPrefix).arg(logTime)));
+        bool opened = s_LoggerFile->open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Text);
+        if (!opened) {
+            s_LoggerFile->setFileName(tempDir.filePath(QString("%1-%2-%3.log").arg(logPrefix).arg(logTime)
+                                                       .arg(QCoreApplication::applicationPid())));
+            opened = s_LoggerFile->open(QIODevice::WriteOnly | QIODevice::Text);
+        }
+        if (opened) {
             QTextStream(stderr) << "Redirecting log output to " << s_LoggerFile->fileName() << Qt::endl;
             s_LoggerStream.setDevice(s_LoggerFile);
             Path::setLogFile(s_LoggerFile->fileName());

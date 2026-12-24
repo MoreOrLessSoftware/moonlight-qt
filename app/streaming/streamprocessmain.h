@@ -2,11 +2,13 @@
 
 #include "launchwindow.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QPoint>
 #include <QString>
 
 class QGuiApplication;
+class QLocalSocket;
 class Session;
 class StreamingPreferences;
 
@@ -47,6 +49,11 @@ private:
 
     void onCanceled();
 
+    // As one side of a split screen, talking to its coordinator
+    void connectToSplitScreen();
+    void onSplitScreenMessage(const QJsonObject& message);
+    static void requestSplitScreenChooser();
+
     // Shows the error, if there was one, and then finishes
     void finishWithError(const QString& text);
     void finish();
@@ -78,4 +85,7 @@ private:
     Session* m_Session;
     QString m_ErrorText;
     bool m_Finished;
+    QLocalSocket* m_SplitSocket;
+
+    static StreamProcessController* s_Instance;
 };

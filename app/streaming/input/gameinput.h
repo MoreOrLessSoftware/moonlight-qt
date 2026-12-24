@@ -26,6 +26,7 @@
 #include <atomic>
 #include <cstdint>
 #include <map>
+#include <vector>
 
 #include <QString>
 #include <mutex>
@@ -67,6 +68,13 @@ public:
     // Main thread: turns gamepad mouse mode on or off for a slot. Turning it on can be left to
     // the gamepad mouse setting, as for a long press of Start.
     void toggleMouseEmulation(int slot, bool requirePreference);
+
+    // Main thread: a split screen's gamepads changed (see SplitScreen). Gamepads that aren't
+    // ours anymore go, and ones that are now arrive.
+    void syncSplitScreenGamepads();
+
+    // The gamepad's SplitScreen ID
+    static QString gamepadId(GameInput::v4::IGameInputDevice* device);
 
     // Main thread: the window lost focus. Without background input GameInput stops sending readings, so
     // release everything on the host instead of leaving buttons or triggers held.
@@ -133,6 +141,10 @@ private:
     bool m_BackgroundInput;
     GameInput::v4::IGameInput* m_GameInput;
     GameInput::v4::GameInputCallbackToken m_DeviceToken;
+
+    // Connected gamepads that belong to the other side of a split screen, main thread only.
+    // We hold a reference to each, to connect it if it becomes ours.
+    std::vector<GameInput::v4::IGameInputDevice*> m_ParkedDevices;
 
     std::mutex m_Mutex;                 // guards m_Pads and the GamepadState slots owned by GameInput
     std::map<int, Pad> m_Pads;          // keyed by slot

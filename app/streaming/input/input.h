@@ -205,6 +205,9 @@ public:
 
     int getAttachedGamepadMask();
 
+    // A split screen's gamepads changed (see SplitScreen)
+    void syncSplitScreenGamepads();
+
     void raiseAllKeys();
 
     void notifyMouseLeave();

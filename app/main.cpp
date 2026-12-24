@@ -1,6 +1,7 @@
 // Moonlight.exe: the GUI, and the command line actions other than streaming in the stream
 // process. The startup and shutdown they share with MoonlightStream.exe are in appmain.cpp.
 
+#include <cstdio>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -112,6 +113,18 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
             return StreamProcessController::run(app);
         }
 #endif
+    }
+
+    if (commandLineParserResult == GlobalCommandLineParser::SplitRequested) {
+        // Split screens are always streamed by the stream executable
+        int exitCode;
+        if (StreamProcess::forwardStream(app.arguments(), &exitCode)) {
+            SessionTrace::uploadPendingNow();
+            return exitCode;
+        }
+
+        fprintf(stderr, "Split-screen streaming needs MoonlightStream.exe next to Moonlight.exe.\n");
+        return 1;
     }
 
     // Register our C++ types for QML
