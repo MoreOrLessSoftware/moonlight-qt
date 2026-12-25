@@ -35,6 +35,9 @@ Flickable {
     readonly property string localHost: "local"
     readonly property bool anyLocal: side0.local || side1.local
 
+    // Whether HidHide is installed, looked for again when we get the focus back
+    property bool canHideGamepads: SplitSetup.canHideGamepads()
+
     readonly property bool ready: side0.status === "" && side1.status === ""
 
     readonly property bool anyHostAvailable: {
@@ -298,6 +301,11 @@ Flickable {
     // Keeps the control with the focus in view
     Connections {
         target: splitPage.Window
+        function onActiveChanged() {
+            if (splitPage.Window.active) {
+                splitPage.canHideGamepads = SplitSetup.canHideGamepads()
+            }
+        }
         function onActiveFocusItemChanged() {
             var item = splitPage.Window.activeFocusItem
             if (!item || !splitPage.isDescendant(item)) {
@@ -437,10 +445,6 @@ Flickable {
             }
             return ""
         }
-
-        readonly property string gameNote: (SplitSetup.canHideGamepads() ? "" :
-                qsTr("The game also reads the other side's gamepads. Install HidHide to keep them apart.") + " ") +
-                qsTr("If the game is full screen, set it to windowed in its own settings.")
 
         spacing: 10
         Layout.fillWidth: true
@@ -954,7 +958,7 @@ Flickable {
             CheckBox {
                 id: restartSteamCheckBox
                 // Only for the gamepads HidHide hides
-                visible: panel.local && panel.game !== null && panel.game.steam && SplitSetup.canHideGamepads()
+                visible: panel.local && panel.game !== null && panel.game.steam && splitPage.canHideGamepads
                 Layout.columnSpan: 2
                 leftPadding: 0
                 text: qsTr("Restart Steam before starting the game")
@@ -979,12 +983,39 @@ Flickable {
             }
         }
 
+        // A local game sees every gamepad unless HidHide hides the other side's
+        RowLayout {
+            visible: panel.local && !splitPage.canHideGamepads
+            spacing: 10
+            Layout.fillWidth: true
+
+            Image {
+                source: "qrc:/res/baseline-warning-24px.svg"
+                sourceSize.width: 24
+                sourceSize.height: 24
+                Layout.alignment: Qt.AlignVCenter
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: "#ffb74d"
+                text: qsTr("HidHide isn't installed, so gamepads on the other side will control this game too. Install it and restart this PC to keep them apart.")
+            }
+            Button {
+                visible: SystemProperties.hasBrowser
+                text: qsTr("Get HidHide")
+                onClicked: Qt.openUrlExternally("https://github.com/nefarius/HidHide/releases/latest")
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+            }
+        }
+
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: text !== ""
             text: panel.status !== "" ? panel.status
-                                      : panel.local ? panel.gameNote
+                                      : panel.local ? qsTr("If the game is full screen, set it to windowed in its own settings.")
                                       : (panel.runningApp !== "" && panel.runningApp !== panel.appName
                                          ? qsTr("%1 is running there. Starting asks to quit it.").arg(panel.runningApp) : "")
             font.pointSize: 9
