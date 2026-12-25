@@ -102,6 +102,11 @@ public:
                 if (-1 != index) {
                     app = m_Computer->appList[index];
                     m_TimeoutTimer->stop();
+                    if (m_PollingForQuit && !isNotStreaming()) {
+                        // Still quitting
+                        break;
+                    }
+                    stopPollingForQuit();
                     if (!m_LaunchArgs.isEmpty() && !m_Computer->supportsLaunchArgs) {
                         m_State = StateFailure;
                         emit q->failed(QObject::tr("%1 doesn't take launch arguments. Update Sunshine on it, or leave out --launch-arg.")
@@ -124,6 +129,12 @@ public:
         // confirmation dialog
         case Event::AppQuitRequested:
             if (m_State == StateSeekApp) {
+                // The seeker stopped polling once it found the host, and only polling sees the
+                // app gone. The GUI polls anyway, but the stream process doesn't.
+                if (!m_PollingForQuit) {
+                    m_PollingForQuit = true;
+                    m_ComputerManager->startPolling();
+                }
                 m_ComputerManager->quitRunningApp(m_Computer);
             }
             break;
@@ -132,6 +143,7 @@ public:
         // quit.
         case Event::AppQuitCompleted:
             if (m_State == StateSeekApp && !event.errorMessage.isEmpty()) {
+                stopPollingForQuit();
                 m_State = StateFailure;
                 emit q->failed(QObject::tr("Quitting app failed, reason: %1").arg(event.errorMessage));
             }
@@ -147,6 +159,14 @@ public:
                 emit q->failed(QObject::tr("Failed to find application %1").arg(m_AppName));
             }
             break;
+        }
+    }
+
+    void stopPollingForQuit()
+    {
+        if (m_PollingForQuit) {
+            m_PollingForQuit = false;
+            m_ComputerManager->stopPollingAsync();
         }
     }
 
@@ -204,6 +224,8 @@ public:
     QString m_LaunchArgs;
     QPoint m_DisplayOrigin;
     bool m_HasDisplayOrigin = false;
+    // Polling the host while its app quits
+    bool m_PollingForQuit = false;
     StreamingPreferences *m_Preferences;
     ComputerManager *m_ComputerManager;
     ComputerSeeker *m_ComputerSeeker;
@@ -230,6 +252,8 @@ Launcher::Launcher(QString computer, QString app,
 
 Launcher::~Launcher()
 {
+    Q_D(Launcher);
+    d->stopPollingForQuit();
 }
 
 void Launcher::setAppId(int appId)
