@@ -2,6 +2,7 @@
 
 #include "materialsymbols.h"
 #include "splitscreen.h"
+#include "settings/gamepadsettings.h"
 
 #include <QGuiApplication>
 #include <QPainter>
@@ -189,8 +190,9 @@ void GamepadSelector::addGamepad(int deviceIndex)
     card.controller = controller;
     card.instanceId = instanceId;
     card.id = id;
-    const char* name = SDL_GameControllerName(controller);
-    card.name = name != nullptr ? QString::fromUtf8(name) : tr("Gamepad");
+    // The name it was given in its settings, or else its model's
+    card.name = GamepadSettings::displayName(GamepadSettings::deviceKey(controller),
+                                             GamepadSettings::modelName(controller));
     card.side = m_SavedSides.value(id, -1);
     card.ready = false;
     card.flashUntil = 0;

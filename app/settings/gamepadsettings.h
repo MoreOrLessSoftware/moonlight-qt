@@ -10,8 +10,13 @@
 // setting where there are several (gyro/). A gamepad that has never been set up gets the defaults.
 namespace GamepadSettings
 {
+    // The gamepad's model name: SDL's, except (on Windows) for a pad SDL only knows as an Xbox
+    // controller or an XInput one, which goes by the name Windows has for the device (a
+    // Bluetooth device's name or a USB device's product string) where it can be found
+    QString modelName(SDL_GameController* gamepad);
+
     // Identifies one physical gamepad: its serial (the Bluetooth address for a Bluetooth
-    // controller) when SDL has one, otherwise its VID/PID and name. Clones often copy a real
+    // controller) when SDL has one, otherwise its VID/PID and model name. Clones often copy a real
     // controller's VID/PID, so the serial keeps them apart from the real thing.
     QString deviceKey(SDL_GameController* gamepad);
 

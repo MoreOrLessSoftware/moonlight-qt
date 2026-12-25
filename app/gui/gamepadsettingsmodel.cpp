@@ -39,8 +39,7 @@ QVector<GamepadSettingsModel::Gamepad> GamepadSettingsModel::connectedGamepads()
 
         Gamepad entry;
         entry.key = GamepadSettings::deviceKey(gamepad);
-        const char* name = SDL_GameControllerName(gamepad);
-        entry.sdlName = name != nullptr ? QString::fromUtf8(name) : QObject::tr("Gamepad");
+        entry.sdlName = GamepadSettings::modelName(gamepad);
         entry.name = GamepadSettings::displayName(entry.key, entry.sdlName);
 #if SDL_VERSION_ATLEAST(2, 0, 14)
         entry.hasGyro = SDL_GameControllerHasSensor(gamepad, SDL_SENSOR_GYRO);

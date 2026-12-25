@@ -1,8 +1,19 @@
 #include "gamepadsettings.h"
 
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QObject>
 #include <QRegularExpression>
 #include <QSettings>
+
+#ifdef Q_OS_WIN32
+#include <Windows.h>
+#include <cfgmgr32.h>
+#include <initguid.h>
+#include <devpkey.h>
+#include <vector>
+#endif
 
 #define SER_GAMEPADS        "gamepads"
 #define SER_NAME            "name"          // SDL's name for it, to recognize the entry by
@@ -28,6 +39,194 @@ QString deviceGroup(const QString& deviceKey)
 
 }
 
+#ifdef Q_OS_WIN32
+namespace {
+
+QString devNodeString(DEVINST devInst, const DEVPROPKEY& key)
+{
+    DEVPROPTYPE type;
+    ULONG size = 0;
+    if (CM_Get_DevNode_PropertyW(devInst, &key, &type, nullptr, &size, 0) != CR_BUFFER_SMALL ||
+            type != DEVPROP_TYPE_STRING || size == 0) {
+        return QString();
+    }
+    std::vector<wchar_t> buffer(size / sizeof(wchar_t) + 1);
+    if (CM_Get_DevNode_PropertyW(devInst, &key, &type, (PBYTE)buffer.data(), &size, 0) != CR_SUCCESS) {
+        return QString();
+    }
+    return QString::fromWCharArray(buffer.data()).trimmed();
+}
+
+// Every present device's instance ID
+std::vector<wchar_t> presentDeviceIds()
+{
+    std::vector<wchar_t> ids;
+    ULONG length = 0;
+    if (CM_Get_Device_ID_List_SizeW(&length, nullptr, CM_GETIDLIST_FILTER_PRESENT) != CR_SUCCESS || length == 0) {
+        return ids;
+    }
+    ids.resize(length);
+    if (CM_Get_Device_ID_ListW(nullptr, ids.data(), length, CM_GETIDLIST_FILTER_PRESENT) != CR_SUCCESS) {
+        ids.clear();
+    }
+    return ids;
+}
+
+bool devNodeContainer(DEVINST devInst, GUID* container)
+{
+    DEVPROPTYPE type;
+    ULONG size = sizeof(*container);
+    return CM_Get_DevNode_PropertyW(devInst, &DEVPKEY_Device_ContainerId, &type,
+                                    (PBYTE)container, &size, 0) == CR_SUCCESS &&
+            type == DEVPROP_TYPE_GUID;
+}
+
+// Windows' own names for a game controller's HID function, which say nothing about the model
+bool isGenericName(const QString& name)
+{
+    static const QStringList generic = {
+        QStringLiteral("HID-compliant game controller"),
+        QStringLiteral("Bluetooth XINPUT compatible input device"),
+        QStringLiteral("USB Input Device"),
+        QStringLiteral("Controller"),
+        QStringLiteral("Xbox Gaming Device"),
+    };
+    return name.isEmpty() || generic.contains(name, Qt::CaseInsensitive);
+}
+
+// The gamepad's device container: from its device path, or else (XInput gives no path)
+// the only container with a HID device of its VID/PID, if there is just one
+bool findContainer(SDL_GameController* gamepad, GUID* container)
+{
+    SDL_Joystick* joystick = SDL_GameControllerGetJoystick(gamepad);
+    const char* path = SDL_JoystickPath(joystick);
+    if (path != nullptr && path[0] == '\\') {
+        std::wstring widePath = QString::fromUtf8(path).toStdWString();
+        DEVPROPTYPE type;
+        ULONG size = sizeof(*container);
+        if (CM_Get_Device_Interface_PropertyW(widePath.c_str(), &DEVPKEY_Device_ContainerId, &type,
+                                              (PBYTE)container, &size, 0) == CR_SUCCESS &&
+                type == DEVPROP_TYPE_GUID) {
+            return true;
+        }
+    }
+
+    uint16_t vendor = SDL_GameControllerGetVendor(gamepad);
+    uint16_t product = SDL_GameControllerGetProduct(gamepad);
+    if (vendor == 0) {
+        return false;
+    }
+    QString match = QStringLiteral("VID_%1&PID_%2")
+            .arg(vendor, 4, 16, QChar('0')).arg(product, 4, 16, QChar('0')).toUpper();
+
+    std::vector<wchar_t> ids = presentDeviceIds();
+    bool found = false;
+    for (const wchar_t* id = ids.data(); !ids.empty() && *id != 0; id += wcslen(id) + 1) {
+        QString instanceId = QString::fromWCharArray(id).toUpper();
+        if (!instanceId.startsWith(QStringLiteral("HID\\")) || !instanceId.contains(match)) {
+            continue;
+        }
+        DEVINST devInst;
+        GUID candidate;
+        if (CM_Locate_DevNodeW(&devInst, (DEVINSTID_W)id, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS ||
+                !devNodeContainer(devInst, &candidate)) {
+            continue;
+        }
+        if (found && !IsEqualGUID(candidate, *container)) {
+            // Two of them: we can't tell which this is
+            return false;
+        }
+        *container = candidate;
+        found = true;
+    }
+    return found;
+}
+
+// The name Windows shows for the device in the container: a Bluetooth device's name, or a USB
+// device's product string
+QString containerName(const GUID& container)
+{
+    QString usbName;
+    std::vector<wchar_t> ids = presentDeviceIds();
+    for (const wchar_t* id = ids.data(); !ids.empty() && *id != 0; id += wcslen(id) + 1) {
+        QString instanceId = QString::fromWCharArray(id).toUpper();
+        bool bluetooth = instanceId.startsWith(QStringLiteral("BTHENUM\\DEV_")) ||
+                instanceId.startsWith(QStringLiteral("BTHLE\\DEV_"));
+        bool usb = instanceId.startsWith(QStringLiteral("USB\\VID_")) && !instanceId.contains(QStringLiteral("&MI_"));
+        if (!bluetooth && !usb) {
+            continue;
+        }
+        DEVINST devInst;
+        GUID candidate;
+        if (CM_Locate_DevNodeW(&devInst, (DEVINSTID_W)id, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS ||
+                !devNodeContainer(devInst, &candidate) || !IsEqualGUID(candidate, container)) {
+            continue;
+        }
+        if (bluetooth) {
+            QString name = devNodeString(devInst, DEVPKEY_Device_FriendlyName);
+            if (!isGenericName(name)) {
+                return name;
+            }
+        }
+        else if (usbName.isEmpty()) {
+            QString name = devNodeString(devInst, DEVPKEY_Device_BusReportedDeviceDesc);
+            if (!isGenericName(name)) {
+                usbName = name;
+            }
+        }
+    }
+    return usbName;
+}
+
+QString systemName(SDL_GameController* gamepad)
+{
+    GUID container;
+    if (!findContainer(gamepad, &container)) {
+        return QString();
+    }
+    return containerName(container);
+}
+
+}
+#endif
+
+QString GamepadSettings::modelName(SDL_GameController* gamepad)
+{
+    const char* sdlName = SDL_GameControllerName(gamepad);
+    QString name = sdlName != nullptr ? QString::fromUtf8(sdlName) : QObject::tr("Gamepad");
+
+#ifdef Q_OS_WIN32
+    // Pads that work as Xbox controllers often say they are one (by VID/PID), which is all SDL
+    // names them by, or SDL's XInput driver calls them "XInput Controller". Windows knows them
+    // by the name the device gives itself. Looked up once per connection.
+    if (SDL_GameControllerGetVendor(gamepad) != 0x045e && !name.startsWith(QStringLiteral("XInput"))) {
+        return name;
+    }
+
+    static QMutex lock;
+    static QHash<SDL_JoystickID, QString> names;
+    SDL_JoystickID instanceId = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gamepad));
+    {
+        QMutexLocker locker(&lock);
+        auto it = names.constFind(instanceId);
+        if (it != names.constEnd()) {
+            return it->isEmpty() ? name : *it;
+        }
+    }
+
+    QString windowsName = systemName(gamepad);
+    {
+        QMutexLocker locker(&lock);
+        names.insert(instanceId, windowsName);
+    }
+    if (!windowsName.isEmpty()) {
+        return windowsName;
+    }
+#endif
+
+    return name;
+}
+
 QString GamepadSettings::deviceKey(SDL_GameController* gamepad)
 {
 #if SDL_VERSION_ATLEAST(2, 0, 14)
@@ -37,11 +236,12 @@ QString GamepadSettings::deviceKey(SDL_GameController* gamepad)
     }
 #endif
 
-    const char* name = SDL_GameControllerName(gamepad);
+    // The model name rather than SDL's, which depends on the SDL driver that has it (a
+    // split screen's raw input names an XInput pad differently)
     return QStringLiteral("id:%1:%2:%3")
             .arg(SDL_GameControllerGetVendor(gamepad), 4, 16, QChar('0'))
             .arg(SDL_GameControllerGetProduct(gamepad), 4, 16, QChar('0'))
-            .arg(name != nullptr ? QString::fromUtf8(name) : QString());
+            .arg(modelName(gamepad));
 }
 
 QString GamepadSettings::deviceKeyForIndex(int deviceIndex)
