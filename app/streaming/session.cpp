@@ -38,6 +38,8 @@
 #include <openssl/rand.h>
 
 #include <QtEndian>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QCoreApplication>
 #include <QThreadPool>
 #include <QSvgRenderer>
@@ -1797,6 +1799,7 @@ bool Session::startConnectionAsync()
     }
 
     QString rtspSessionUrl;
+    QStringList launchArgsPlugins;
 
     try {
         NvHTTP http(m_Computer);
@@ -1809,13 +1812,24 @@ bool Session::startConnectionAsync()
                       !m_Preferences->multiController,
                       rtspSessionUrl,
                       isSessionTracingRequested() && !m_Computer->isNvidiaServerSoftware,
-                      m_SessionTraceId);
+                      m_SessionTraceId,
+                      m_LaunchArgs,
+                      launchArgsPlugins);
     } catch (const GfeHttpResponseException& e) {
         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
         return false;
     } catch (const QtNetworkReplyException& e) {
         emit displayLaunchError(e.toQString());
         return false;
+    }
+
+    const QStringList launchArgsIds = QJsonDocument::fromJson(m_LaunchArgs.toUtf8()).object().keys();
+    for (const QString& id : launchArgsIds) {
+        if (!launchArgsPlugins.contains(id)) {
+            // Shown in the stream, or in the log if the warnings are off
+            qWarning() << "The host's" << id << "plugin isn't on, so its launch arguments were ignored";
+            emitLaunchWarning(tr("The host's %1 plugin isn't on, so its launch arguments were ignored.").arg(id));
+        }
     }
 
     // Also clears the trace of an earlier session that never got as far as ending

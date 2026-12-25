@@ -29,6 +29,9 @@ public:
     // Finds the app by its ID first, when known
     void setAppId(int appId);
 
+    // Arguments for the host's plugins: a JSON object keyed by plugin ID, or empty
+    void setLaunchArgs(const QString& launchArgs);
+
     // Puts the stream window on the display whose top left corner is here
     void setDisplayOrigin(const QPoint& origin);
     Q_INVOKABLE void execute(ComputerManager *manager);

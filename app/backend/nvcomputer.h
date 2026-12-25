@@ -93,6 +93,10 @@ public:
     NvAddress activeAddress;
     uint16_t activeHttpsPort;
     int currentGameId;
+    // Whether the host takes arguments for its plugins at launch, and the ones the running
+    // app was started with (JSON, empty if none)
+    bool supportsLaunchArgs;
+    QString currentLaunchArgs;
     QString gfeVersion;
     QString appVersion;
     QVector<NvDisplayMode> displayModes;

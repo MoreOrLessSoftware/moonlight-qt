@@ -74,6 +74,9 @@ public:
     int getAppId() const;
     qint64 getGuiPid() const;
 
+    // Arguments for the host's plugins (--launch-arg): a JSON object keyed by plugin ID, or empty
+    QString getLaunchArgs() const;
+
     // Whether to stream without the QML GUI, as the stream process does
     bool isStreamProcess() const;
     bool getDisplayOrigin(QPoint* origin) const;
@@ -92,6 +95,7 @@ private:
     QString m_AppName;
     int m_AppId = 0;
     qint64 m_GuiPid = 0;
+    QString m_LaunchArgs;
     bool m_StreamProcess = false;
     QPoint m_DisplayOrigin;
     bool m_HasDisplayOrigin = false;

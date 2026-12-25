@@ -20,6 +20,10 @@ An in-stream menu, drawn over the stream without interrupting it.
 
 [![Overlay Menu](./screenshots/v1.0.0/overlay_menu.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.0.0/overlay_menu.webp)
 
+### Launch Arguments
+
+`--launch-arg <plugin>.<name>=<value>` passes an argument to one of the [plugins](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/plugins.md) of a MoreOrLessSoftware Sunshine host as the stream starts, such as which game to run: `moonlight stream <host> Desktop --launch-arg playnite.game=Tinykin`. It can be given more than once. If the host is already running the app with other arguments, Moonlight asks to quit it first.
+
 ### Video Presets
 
 Save the Video Settings (resolution, frame rate, codec, bitrate, display mode, V-Sync, frame pacing, HDR and 4:4:4) as named presets, then switch between them from the settings page or the toolbar, or launch an app with a preset from its context menu. Presets can be renamed, reordered and deleted, and `--preset <name>` selects one from the command line.

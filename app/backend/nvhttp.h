@@ -184,7 +184,9 @@ public:
              bool persistGameControllersOnDisconnect,
              QString& rtspSessionUrl,
              bool requestSessionTrace,
-             QString& sessionTraceId);
+             QString& sessionTraceId,
+             const QString& launchArgs,
+             QStringList& launchArgsPlugins);
 
     QVector<NvApp>
     getAppList();

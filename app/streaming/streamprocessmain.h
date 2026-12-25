@@ -30,7 +30,7 @@ public:
 private:
     StreamProcessController(StreamingPreferences* preferences, const QString& host,
                             const QString& appName, int appId, const QPoint* displayOrigin,
-                            qint64 guiPid);
+                            qint64 guiPid, const QString& launchArgs);
 
     bool start();
 
@@ -78,6 +78,7 @@ private:
     QPoint m_DisplayOrigin;
     bool m_HasDisplayOrigin;
     qint64 m_GuiPid;           // The GUI waiting for us, if it started us
+    QString m_LaunchArgs;      // For the host's plugins (see Launcher::setLaunchArgs())
     bool m_ExitRequested;      // Quit and exit, which exits the GUI too
 
     State m_State;

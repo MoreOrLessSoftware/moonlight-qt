@@ -207,7 +207,9 @@ NvHTTP::startApp(QString verb,
                  bool persistGameControllersOnDisconnect,
                  QString& rtspSessionUrl,
                  bool requestSessionTrace,
-                 QString& sessionTraceId)
+                 QString& sessionTraceId,
+                 const QString& launchArgs,
+                 QStringList& launchArgsPlugins)
 {
     int riKeyId;
 
@@ -238,6 +240,8 @@ NvHTTP::startApp(QString verb,
                                    "&gcpersist="+QString::number(persistGameControllersOnDisconnect ? 1 : 0)+
                                    // Hosts that trace sessions answer with the trace's ID; others ignore it
                                    (requestSessionTrace ? "&sessionTrace=1" : "")+
+                                   // Arguments for the host's plugins
+                                   (launchArgs.isEmpty() ? QString() : "&launchArgs="+QString::fromLatin1(QUrl::toPercentEncoding(launchArgs)))+
                                    LiGetLaunchUrlQueryParameters(),
                                    LAUNCH_TIMEOUT_MS);
 
@@ -248,6 +252,7 @@ NvHTTP::startApp(QString verb,
 
     rtspSessionUrl = getXmlString(response, "sessionUrl0");
     sessionTraceId = requestSessionTrace ? getXmlString(response, "sessionTraceId") : QString();
+    launchArgsPlugins = getXmlString(response, "launchArgsPlugins").split(',', Qt::SkipEmptyParts);
 }
 
 void

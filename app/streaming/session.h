@@ -169,6 +169,12 @@ public:
     }
 
     bool isSessionTracingRequested() const;
+
+    // Arguments for the host's plugins: a JSON object keyed by plugin ID, or empty
+    void setLaunchArgs(const QString& launchArgs)
+    {
+        m_LaunchArgs = launchArgs;
+    }
     Q_INVOKABLE void start();
     Q_INVOKABLE void interrupt();
     Q_PROPERTY(QStringList launchWarnings MEMBER m_LaunchWarnings NOTIFY launchWarningsChanged);
@@ -442,6 +448,7 @@ private:
     // The host's ID for this session's trace, when it traces it. See sessiontrace.h.
     QString m_SessionTraceId;
     bool m_ForceSessionTracing = false;
+    QString m_LaunchArgs;
     int m_HostCommandRunningAction = OverlayMenu::ActionNone;
     bool m_HostCommandRunningCloses = false;
     // Counts the host commands run, so a spinner's redraws stop with the run they're for

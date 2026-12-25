@@ -206,6 +206,7 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
             QString appName = streamParser.getAppName();
             auto launcher   = new CliStartStream::Launcher(host, appName, preferences, &app);
             launcher->setAppId(streamParser.getAppId());
+            launcher->setLaunchArgs(streamParser.getLaunchArgs());
             QPoint displayOrigin;
             if (streamParser.getDisplayOrigin(&displayOrigin)) {
                 launcher->setDisplayOrigin(displayOrigin);

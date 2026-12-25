@@ -4,6 +4,8 @@
 #include "streaming/session.h"
 
 #include <QCoreApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTimer>
 
 #define COMPUTER_SEEK_TIMEOUT 30000
@@ -100,12 +102,17 @@ public:
                 if (-1 != index) {
                     app = m_Computer->appList[index];
                     m_TimeoutTimer->stop();
-                    if (isNotStreaming() || isStreamingApp(app)) {
+                    if (!m_LaunchArgs.isEmpty() && !m_Computer->supportsLaunchArgs) {
+                        m_State = StateFailure;
+                        emit q->failed(QObject::tr("%1 doesn't take launch arguments. Update Sunshine on it, or leave out --launch-arg.")
+                                       .arg(m_Computer->name));
+                    } else if (isNotStreaming() || (isStreamingApp(app) && canResumeWithLaunchArgs())) {
                         m_State = StateStartSession;
                         session = new Session(m_Computer, app, m_Preferences);
                         if (m_HasDisplayOrigin) {
                             session->setDisplayOrigin(m_DisplayOrigin);
                         }
+                        session->setLaunchArgs(m_LaunchArgs);
                         emit q->sessionCreated(app.name, session);
                     } else {
                         emit q->appQuitRequired(getCurrentAppName());
@@ -172,6 +179,14 @@ public:
         return m_Computer->currentGameId == app.id;
     }
 
+    // The host only resumes an app with the arguments it was started with, or with none
+    bool canResumeWithLaunchArgs() const
+    {
+        return m_LaunchArgs.isEmpty() ||
+                QJsonDocument::fromJson(m_LaunchArgs.toUtf8()).object() ==
+                QJsonDocument::fromJson(m_Computer->currentLaunchArgs.toUtf8()).object();
+    }
+
     QString getCurrentAppName() const
     {
         for (const NvApp& app : std::as_const(m_Computer->appList)) {
@@ -186,6 +201,7 @@ public:
     QString m_ComputerName;
     QString m_AppName;
     int m_AppId = 0;
+    QString m_LaunchArgs;
     QPoint m_DisplayOrigin;
     bool m_HasDisplayOrigin = false;
     StreamingPreferences *m_Preferences;
@@ -220,6 +236,12 @@ void Launcher::setAppId(int appId)
 {
     Q_D(Launcher);
     d->m_AppId = appId;
+}
+
+void Launcher::setLaunchArgs(const QString& launchArgs)
+{
+    Q_D(Launcher);
+    d->m_LaunchArgs = launchArgs;
 }
 
 void Launcher::setDisplayOrigin(const QPoint& origin)

@@ -53,7 +53,7 @@ int StreamProcessController::run(QGuiApplication& app)
 
     StreamProcessController controller(preferences, streamParser.getHost(), streamParser.getAppName(),
                                        streamParser.getAppId(), hasDisplayOrigin ? &displayOrigin : nullptr,
-                                       streamParser.getGuiPid());
+                                       streamParser.getGuiPid(), streamParser.getLaunchArgs());
     if (!controller.start()) {
         return -1;
     }
@@ -63,13 +63,14 @@ int StreamProcessController::run(QGuiApplication& app)
 
 StreamProcessController::StreamProcessController(StreamingPreferences* preferences, const QString& host,
                                                  const QString& appName, int appId, const QPoint* displayOrigin,
-                                                 qint64 guiPid)
+                                                 qint64 guiPid, const QString& launchArgs)
     : m_Preferences(preferences),
       m_Host(host),
       m_AppName(appName),
       m_AppId(appId),
       m_HasDisplayOrigin(displayOrigin != nullptr),
       m_GuiPid(guiPid),
+      m_LaunchArgs(launchArgs),
       m_ExitRequested(false),
       m_State(StateLaunching),
       m_Launcher(nullptr),
@@ -116,6 +117,7 @@ bool StreamProcessController::start()
 
     m_Launcher = new CliStartStream::Launcher(m_Host, m_AppName, m_Preferences, this);
     m_Launcher->setAppId(m_AppId);
+    m_Launcher->setLaunchArgs(m_LaunchArgs);
     if (m_HasDisplayOrigin) {
         m_Launcher->setDisplayOrigin(m_DisplayOrigin);
     }

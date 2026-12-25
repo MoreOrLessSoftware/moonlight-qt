@@ -1,6 +1,8 @@
 #include "commandlineparser.h"
 
 #include <QCommandLineParser>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 
 #if defined(Q_OS_WIN)
@@ -415,6 +417,24 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     }
     m_AppName = parser.positionalArguments().at(2);
 
+    // Plugin IDs can have dots in them, but argument names can't
+    static const QRegularExpression k_LaunchArg("^([a-z0-9][a-z0-9._-]*)\\.([A-Za-z0-9_-]+)=(.*)$",
+                                                QRegularExpression::DotMatchesEverythingOption);
+    QJsonObject launchArgs;
+    const QStringList launchArgValues = parser.values("launch-arg");
+    for (const QString& launchArg : launchArgValues) {
+        auto match = k_LaunchArg.match(launchArg);
+        if (!match.hasMatch()) {
+            parser.showError(QString("Invalid launch-arg: %1 (it should look like plugin.name=value)").arg(launchArg));
+        }
+        QJsonObject pluginArgs = launchArgs[match.captured(1)].toObject();
+        pluginArgs[match.captured(2)] = match.captured(3);
+        launchArgs[match.captured(1)] = pluginArgs;
+    }
+    if (!launchArgs.isEmpty()) {
+        m_LaunchArgs = QString::fromUtf8(QJsonDocument(launchArgs).toJson(QJsonDocument::Compact));
+    }
+
     // Passed by the GUI when it hands a stream to the stream process
     m_AppId = parser.value("app-id").toInt();
     m_GuiPid = parser.value("gui-pid").toLongLong();
@@ -479,6 +499,9 @@ void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
     parser.addValueOption(QCommandLineOption("preset",
                                              "Apply a saved video preset first, so any other options override its values.",
                                              "name"));
+    parser.addValueOption(QCommandLineOption("launch-arg",
+                                             "Pass an argument to one of the host's plugins, such as playnite.game=Tinykin. Can be given more than once.",
+                                             "plugin.name=value"));
     parser.addHiddenValueOption("app-id");
     parser.addHiddenValueOption("display-origin");
     parser.addHiddenValueOption("gui-pid");
@@ -690,6 +713,11 @@ int StreamCommandLineParser::getAppId() const
 qint64 StreamCommandLineParser::getGuiPid() const
 {
     return m_GuiPid;
+}
+
+QString StreamCommandLineParser::getLaunchArgs() const
+{
+    return m_LaunchArgs;
 }
 
 bool StreamCommandLineParser::isStreamProcess() const
