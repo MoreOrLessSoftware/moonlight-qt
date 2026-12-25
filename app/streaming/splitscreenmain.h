@@ -10,8 +10,13 @@
 #include <QStringList>
 #include <QTimer>
 
+#include "SDL_compat.h"
+
+#include <memory>
+
 class GamepadSelector;
 class SplitSideWindow;
+class SplitXboxGamepads;
 class QGuiApplication;
 class QLocalSocket;
 class SplitCommandLineParser;
@@ -28,6 +33,8 @@ class SplitScreenController : public QObject
     Q_OBJECT
 
 public:
+    ~SplitScreenController();
+
     // Runs the split screen for these command line arguments, returning its exit code
     static int run(QGuiApplication& app);
 
@@ -53,6 +60,8 @@ private:
     void exitIfDone();
 
     void pumpEvents();
+    void handleEvent(const SDL_Event& event);
+    void pollXboxGamepads();
     void showSelector(bool forStreams);
     void onSelectorAccepted();
     void onSelectorCanceled();
@@ -99,6 +108,9 @@ private:
 
     // Every gamepad we've seen: 0 or 1 for a side, -1 for neither
     QMap<QString, int> m_Sides;
+
+    // For the chooser and the backdrops, which outlive neither this nor SDL
+    std::unique_ptr<SplitXboxGamepads> m_XboxGamepads;
 
     GamepadSelector* m_Selector;
     bool m_SelectorForStreams;      // shown again while streaming (or before they start)

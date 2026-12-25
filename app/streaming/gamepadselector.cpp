@@ -53,10 +53,11 @@ static const QColor k_ReadyStrokeColor(0x50, 0xD0, 0x80);
 static const QColor k_CaptionColor(0x90, 0x90, 0x90);
 
 GamepadSelector::GamepadSelector(const QRect& bounds, bool horizontal, const QString& label0, const QString& label1,
-                                 QObject* parent)
+                                 SplitXboxGamepads* xboxGamepads, QObject* parent)
     : QObject(parent),
       m_Bounds(bounds),
       m_Horizontal(horizontal),
+      m_XboxGamepads(xboxGamepads),
       m_Window(nullptr),
       m_GamepadsOpen(false),
       m_QuitHovered(false),
@@ -96,6 +97,9 @@ bool GamepadSelector::show(bool onTop)
     SDL_RaiseWindow(m_Window);
 
     m_GamepadsOpen = true;
+    for (const SplitXboxGamepads::Gamepad& gamepad : m_XboxGamepads->gamepads()) {
+        addXboxGamepad(gamepad);
+    }
     for (int i = 0; i < SDL_NumJoysticks(); i++) {
         addGamepad(i);
     }
@@ -158,7 +162,7 @@ QMap<QString, int> GamepadSelector::sides() const
 
 void GamepadSelector::addGamepad(int deviceIndex)
 {
-    if (!m_GamepadsOpen || !SDL_IsGameController(deviceIndex)) {
+    if (!m_GamepadsOpen || !SDL_IsGameController(deviceIndex) || m_XboxGamepads->claimsSdlDevice(deviceIndex)) {
         return;
     }
 
@@ -169,13 +173,8 @@ void GamepadSelector::addGamepad(int deviceIndex)
 
     // One card per device, even if SDL sees it twice
     QString id = SplitScreen::gamepadIdForSdlDevice(deviceIndex);
-    if (id.isEmpty()) {
+    if (id.isEmpty() || hasCard(id)) {
         return;
-    }
-    for (const Card& card : std::as_const(m_Cards)) {
-        if (card.id == id) {
-            return;
-        }
     }
 
     SDL_GameController* controller = SDL_GameControllerOpen(deviceIndex);
@@ -186,13 +185,36 @@ void GamepadSelector::addGamepad(int deviceIndex)
         return;
     }
 
+    // The name it was given in its settings, or else its model's
+    addCard(controller, instanceId, id,
+            GamepadSettings::displayName(GamepadSettings::deviceKey(controller),
+                                         GamepadSettings::modelName(controller)));
+}
+
+void GamepadSelector::addXboxGamepad(const SplitXboxGamepads::Gamepad& gamepad)
+{
+    if (m_GamepadsOpen && !hasCard(gamepad.id)) {
+        addCard(nullptr, gamepad.instanceId, gamepad.id, gamepad.name);
+    }
+}
+
+bool GamepadSelector::hasCard(const QString& id) const
+{
+    for (const Card& card : m_Cards) {
+        if (card.id == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void GamepadSelector::addCard(SDL_GameController* controller, SDL_JoystickID instanceId, const QString& id, const QString& name)
+{
     Card card;
     card.controller = controller;
     card.instanceId = instanceId;
     card.id = id;
-    // The name it was given in its settings, or else its model's
-    card.name = GamepadSettings::displayName(GamepadSettings::deviceKey(controller),
-                                             GamepadSettings::modelName(controller));
+    card.name = name;
     card.side = m_SavedSides.value(id, -1);
     card.ready = false;
     card.flashUntil = 0;
@@ -289,6 +311,9 @@ void GamepadSelector::flash(Card& card)
     // So its player knows which card is theirs
     if (card.controller != nullptr) {
         SDL_GameControllerRumble(card.controller, 0x5000, 0x5000, 120);
+    }
+    else {
+        m_XboxGamepads->rumble(card.instanceId, 0x5000, 0x5000, 120);
     }
 }
 

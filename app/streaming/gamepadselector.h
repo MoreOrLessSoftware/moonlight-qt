@@ -10,6 +10,7 @@
 #include <QVector>
 
 #include "SDL_compat.h"
+#include "splitxboxgamepads.h"
 
 // The split screen's full-screen gamepad chooser: each connected gamepad is a card, which
 // its player moves to the host on their side of the split (left or right, or top or bottom)
@@ -27,7 +28,7 @@ class GamepadSelector : public QObject
 public:
     // labels: what each side streams, such as "NR200: Desktop"
     GamepadSelector(const QRect& bounds, bool horizontal, const QString& label0, const QString& label1,
-                    QObject* parent = nullptr);
+                    SplitXboxGamepads* xboxGamepads, QObject* parent = nullptr);
     ~GamepadSelector();
 
     // Where each gamepad started out last time (by SplitScreen ID: 0, 1, or -1 for neither)
@@ -45,6 +46,9 @@ public:
 
     bool isActive() const;
 
+    // An Xbox controller arrived (SDL's gamepads arrive as events)
+    void addXboxGamepad(const SplitXboxGamepads::Gamepad& gamepad);
+
     // An SDL event. Returns whether it was ours.
     bool handleEvent(const SDL_Event& event);
 
@@ -60,7 +64,7 @@ signals:
 
 private:
     struct Card {
-        SDL_GameController* controller;
+        SDL_GameController* controller;     // null for an Xbox controller, which isn't SDL's
         SDL_JoystickID instanceId;
         QString id;
         QString name;
@@ -71,6 +75,8 @@ private:
     };
 
     void addGamepad(int deviceIndex);
+    void addCard(SDL_GameController* controller, SDL_JoystickID instanceId, const QString& id, const QString& name);
+    bool hasCard(const QString& id) const;
     void removeGamepad(SDL_JoystickID instanceId);
     Card* findCard(SDL_JoystickID instanceId);
     void move(Card& card, int direction);
@@ -85,6 +91,7 @@ private:
     bool m_Horizontal;
     QString m_Labels[2];
     QMap<QString, int> m_SavedSides;
+    SplitXboxGamepads* m_XboxGamepads;
 
     SDL_Window* m_Window;
     QVector<Card> m_Cards;

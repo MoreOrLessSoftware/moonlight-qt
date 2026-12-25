@@ -240,8 +240,37 @@ bool GameInputGamepads::isClaimedDevice(IGameInputDevice* device)
            (family == GameInputFamilyXboxOne || family == GameInputFamilyXbox360);
 }
 
+QString GameInputGamepads::containerSettingsKey(IGameInputDevice* device)
+{
+    QString name = GamepadSettings::modelNameForContainer(gamepadId(device));
+    return name.isEmpty() ? QString() :
+                            GamepadSettings::deviceKeyForModel(device->GetVendorId(), device->GetProductId(), name);
+}
+
+QString GameInputGamepads::displayName(IGameInputDevice* device)
+{
+    QString name = GamepadSettings::modelNameForContainer(gamepadId(device));
+    if (name.isEmpty()) {
+        char deviceName[256] = {};
+        device->GetDisplayName(sizeof(deviceName), deviceName);
+        name = QString::fromUtf8(deviceName);
+    }
+    return GamepadSettings::displayName(
+                GamepadSettings::deviceKeyForModel(device->GetVendorId(), device->GetProductId(), name), name);
+}
+
 QString GameInputGamepads::settingsKey(IGameInputDevice* device)
 {
+    // In a split screen, two pads with the same VID/PID are often different models (clones of
+    // an Xbox controller), and SDL may not see one that was hidden from another program (see
+    // SplitXboxGamepads). SDL's key has the same name in it, when Windows has one.
+    if (SplitScreen::isChild()) {
+        QString key = containerSettingsKey(device);
+        if (!key.isEmpty()) {
+            return key;
+        }
+    }
+
     // Per-gamepad settings are set up against SDL's view of the gamepad (the settings page only
     // has SDL), so use the key of the SDL device this one keeps SDL from using. Two identical
     // pads can't be told apart this way, but SDL gives Xbox controllers no serial on Windows,
@@ -258,14 +287,16 @@ QString GameInputGamepads::settingsKey(IGameInputDevice* device)
         }
     }
 
-    // No SDL device to match (this key won't match any the settings page saved, so the gamepad
-    // gets the defaults)
+    // No SDL device to match
+    QString key = containerSettingsKey(device);
+    if (!key.isEmpty()) {
+        return key;
+    }
+
+    // This key won't match any the settings page saved, so the gamepad gets the defaults
     char name[256] = {};
     device->GetDisplayName(sizeof(name), name);
-    return QStringLiteral("id:%1:%2:%3")
-            .arg(device->GetVendorId(), 4, 16, QChar('0'))
-            .arg(device->GetProductId(), 4, 16, QChar('0'))
-            .arg(QString::fromUtf8(name));
+    return GamepadSettings::deviceKeyForModel(device->GetVendorId(), device->GetProductId(), QString::fromUtf8(name));
 }
 
 bool GameInputGamepads::claimsSdlDevice(int deviceIndex)

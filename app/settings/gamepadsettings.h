@@ -23,6 +23,14 @@ namespace GamepadSettings
     // The same for a gamepad SDL hasn't opened (by device index), opening it briefly if need be
     QString deviceKeyForIndex(int deviceIndex);
 
+    // The same for a gamepad without a serial, by its VID/PID and model name, for one that
+    // isn't read through SDL
+    QString deviceKeyForModel(uint16_t vendor, uint16_t product, const QString& modelName);
+
+    // The name Windows has for the device with this container ID ("{...}"), or empty if it
+    // says nothing about the model. modelName() uses it for Xbox controllers.
+    QString modelNameForContainer(const QString& containerId);
+
     // The name to show for a gamepad: the one it was given, or else SDL's name for it followed by
     // the end of its serial (for a Bluetooth controller, the last two bytes of its address), so
     // two of the same model can be told apart

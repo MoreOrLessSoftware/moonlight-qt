@@ -238,10 +238,29 @@ QString GamepadSettings::deviceKey(SDL_GameController* gamepad)
 
     // The model name rather than SDL's, which depends on the SDL driver that has it (a
     // split screen's raw input names an XInput pad differently)
+    return deviceKeyForModel(SDL_GameControllerGetVendor(gamepad), SDL_GameControllerGetProduct(gamepad),
+                             modelName(gamepad));
+}
+
+QString GamepadSettings::deviceKeyForModel(uint16_t vendor, uint16_t product, const QString& modelName)
+{
     return QStringLiteral("id:%1:%2:%3")
-            .arg(SDL_GameControllerGetVendor(gamepad), 4, 16, QChar('0'))
-            .arg(SDL_GameControllerGetProduct(gamepad), 4, 16, QChar('0'))
-            .arg(modelName(gamepad));
+            .arg(vendor, 4, 16, QChar('0'))
+            .arg(product, 4, 16, QChar('0'))
+            .arg(modelName);
+}
+
+QString GamepadSettings::modelNameForContainer(const QString& containerId)
+{
+#ifdef Q_OS_WIN32
+    GUID container;
+    if (SUCCEEDED(CLSIDFromString(containerId.toStdWString().c_str(), &container))) {
+        return containerName(container);
+    }
+#else
+    Q_UNUSED(containerId);
+#endif
+    return QString();
 }
 
 QString GamepadSettings::deviceKeyForIndex(int deviceIndex)

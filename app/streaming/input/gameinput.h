@@ -76,6 +76,13 @@ public:
     // The gamepad's SplitScreen ID
     static QString gamepadId(GameInput::v4::IGameInputDevice* device);
 
+    // The name to show for the gamepad in a split screen: the one it was given in its
+    // settings, or else its model's
+    static QString displayName(GameInput::v4::IGameInputDevice* device);
+
+    // Whether we read this device (a Microsoft Xbox controller) rather than SDL. Any thread.
+    static bool isClaimedDevice(GameInput::v4::IGameInputDevice* device);
+
     // Main thread: the window lost focus. Without background input GameInput stops sending readings, so
     // release everything on the host instead of leaving buttons or triggers held.
     void notifyFocusLost();
@@ -121,10 +128,11 @@ private:
     static void CALLBACK onSystemButtonReading(GameInput::v4::GameInputCallbackToken token, void* context,
                                                GameInput::v4::IGameInputReading* reading);
 
-    static bool isClaimedDevice(GameInput::v4::IGameInputDevice* device);
-
     // The GamepadSettings key for a GameInput device: that of the SDL gamepad it stands in for
     static QString settingsKey(GameInput::v4::IGameInputDevice* device);
+
+    // The same from the device's own name in Windows, or empty if it has none
+    static QString containerSettingsKey(GameInput::v4::IGameInputDevice* device);
 
     // Main thread
     void connectDevice(GameInput::v4::IGameInputDevice* device);

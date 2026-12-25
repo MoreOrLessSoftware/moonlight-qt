@@ -4,6 +4,7 @@
 #include "session.h"
 #include "splitscreen.h"
 #include "splitsidewindow.h"
+#include "splitxboxgamepads.h"
 #include "streamprocess.h"
 #include "cli/commandlineparser.h"
 #include "settings/streamingpreferences.h"
@@ -103,6 +104,15 @@ SplitScreenController::SplitScreenController(StreamingPreferences* preferences, 
     connect(&m_Server, &QLocalServer::newConnection, this, &SplitScreenController::onNewConnection);
 }
 
+SplitScreenController::~SplitScreenController()
+{
+    // The windows that use m_XboxGamepads go first, not with our other children
+    delete m_Selector;
+    for (Stream& stream : m_Streams) {
+        delete stream.backdrop;
+    }
+}
+
 bool SplitScreenController::start()
 {
     if (!layOut(m_DisplayIndex)) {
@@ -125,6 +135,7 @@ bool SplitScreenController::start()
                     "SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) failed: %s",
                     SDL_GetError());
     }
+    m_XboxGamepads = std::make_unique<SplitXboxGamepads>();
 
     loadSides();
     for (int side = 0; side < 2; side++) {
@@ -139,13 +150,21 @@ bool SplitScreenController::start()
         if (m_Streams[0].gamepads.isEmpty() && m_Streams[1].gamepads.isEmpty()) {
             // Every gamepad plays on the first host, as when streaming one
             SDL_PumpEvents();
+            m_XboxGamepads->waitForConnected();
+            pollXboxGamepads();
+            QStringList ids;
+            for (const SplitXboxGamepads::Gamepad& gamepad : m_XboxGamepads->gamepads()) {
+                ids.append(gamepad.id);
+            }
             for (int i = 0; i < SDL_NumJoysticks(); i++) {
-                if (SDL_IsGameController(i)) {
-                    QString id = SplitScreen::gamepadIdForSdlDevice(i);
-                    if (!id.isEmpty() && !m_Streams[0].gamepads.contains(id)) {
-                        m_Streams[0].gamepads.append(id);
-                        m_Sides[id] = 0;
-                    }
+                if (SDL_IsGameController(i) && !m_XboxGamepads->claimsSdlDevice(i)) {
+                    ids.append(SplitScreen::gamepadIdForSdlDevice(i));
+                }
+            }
+            for (const QString& id : std::as_const(ids)) {
+                if (!id.isEmpty() && !m_Streams[0].gamepads.contains(id)) {
+                    m_Streams[0].gamepads.append(id);
+                    m_Sides[id] = 0;
                 }
             }
         }
@@ -398,7 +417,8 @@ void SplitScreenController::checkCovered()
         // What its half shows if the stream ends
         if (!stream.backdropPlaced) {
             if (stream.backdrop == nullptr) {
-                stream.backdrop = new SplitSideWindow(stream.half, QString("%1: %2").arg(stream.hostName, stream.appName), this);
+                stream.backdrop = new SplitSideWindow(stream.half, QString("%1: %2").arg(stream.hostName, stream.appName),
+                                                      m_XboxGamepads.get(), this);
                 connect(stream.backdrop, &SplitSideWindow::resumeRequested, this, [this, side] { resumeStream(side); });
             }
             stream.backdropPlaced = stream.backdrop->placeBehind(stream.process->processId());
@@ -453,34 +473,58 @@ void SplitScreenController::pumpEvents()
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        if (m_Selector != nullptr && m_Selector->isActive() && m_Selector->handleEvent(event)) {
-            continue;
+        handleEvent(event);
+    }
+    pollXboxGamepads();
+}
+
+void SplitScreenController::pollXboxGamepads()
+{
+    QVector<SDL_Event> events;
+    const QVector<SplitXboxGamepads::Gamepad> arrived = m_XboxGamepads->poll(events);
+    for (const SplitXboxGamepads::Gamepad& gamepad : arrived) {
+        if (m_Selector != nullptr && m_Selector->isActive()) {
+            m_Selector->addXboxGamepad(gamepad);
         }
-        bool handled = false;
-        for (Stream& stream : m_Streams) {
-            if (!handled && stream.backdrop != nullptr && stream.backdrop->handleEvent(event)) {
-                handled = true;
-            }
+        else {
+            assignNewGamepad(gamepad.id);
         }
-        if (handled) {
-            continue;
+    }
+    for (const SDL_Event& event : std::as_const(events)) {
+        handleEvent(event);
+    }
+}
+
+void SplitScreenController::handleEvent(const SDL_Event& event)
+{
+    if (m_Selector != nullptr && m_Selector->isActive() && m_Selector->handleEvent(event)) {
+        return;
+    }
+    for (Stream& stream : m_Streams) {
+        if (stream.backdrop != nullptr && stream.backdrop->handleEvent(event)) {
+            return;
+        }
+    }
+
+    switch (event.type) {
+    case SDL_CONTROLLERDEVICEADDED:
+        // Xbox controllers arrive through GameInput instead
+        if (m_XboxGamepads->claimsSdlDevice(event.cdevice.which)) {
+            break;
         }
 
-        switch (event.type) {
-        case SDL_CONTROLLERDEVICEADDED:
-            // We don't open gamepads while streaming, just see them arrive (unless a side
-            // that ended is asking whether to resume)
-            for (Stream& stream : m_Streams) {
-                if (stream.backdrop != nullptr) {
-                    stream.backdrop->addGamepad(event.cdevice.which);
-                }
+        // We don't open gamepads while streaming, just see them arrive (unless a side
+        // that ended is asking whether to resume)
+        for (Stream& stream : m_Streams) {
+            if (stream.backdrop != nullptr) {
+                stream.backdrop->addGamepad(event.cdevice.which);
             }
-            assignNewGamepad(SplitScreen::gamepadIdForSdlDevice(event.cdevice.which));
-            break;
-        case SDL_QUIT:
-            // Our own window only exists for the chooser
-            break;
         }
+        assignNewGamepad(SplitScreen::gamepadIdForSdlDevice(event.cdevice.which));
+        break;
+    case SDL_QUIT:
+        // Our own window only exists for the chooser
+        break;
     }
 }
 
@@ -499,7 +543,7 @@ void SplitScreenController::showSelector(bool forStreams)
     m_Selector = new GamepadSelector(m_DisplayBounds, m_Horizontal,
                                      QString("%1: %2").arg(m_Streams[0].hostName, m_Streams[0].appName),
                                      QString("%1: %2").arg(m_Streams[1].hostName, m_Streams[1].appName),
-                                     this);
+                                     m_XboxGamepads.get(), this);
     m_Selector->setSides(m_Sides);
     connect(m_Selector, &GamepadSelector::accepted, this, &SplitScreenController::onSelectorAccepted);
     connect(m_Selector, &GamepadSelector::canceled, this, &SplitScreenController::onSelectorCanceled);

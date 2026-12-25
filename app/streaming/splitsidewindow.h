@@ -9,6 +9,8 @@
 
 #include "SDL_compat.h"
 
+class SplitXboxGamepads;
+
 // A split screen side's backdrop: a black window just behind its stream's window, so the
 // half shows it rather than the desktop when the stream ends. Then it says so, with a Resume
 // button for the side's own gamepads (A or Start), the keyboard and the mouse. Drawn with
@@ -20,7 +22,8 @@ class SplitSideWindow : public QObject
     Q_OBJECT
 
 public:
-    SplitSideWindow(const QRect& bounds, const QString& label, QObject* parent = nullptr);
+    SplitSideWindow(const QRect& bounds, const QString& label, SplitXboxGamepads* xboxGamepads,
+                    QObject* parent = nullptr);
     ~SplitSideWindow();
 
     // Puts the (blank) window just behind the stream process's window
@@ -37,7 +40,7 @@ public:
 
     bool isAsking() const;
 
-    // A gamepad arrived: opened if it's one of ours
+    // An SDL gamepad arrived: opened if it's one of ours
     void addGamepad(int deviceIndex);
 
     // An SDL event. Returns whether it was ours.
@@ -59,6 +62,7 @@ private:
     SDL_Window* m_Window;
     bool m_Asking;
     QStringList m_GamepadIds;
+    SplitXboxGamepads* m_XboxGamepads;
     QVector<SDL_GameController*> m_Gamepads;
     QRect m_ButtonRect;
     QImage m_Image;

@@ -1,6 +1,7 @@
 #include "splitsidewindow.h"
 
 #include "splitscreen.h"
+#include "splitxboxgamepads.h"
 
 #include <QGuiApplication>
 #include <QPainter>
@@ -57,12 +58,14 @@ static HWND getHwnd(SDL_Window* window)
 }
 #endif
 
-SplitSideWindow::SplitSideWindow(const QRect& bounds, const QString& label, QObject* parent)
+SplitSideWindow::SplitSideWindow(const QRect& bounds, const QString& label, SplitXboxGamepads* xboxGamepads,
+                                 QObject* parent)
     : QObject(parent),
       m_Bounds(bounds),
       m_Label(label),
       m_Window(nullptr),
-      m_Asking(false)
+      m_Asking(false),
+      m_XboxGamepads(xboxGamepads)
 {
 }
 
@@ -145,7 +148,7 @@ void SplitSideWindow::openGamepads()
 
 void SplitSideWindow::addGamepad(int deviceIndex)
 {
-    if (!m_Asking || !SDL_IsGameController(deviceIndex)) {
+    if (!m_Asking || !SDL_IsGameController(deviceIndex) || m_XboxGamepads->claimsSdlDevice(deviceIndex)) {
         return;
     }
 
@@ -183,7 +186,9 @@ bool SplitSideWindow::isOurGamepad(SDL_JoystickID instanceId) const
             return true;
         }
     }
-    return false;
+
+    // Xbox controllers aren't opened, just listened to while we're asking
+    return m_Asking && m_GamepadIds.contains(m_XboxGamepads->gamepadId(instanceId));
 }
 
 bool SplitSideWindow::isOurWindow(Uint32 windowId) const
