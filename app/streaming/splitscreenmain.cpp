@@ -1,6 +1,7 @@
 #include "splitscreenmain.h"
 
 #include "gamepadselector.h"
+#include "hiddengamepads.h"
 #include "session.h"
 #include "splitscreen.h"
 #include "splitsidewindow.h"
@@ -30,6 +31,16 @@
 
 // Stream sizes are multiples of this, which encoders handle best
 #define STREAM_SIZE_ALIGNMENT 8
+
+// How long a local game keeps the foreground from a stream that starts beside it
+#define GAME_FOCUS_MS 15000
+
+// The shares of the display the stream menu offers, in percent: this far apart, up to this
+#define SHARE_STEP 10
+#define MAX_SHARE 70
+
+// How far the left stick goes for a local game's gamepad to bring the game back
+#define STICK_PUSH 20000
 
 // The saved name of a host given by its UUID (as the GUI gives them), or what was given
 static QString hostDisplayName(const QString& host)
@@ -79,6 +90,15 @@ SplitScreenController::SplitScreenController(StreamingPreferences* preferences, 
         m_Streams[side].host = parser.getHost(side);
         m_Streams[side].hostName = hostDisplayName(m_Streams[side].host);
         m_Streams[side].appName = parser.getAppName(side);
+        if (parser.isLocal(side)) {
+            m_Streams[side].local = true;
+            m_Streams[side].hostName = tr("This PC");
+            m_Streams[side].localGame = LocalGame::find(m_Streams[side].appName);
+            m_Streams[side].localArguments = parser.getLocalArguments();
+            if (m_Streams[side].localGame.isValid()) {
+                m_Streams[side].appName = m_Streams[side].localGame.name;
+            }
+        }
         m_Streams[side].options = parser.getStreamOptions(side);
         m_Streams[side].gamepads = SplitScreen::parseGamepadList(parser.getGamepads(side));
         m_Streams[side].height = parser.getHeight(side);
@@ -111,10 +131,24 @@ SplitScreenController::~SplitScreenController()
     for (Stream& stream : m_Streams) {
         delete stream.backdrop;
     }
+
+    // The game plays on with every gamepad
+    if (localSide() >= 0) {
+        if (m_Streams[localSide()].gameWindow != nullptr) {
+            m_Streams[localSide()].gameWindow->release();
+        }
+        HiddenGamepads::restore();
+    }
 }
 
 bool SplitScreenController::start()
 {
+    if (localSide() >= 0 && !m_Streams[localSide()].localGame.isValid()) {
+        qWarning() << "Split screen: no installed game is called" << m_Streams[localSide()].appName;
+        return false;
+    }
+    HiddenGamepads::restoreAfterCrash();
+
     if (!layOut(m_DisplayIndex)) {
         return false;
     }
@@ -245,6 +279,15 @@ void SplitScreenController::moveSplit(int side, int percent)
     }
 
     int share = side == 0 ? percent : 100 - percent;
+
+    // A local game gets no less than its window needs, or it would cover the stream
+    int local = localSide();
+    if (local == 0) {
+        share = qMax(share, m_Streams[0].minShare);
+    }
+    else if (local == 1) {
+        share = qMin(share, 100 - m_Streams[1].minShare);
+    }
     if (share == m_Share) {
         return;
     }
@@ -257,6 +300,9 @@ void SplitScreenController::moveSplit(int side, int percent)
     // backdrop follows its half.
     for (int i = 0; i < 2; i++) {
         sendRect(i);
+        if (m_Streams[i].gameWindow != nullptr) {
+            m_Streams[i].gameWindow->setRect(m_Streams[i].half);
+        }
         if (m_Streams[i].backdrop != nullptr) {
             m_Streams[i].backdrop->setBounds(m_Streams[i].half);
         }
@@ -328,6 +374,9 @@ int SplitScreenController::splitSendRate() const
     if (rate <= 0) {
         return 0;
     }
+    if (localSide() >= 0) {
+        return rate;
+    }
     return qMax(MIN_VIDEO_SEND_RATE_MBPS, rate / 2);
 }
 
@@ -371,6 +420,11 @@ void SplitScreenController::startStream(int side)
     m_StreamsStarted = true;
     saveSides();
 
+    if (stream.local) {
+        startLocalGame(side);
+        return;
+    }
+
     QString program = QCoreApplication::applicationFilePath();
     stream.process = new QProcess(this);
     stream.process->setProgram(program);
@@ -394,10 +448,139 @@ void SplitScreenController::startStream(int side)
     AllowSetForegroundWindow((DWORD)stream.process->processId());
 #endif
 
+    // A local game keeps the foreground, or it may not read its gamepad
+    if (localSide() >= 0 && m_Streams[localSide()].gameWindow != nullptr) {
+        m_Streams[localSide()].gameWindow->keepFocusFrom(stream.process->processId(), GAME_FOCUS_MS);
+    }
+
     // The chooser stays where the stream will be until its window is up, and the backdrop
     // goes behind it then
     m_CoverTicks = 0;
     m_CoverTimer.start();
+}
+
+int SplitScreenController::localSide() const
+{
+    return m_Streams[0].local ? 0 : m_Streams[1].local ? 1 : -1;
+}
+
+void SplitScreenController::hideGamepads()
+{
+    int side = localSide();
+    if (side < 0 || !m_Streams[side].started || m_Streams[side].finished) {
+        return;
+    }
+    if (!HiddenGamepads::hideAllExcept(m_Streams[side].gamepads)) {
+        qWarning() << "Split screen: the local game sees every gamepad (is HidHide installed?)";
+    }
+}
+
+void SplitScreenController::onLocalGameTooSmall(int side, const QSize& size)
+{
+    int needed = m_Horizontal ? size.height() : size.width();
+    int total = m_Horizontal ? m_DisplayBounds.height() : m_DisplayBounds.width();
+    int current = m_Horizontal ? m_Streams[side].half.height() : m_Streams[side].half.width();
+    if (needed <= current || total <= 0) {
+        return;
+    }
+
+    // The menu's next share up that it fits in, or the most there is
+    int share = (int)(((qint64)needed * 100 + total - 1) / total);
+    share = (share + SHARE_STEP - 1) / SHARE_STEP * SHARE_STEP;
+    share = qMin(share, MAX_SHARE);
+    qInfo() << "Split screen side" << side << "needs" << share << "% of the display for its game's" << size;
+    m_Streams[side].minShare = share;
+    moveSplit(side, qMax(share, side == 0 ? m_Share : 100 - m_Share));
+}
+
+void SplitScreenController::focusGameForInput(const SDL_Event& event)
+{
+    bool pressed = event.type == SDL_CONTROLLERBUTTONDOWN;
+    if (event.type == SDL_CONTROLLERAXISMOTION) {
+        pressed = event.caxis.value > STICK_PUSH || event.caxis.value < -STICK_PUSH;
+    }
+    int side = localSide();
+    if (!pressed || side < 0 || m_Streams[side].gameWindow == nullptr || m_Streams[side].finished) {
+        return;
+    }
+
+    // Many games ignore gamepads in the background, as when the stream was clicked. Without a
+    // gamepad of its own, the stream is played with the keyboard and mouse, which need its
+    // window to have the foreground, so it's left alone.
+    const Stream& other = m_Streams[1 - side];
+    if (other.process == nullptr || other.finished || other.gamepads.isEmpty()) {
+        return;
+    }
+    SDL_JoystickID instanceId = event.type == SDL_CONTROLLERBUTTONDOWN ? event.cbutton.which : event.caxis.which;
+    if (m_Streams[side].gamepads.contains(m_XboxGamepads->gamepadId(instanceId))) {
+        m_Streams[side].gameWindow->takeFocusFrom(other.process->processId());
+    }
+}
+
+void SplitScreenController::startLocalGame(int side)
+{
+    Stream& stream = m_Streams[side];
+
+    // Before it starts, since a game that has a gamepad open keeps it
+    hideGamepads();
+
+    if (stream.backdrop == nullptr) {
+        stream.backdrop = new SplitSideWindow(stream.half, QString("%1: %2").arg(stream.hostName, stream.appName),
+                                              m_XboxGamepads.get(), this);
+        connect(stream.backdrop, &SplitSideWindow::resumeRequested, this, [this, side] { resumeStream(side); });
+    }
+    stream.backdrop->showWaiting(tr("Starting %1...").arg(stream.appName));
+
+    delete stream.gameWindow;
+    stream.gameWindow = new LocalGameWindow(stream.localGame, stream.localArguments, this);
+    connect(stream.gameWindow, &LocalGameWindow::placed, this, [this, side] {
+        Stream& stream = m_Streams[side];
+        stream.backdrop->placeBehindWindow(stream.gameWindow->window());
+        stream.gameWindow->focus();
+        const Stream& other = m_Streams[1 - side];
+        if (other.process != nullptr && !other.finished) {
+            stream.gameWindow->keepFocusFrom(other.process->processId(), GAME_FOCUS_MS);
+        }
+    });
+    connect(stream.gameWindow, &LocalGameWindow::focusNeeded, this, [this, side] {
+        // Only the stream, which has the foreground, can give it away
+        QLocalSocket* socket = m_Streams[1 - side].socket;
+        if (socket != nullptr) {
+            sendMessage(socket, QJsonObject {
+                { "give-focus", QString::number((quintptr)m_Streams[side].gameWindow->window()) },
+            });
+        }
+    });
+    connect(stream.gameWindow, &LocalGameWindow::tooSmall, this, [this, side](const QSize& size) {
+        onLocalGameTooSmall(side, size);
+    });
+    connect(stream.gameWindow, &LocalGameWindow::ended, this, [this, side](bool started) {
+        onLocalGameEnded(side, started);
+    });
+    if (!stream.gameWindow->start(stream.half)) {
+        onLocalGameEnded(side, false);
+        return;
+    }
+
+    m_CoverTicks = 0;
+    m_CoverTimer.start();
+}
+
+void SplitScreenController::onLocalGameEnded(int side, bool started)
+{
+    Stream& stream = m_Streams[side];
+    qInfo() << "Split screen side" << side << (started ? "closed its game" : "couldn't start its game");
+    stream.finished = true;
+    HiddenGamepads::restore();
+
+    const Stream& other = m_Streams[1 - side];
+    if (!other.started || !other.finished) {
+        stream.backdrop->setEndedText(started ? tr("The game closed.") : tr("The game didn't start."),
+                                      started ? tr("Play again") : tr("Try again"),
+                                      tr("Press Start or A to play"));
+        stream.backdrop->showEnded(stream.gamepads);
+    }
+    exitIfDone();
 }
 
 void SplitScreenController::checkCovered()
@@ -507,6 +690,10 @@ void SplitScreenController::handleEvent(const SDL_Event& event)
     }
 
     switch (event.type) {
+    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_CONTROLLERAXISMOTION:
+        focusGameForInput(event);
+        break;
     case SDL_CONTROLLERDEVICEADDED:
         // Xbox controllers arrive through GameInput instead
         if (m_XboxGamepads->claimsSdlDevice(event.cdevice.which)) {
@@ -619,6 +806,7 @@ void SplitScreenController::finishSelector(bool accepted)
     for (int side = 0; side < 2; side++) {
         sendGamepads(side);
     }
+    hideGamepads();
 }
 
 void SplitScreenController::onNewConnection()
@@ -695,7 +883,12 @@ void SplitScreenController::quitOtherSide(int side)
     }
     m_QuittingAll = true;
 
-    const Stream& other = m_Streams[1 - side];
+    Stream& other = m_Streams[1 - side];
+    if (other.local) {
+        // The game plays on without us
+        other.finished = true;
+        return;
+    }
     if (!other.finished && other.socket != nullptr) {
         qInfo() << "Split screen side" << side << "quit and exited: quitting side" << 1 - side;
         sendMessage(other.socket, QJsonObject { { "quit", true } });
@@ -769,6 +962,7 @@ void SplitScreenController::assignNewGamepad(const QString& id)
             m_Streams[side].gamepads.append(id);
             sendGamepads(side);
         }
+        hideGamepads();
         return;
     }
 
@@ -788,6 +982,7 @@ void SplitScreenController::assignNewGamepad(const QString& id)
     m_Sides[id] = side;
     m_Streams[side].gamepads.append(id);
     sendGamepads(side);
+    hideGamepads();
     saveSides();
 }
 

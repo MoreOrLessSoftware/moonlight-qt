@@ -63,6 +63,9 @@ SplitSideWindow::SplitSideWindow(const QRect& bounds, const QString& label, Spli
     : QObject(parent),
       m_Bounds(bounds),
       m_Label(label),
+      m_EndedText(tr("The stream ended.")),
+      m_ButtonText(tr("Resume")),
+      m_HintText(tr("Press Start or A to resume")),
       m_Window(nullptr),
       m_Asking(false),
       m_XboxGamepads(xboxGamepads)
@@ -88,10 +91,15 @@ bool SplitSideWindow::placeBehind(qint64 streamPid)
 #ifdef Q_OS_WIN32
     StreamWindowSearch search = { (DWORD)streamPid, nullptr };
     EnumWindows(findStreamWindow, (LPARAM)&search);
-    if (search.found == nullptr) {
-        return false;
-    }
+    return search.found != nullptr && placeBehindWindow(search.found);
+#else
+    Q_UNUSED(streamPid);
+    return false;
+#endif
+}
 
+bool SplitSideWindow::createWindow()
+{
     if (m_Window == nullptr) {
         // Hidden until it's behind the stream, which it never covers
         SDL_StopTextInput();
@@ -105,23 +113,60 @@ bool SplitSideWindow::placeBehind(qint64 streamPid)
         }
         SplitScreen::markFullScreen(m_Window);
     }
+    return true;
+}
 
+bool SplitSideWindow::placeBehindWindow(void* window)
+{
+#ifdef Q_OS_WIN32
+    if (!createWindow()) {
+        return false;
+    }
     HWND hwnd = getHwnd(m_Window);
     if (hwnd == nullptr) {
         return false;
     }
-    SetWindowPos(hwnd, search.found, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    m_WaitingText.clear();
+    SetWindowPos(hwnd, (HWND)window, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     render();
     return true;
 #else
-    Q_UNUSED(streamPid);
+    Q_UNUSED(window);
     return false;
 #endif
+}
+
+bool SplitSideWindow::showWaiting(const QString& text)
+{
+#ifdef Q_OS_WIN32
+    if (!createWindow()) {
+        return false;
+    }
+    HWND hwnd = getHwnd(m_Window);
+    if (hwnd == nullptr) {
+        return false;
+    }
+    m_WaitingText = text;
+    SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    render();
+    return true;
+#else
+    Q_UNUSED(text);
+    return false;
+#endif
+}
+
+void SplitSideWindow::setEndedText(const QString& text, const QString& button, const QString& hint)
+{
+    m_EndedText = text;
+    m_ButtonText = button;
+    m_HintText = hint;
 }
 
 void SplitSideWindow::showEnded(const QStringList& gamepads)
 {
     m_Asking = true;
+    m_WaitingText.clear();
     m_GamepadIds = gamepads;
     openGamepads();
     render();
@@ -321,7 +366,7 @@ void SplitSideWindow::render()
     painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
     painter.fillRect(m_Image.rect(), k_BackgroundColor);
 
-    if (m_Asking) {
+    if (m_Asking || !m_WaitingText.isEmpty()) {
         QFont labelFont = QGuiApplication::font();
         labelFont.setPixelSize(qMax(1, qRound(LABEL_SIZE * s)));
         labelFont.setBold(true);
@@ -344,31 +389,34 @@ void SplitSideWindow::render()
 
         painter.setFont(textFont);
         painter.setPen(k_LineColor);
-        painter.drawText(QRect(0, y, width, textHeight), Qt::AlignCenter, tr("The stream ended."));
+        painter.drawText(QRect(0, y, width, textHeight), Qt::AlignCenter, m_Asking ? m_EndedText : m_WaitingText);
         y += textHeight + qRound(BUTTONS_GAP * s);
 
-        // The overlay menu's selected button, as on LaunchWindow's cards
-        QString label = tr("Resume");
-        int buttonWidth = qMax(qRound(BUTTON_MIN_WIDTH * s),
-                               buttonMetrics.horizontalAdvance(label) + qRound(2 * BUTTON_PADDING * s));
-        m_ButtonRect = QRect((width - buttonWidth) / 2, y, buttonWidth, buttonHeight);
-        qreal stroke = BUTTON_STROKE * s;
-        QPainterPath path;
-        path.addRoundedRect(QRectF(m_ButtonRect).adjusted(stroke / 2, stroke / 2, -stroke / 2, -stroke / 2),
-                            BUTTON_CORNER_RADIUS * s, BUTTON_CORNER_RADIUS * s);
-        painter.fillPath(path, QColor(0xFF, 0xFF, 0xFF, 0xC0));
-        painter.strokePath(path, QPen(Qt::white, stroke));
-        painter.setFont(buttonFont);
-        painter.setPen(Qt::black);
-        painter.drawText(m_ButtonRect, Qt::AlignCenter, label);
+        m_ButtonRect = QRect();
+        if (m_Asking) {
+            // The overlay menu's selected button, as on LaunchWindow's cards
+            QString label = m_ButtonText;
+            int buttonWidth = qMax(qRound(BUTTON_MIN_WIDTH * s),
+                                   buttonMetrics.horizontalAdvance(label) + qRound(2 * BUTTON_PADDING * s));
+            m_ButtonRect = QRect((width - buttonWidth) / 2, y, buttonWidth, buttonHeight);
+            qreal stroke = BUTTON_STROKE * s;
+            QPainterPath path;
+            path.addRoundedRect(QRectF(m_ButtonRect).adjusted(stroke / 2, stroke / 2, -stroke / 2, -stroke / 2),
+                                BUTTON_CORNER_RADIUS * s, BUTTON_CORNER_RADIUS * s);
+            painter.fillPath(path, QColor(0xFF, 0xFF, 0xFF, 0xC0));
+            painter.strokePath(path, QPen(Qt::white, stroke));
+            painter.setFont(buttonFont);
+            painter.setPen(Qt::black);
+            painter.drawText(m_ButtonRect, Qt::AlignCenter, label);
 
-        QFont hintFont = QGuiApplication::font();
-        hintFont.setPixelSize(qMax(1, qRound(HINT_SIZE * s)));
-        painter.setFont(hintFont);
-        painter.setPen(k_HintColor);
-        int hintHeight = qRound(HINT_SIZE * s * 2);
-        painter.drawText(QRect(0, height - qRound(HINT_MARGIN * s) - hintHeight, width, hintHeight),
-                         Qt::AlignCenter, tr("Press Start or A to resume"));
+            QFont hintFont = QGuiApplication::font();
+            hintFont.setPixelSize(qMax(1, qRound(HINT_SIZE * s)));
+            painter.setFont(hintFont);
+            painter.setPen(k_HintColor);
+            int hintHeight = qRound(HINT_SIZE * s * 2);
+            painter.drawText(QRect(0, height - qRound(HINT_MARGIN * s) - hintHeight, width, hintHeight),
+                             Qt::AlignCenter, m_HintText);
+        }
     }
     else {
         m_ButtonRect = QRect();

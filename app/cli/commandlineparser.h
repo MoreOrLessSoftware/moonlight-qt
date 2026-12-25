@@ -123,6 +123,13 @@ public:
     QString getHost(int side) const;
     QString getAppName(int side) const;
 
+    // Whether this side runs a game on this PC (its host is "local") rather than streaming.
+    // At most one does. Its app is then the game's name, Steam app ID or executable.
+    bool isLocal(int side) const;
+
+    // The local game's own command line arguments (--local-args)
+    QStringList getLocalArguments() const;
+
     // As given with --gamepads1/2 (IDs separated with ';'), or empty
     QString getGamepads(int side) const;
 
@@ -153,6 +160,7 @@ private:
     QStringList m_SideOptions[2];
     int m_Heights[2] = { 0, 0 };
     int m_Bitrates[2] = { 0, 0 };
+    QStringList m_LocalArguments;
 };
 
 class ListCommandLineParser

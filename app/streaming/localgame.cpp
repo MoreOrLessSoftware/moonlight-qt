@@ -1,0 +1,460 @@
+#include "localgame.h"
+
+#include "splitscreen.h"
+
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSettings>
+
+#include <algorithm>
+
+#ifdef Q_OS_WIN32
+#include <Windows.h>
+#include <TlHelp32.h>
+#endif
+
+#define TICK_MS 250
+
+// How long a game has to show a window. Steam itself may have to start and update first.
+#define START_TIMEOUT_MS 180000
+
+// How long a game can be without a window, between a launcher and the game or two of its own
+// windows: with none of its processes left, and with some
+#define EXIT_GRACE_MS 3000
+#define WINDOWLESS_TIMEOUT_MS 15000
+
+// How often a window is moved from the same place before we leave it there
+#define MAX_ATTEMPTS 8
+
+// And before we take its size to be the smallest the game has
+#define TOO_SMALL_ATTEMPTS 4
+
+// Smaller windows are splash screens and helpers
+#define MIN_WINDOW_SIZE 200
+
+// Tools that Steam lists like games
+static const QStringList k_SteamTools = {
+    "228980",   // Steamworks Common Redistributables
+    "250820",   // SteamVR
+    "367670",   // Controller Companion
+    "993090",   // Lossless Scaling
+};
+
+static QString readTextFile(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+// The values with this key in Valve's text format, in order
+static QStringList vdfValues(const QString& text, const QString& key)
+{
+    QStringList values;
+    QRegularExpression pattern("\"" + QRegularExpression::escape(key) + "\"[ \\t]+\"((?:[^\"\\\\]|\\\\.)*)\"",
+                               QRegularExpression::CaseInsensitiveOption);
+    QRegularExpressionMatchIterator it = pattern.globalMatch(text);
+    while (it.hasNext()) {
+        values.append(it.next().captured(1).replace("\\\\", "\\").replace("\\\"", "\""));
+    }
+    return values;
+}
+
+static QString steamExecutable()
+{
+#ifdef Q_OS_WIN32
+    QString path = QSettings("HKEY_CURRENT_USER\\Software\\Valve\\Steam", QSettings::NativeFormat)
+            .value("SteamExe").toString();
+    return QFile::exists(path) ? path : QString();
+#else
+    return QString();
+#endif
+}
+
+static QString nativeDir(const QString& path)
+{
+    return QDir::toNativeSeparators(QDir::cleanPath(path)) + QDir::separator();
+}
+
+QList<LocalGame> LocalGame::steamGames()
+{
+    QList<LocalGame> games;
+    QString steam = steamExecutable();
+    if (steam.isEmpty()) {
+        return games;
+    }
+
+    QString steamDir = QFileInfo(steam).absolutePath();
+    QStringList libraries = vdfValues(readTextFile(steamDir + "/steamapps/libraryfolders.vdf"), "path");
+    if (libraries.isEmpty()) {
+        libraries.append(steamDir);
+    }
+
+    QStringList ids;
+    for (const QString& library : std::as_const(libraries)) {
+        QDir dir(library + "/steamapps");
+        const QStringList manifests = dir.entryList({ "appmanifest_*.acf" }, QDir::Files);
+        for (const QString& manifest : manifests) {
+            QString text = readTextFile(dir.filePath(manifest));
+            QString appId = vdfValues(text, "appid").value(0);
+            QString name = vdfValues(text, "name").value(0);
+            QString installDir = vdfValues(text, "installdir").value(0);
+            bool installed = vdfValues(text, "StateFlags").value(0).toInt() & 4;
+            if (!installed || appId.isEmpty() || name.isEmpty() || installDir.isEmpty() ||
+                    k_SteamTools.contains(appId) || ids.contains(appId)) {
+                continue;
+            }
+            ids.append(appId);
+            games.append({ "steam:" + appId, name, nativeDir(dir.filePath("common/" + installDir)) });
+        }
+    }
+
+    std::sort(games.begin(), games.end(), [](const LocalGame& a, const LocalGame& b) {
+        return QString::localeAwareCompare(a.name, b.name) < 0;
+    });
+    return games;
+}
+
+LocalGame LocalGame::find(const QString& game)
+{
+    if (game.endsWith(".exe", Qt::CaseInsensitive)) {
+        QFileInfo info(game);
+        if (info.isAbsolute() && info.isFile()) {
+            return { QDir::toNativeSeparators(info.absoluteFilePath()), info.completeBaseName(),
+                     nativeDir(info.absolutePath()) };
+        }
+    }
+
+    const QList<LocalGame> games = steamGames();
+    for (const LocalGame& candidate : games) {
+        if (candidate.id == game || candidate.id == "steam:" + game) {
+            return candidate;
+        }
+    }
+    for (const LocalGame& candidate : games) {
+        if (candidate.name.compare(game, Qt::CaseInsensitive) == 0) {
+            return candidate;
+        }
+    }
+    return LocalGame();
+}
+
+LocalGameWindow::LocalGameWindow(const LocalGame& game, const QStringList& arguments, QObject* parent)
+    : QObject(parent),
+      m_Game(game),
+      m_Arguments(arguments),
+      m_Window(nullptr),
+      m_Placed(false),
+      m_EverPlaced(false),
+      m_Attempts(0),
+      m_OriginalStyle(0),
+      m_FocusPid(0),
+      m_FocusMs(0)
+{
+    m_Timer.setInterval(TICK_MS);
+    connect(&m_Timer, &QTimer::timeout, this, &LocalGameWindow::tick);
+}
+
+bool LocalGameWindow::start(const QRect& rect)
+{
+    m_Rect = rect;
+    m_WindowlessTime.start();
+
+    if (isRunning()) {
+        qInfo() << m_Game.name << "is already running";
+    }
+    else {
+        // Through Steam rather than its executable, for the launch options set there (which
+        // is how mod loaders are started)
+        QString program = m_Game.id;
+        QStringList arguments = m_Arguments;
+        QString workingDir = m_Game.installDir;
+        if (m_Game.id.startsWith("steam:")) {
+            program = steamExecutable();
+            arguments = QStringList { "-silent", "-applaunch", m_Game.id.mid(6) } + m_Arguments;
+            workingDir = QFileInfo(program).absolutePath();
+        }
+        qInfo() << "Starting" << m_Game.name << ":" << program << arguments;
+        if (program.isEmpty() || !QProcess::startDetached(program, arguments, workingDir)) {
+            qWarning() << "Unable to start" << m_Game.name;
+            return false;
+        }
+    }
+
+    m_Timer.start();
+    return true;
+}
+
+void LocalGameWindow::setRect(const QRect& rect)
+{
+    m_Rect = rect;
+    m_RefusedRect = QRect();
+    m_Attempts = 0;
+    if (m_Window != nullptr) {
+        fit();
+    }
+}
+
+void LocalGameWindow::keepFocusFrom(qint64 pid, int durationMs)
+{
+    m_FocusPid = pid;
+    m_FocusMs = durationMs;
+    m_FocusTime.start();
+}
+
+#ifdef Q_OS_WIN32
+
+static QRect windowRect(HWND window)
+{
+    RECT rect;
+    return GetWindowRect(window, &rect) ?
+                QRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top) : QRect();
+}
+
+static bool runsFrom(DWORD pid, const QString& dir)
+{
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (process == nullptr) {
+        return false;
+    }
+    wchar_t path[1024];
+    DWORD length = ARRAYSIZE(path);
+    bool found = QueryFullProcessImageNameW(process, 0, path, &length);
+    CloseHandle(process);
+    return found && QString::fromWCharArray(path, length).startsWith(dir, Qt::CaseInsensitive);
+}
+
+namespace {
+struct GameWindowSearch {
+    QString dir;
+    QHash<DWORD, bool> pids;        // whether each process is the game's
+    HWND best;
+    qint64 bestArea;
+};
+}
+
+static BOOL CALLBACK findGameWindow(HWND window, LPARAM param)
+{
+    auto search = (GameWindowSearch*)param;
+    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) != nullptr ||
+            (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) {
+        return TRUE;
+    }
+
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    auto it = search->pids.find(pid);
+    if (it == search->pids.end()) {
+        it = search->pids.insert(pid, runsFrom(pid, search->dir));
+    }
+    if (!*it) {
+        return TRUE;
+    }
+
+    // A console (a mod loader's) counts as its program's window
+    wchar_t className[64] = {};
+    GetClassNameW(window, className, ARRAYSIZE(className));
+    if (wcscmp(className, L"ConsoleWindowClass") == 0 || wcscmp(className, L"PseudoConsoleWindow") == 0) {
+        return TRUE;
+    }
+
+    // Minimized ones have no size to go by
+    QSize size = windowRect(window).size();
+    qint64 area = (qint64)size.width() * size.height();
+    if (!IsIconic(window) && (size.width() < MIN_WINDOW_SIZE || size.height() < MIN_WINDOW_SIZE)) {
+        return TRUE;
+    }
+    if (search->best == nullptr || area > search->bestArea) {
+        search->best = window;
+        search->bestArea = area;
+    }
+    return TRUE;
+}
+
+void* LocalGameWindow::findWindow() const
+{
+    GameWindowSearch search = { m_Game.installDir, {}, nullptr, 0 };
+    EnumWindows(findGameWindow, (LPARAM)&search);
+    return search.best;
+}
+
+bool LocalGameWindow::isRunning() const
+{
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    bool running = false;
+    PROCESSENTRY32W entry = {};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry)) {
+        running = runsFrom(entry.th32ProcessID, m_Game.installDir);
+    }
+    CloseHandle(snapshot);
+    return running;
+}
+
+void LocalGameWindow::tick()
+{
+    HWND window = (HWND)m_Window;
+    if (window != nullptr && (!IsWindow(window) || !IsWindowVisible(window))) {
+        m_Window = nullptr;
+        m_WindowlessTime.start();
+    }
+
+    if (m_Window == nullptr) {
+        void* found = findWindow();
+        if (found != nullptr) {
+            adoptWindow(found);
+        }
+        else {
+            qint64 elapsed = m_WindowlessTime.elapsed();
+            if (m_EverPlaced ? (elapsed > WINDOWLESS_TIMEOUT_MS || (elapsed > EXIT_GRACE_MS && !isRunning())) :
+                               elapsed > START_TIMEOUT_MS) {
+                m_Timer.stop();
+                emit ended(m_EverPlaced);
+            }
+            return;
+        }
+    }
+
+    fit();
+
+    if (m_FocusPid != 0) {
+        if (m_FocusTime.elapsed() > m_FocusMs) {
+            m_FocusPid = 0;
+        }
+        else {
+            takeFocusFrom(m_FocusPid);
+        }
+    }
+}
+
+void LocalGameWindow::takeFocusFrom(qint64 pid)
+{
+    DWORD foregroundPid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foregroundPid);
+    if (m_Window != nullptr && foregroundPid == (DWORD)pid) {
+        emit focusNeeded();
+    }
+}
+
+void LocalGameWindow::adoptWindow(void* window)
+{
+    m_Window = window;
+    m_Placed = false;
+    m_RefusedRect = QRect();
+    m_Attempts = 0;
+    m_OriginalStyle = GetWindowLongPtrW((HWND)window, GWL_STYLE);
+    m_OriginalRect = windowRect((HWND)window);
+
+    wchar_t title[128] = {};
+    InternalGetWindowText((HWND)window, title, ARRAYSIZE(title));
+    qInfo() << m_Game.name << "has the window" << QString::fromWCharArray(title) << "at" << m_OriginalRect;
+}
+
+void LocalGameWindow::fit()
+{
+    HWND window = (HWND)m_Window;
+    if (window == nullptr || IsIconic(window)) {
+        return;
+    }
+
+    const LONG_PTR frame = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+    QRect rect = windowRect(window);
+    bool fits = rect == m_Rect && !(style & frame) && !IsZoomed(window);
+
+    // Some games keep their own size whatever we do
+    if (!fits && rect == m_RefusedRect && m_Attempts >= MAX_ATTEMPTS) {
+        fits = true;
+    }
+
+    if (!fits) {
+        // Changing the style waits for the game, which may be busy loading
+        DWORD_PTR result;
+        if (!SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 50, &result)) {
+            return;
+        }
+
+        if (rect != m_RefusedRect) {
+            m_RefusedRect = rect;
+            m_Attempts = 0;
+        }
+        if (++m_Attempts == 1) {
+            qInfo() << "Moving" << m_Game.name << "from" << rect << "to" << m_Rect;
+        }
+        else if (m_Attempts == MAX_ATTEMPTS) {
+            qWarning() << m_Game.name << "keeps its window at" << rect;
+        }
+
+        if (IsZoomed(window)) {
+            ShowWindowAsync(window, SW_SHOWNOACTIVATE);
+        }
+        if (style & frame) {
+            SetWindowLongPtrW(window, GWL_STYLE, style & ~frame);
+        }
+        if (!SetWindowPos(window, nullptr, m_Rect.x(), m_Rect.y(), m_Rect.width(), m_Rect.height(),
+                          SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS) && m_Attempts == 1) {
+            // Access denied for a game run as administrator
+            qWarning() << "Unable to move" << m_Game.name << ":" << GetLastError();
+        }
+
+        // Last, since this can change where it goes
+        if (m_Attempts == TOO_SMALL_ATTEMPTS &&
+                (rect.width() > m_Rect.width() || rect.height() > m_Rect.height())) {
+            emit tooSmall(rect.size());
+        }
+        return;
+    }
+
+    if (!m_Placed) {
+        m_Placed = true;
+        m_EverPlaced = true;
+        SplitScreen::markWindowFullScreen(window);
+        emit placed();
+    }
+}
+
+void LocalGameWindow::focus()
+{
+    HWND window = (HWND)m_Window;
+    if (window != nullptr && GetForegroundWindow() != window) {
+        SetForegroundWindow(window);
+    }
+}
+
+void LocalGameWindow::release()
+{
+    m_Timer.stop();
+    HWND window = (HWND)m_Window;
+    m_Window = nullptr;
+    if (window == nullptr || !IsWindow(window)) {
+        return;
+    }
+
+    SplitScreen::markWindowFullScreen(window, false);
+    DWORD_PTR result;
+    if (SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 200, &result)) {
+        SetWindowLongPtrW(window, GWL_STYLE, (LONG_PTR)m_OriginalStyle);
+        SetWindowPos(window, nullptr, m_OriginalRect.x(), m_OriginalRect.y(), m_OriginalRect.width(), m_OriginalRect.height(),
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
+    }
+}
+
+#else
+
+void* LocalGameWindow::findWindow() const { return nullptr; }
+bool LocalGameWindow::isRunning() const { return false; }
+void LocalGameWindow::tick() {}
+void LocalGameWindow::adoptWindow(void*) {}
+void LocalGameWindow::fit() {}
+void LocalGameWindow::focus() {}
+void LocalGameWindow::takeFocusFrom(qint64) {}
+void LocalGameWindow::release() {}
+
+#endif

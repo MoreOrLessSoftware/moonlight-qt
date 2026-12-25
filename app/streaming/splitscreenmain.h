@@ -11,6 +11,7 @@
 #include <QTimer>
 
 #include "SDL_compat.h"
+#include "localgame.h"
 
 #include <memory>
 
@@ -28,6 +29,9 @@ class StreamingPreferences;
 // later, to show the chooser again when a stream's menu asks for it, and to end both streams
 // for quit and exit. A stream that ends leaves the other one streaming, and its half shows a
 // way to resume it (SplitSideWindow). Windows only.
+//
+// One side can run a game on this PC instead (LocalGameWindow), with the other side's gamepads
+// hidden from it (HiddenGamepads). The game outlives the split screen.
 class SplitScreenController : public QObject
 {
     Q_OBJECT
@@ -56,6 +60,12 @@ private:
     int splitSendRate() const;
     void startStreams();
     void startStream(int side);
+    void startLocalGame(int side);
+    void onLocalGameEnded(int side, bool started);
+    int localSide() const;          // the side with a local game, or -1
+    void hideGamepads();
+    void onLocalGameTooSmall(int side, const QSize& size);
+    void focusGameForInput(const SDL_Event& event);
     void checkCovered();
     void exitIfDone();
 
@@ -78,6 +88,11 @@ private:
     void saveSides();
 
     struct Stream {
+        bool local = false;         // a game on this PC, not a stream
+        LocalGame localGame;
+        QStringList localArguments;
+        LocalGameWindow* gameWindow = nullptr;
+        int minShare = 0;           // the smallest share of the display its window fits in
         QString host;
         QString hostName;           // what to show for it: its saved name, when given by UUID
         QString appName;

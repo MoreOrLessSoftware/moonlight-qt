@@ -43,7 +43,15 @@ void markFullScreen(SDL_Window* window)
     if (window == nullptr || !SDL_GetWindowWMInfo(window, &info)) {
         return;
     }
+    markWindowFullScreen(info.info.win.window);
+#else
+    Q_UNUSED(window);
+#endif
+}
 
+#ifdef Q_OS_WIN32
+void markWindowFullScreen(void* window, bool fullScreen)
+{
     ITaskbarList2* taskbar = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar));
     if (FAILED(hr)) {
@@ -51,16 +59,14 @@ void markFullScreen(SDL_Window* window)
         return;
     }
     if (SUCCEEDED(taskbar->HrInit())) {
-        hr = taskbar->MarkFullscreenWindow(info.info.win.window, TRUE);
+        hr = taskbar->MarkFullscreenWindow((HWND)window, fullScreen);
         if (FAILED(hr)) {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "MarkFullscreenWindow() failed: 0x%08lx", hr);
         }
     }
     taskbar->Release();
-#else
-    Q_UNUSED(window);
-#endif
 }
+#endif
 
 void setChild(const QRect& windowRect, int side, const QString& pipeName, const QStringList& gamepads)
 {

@@ -29,6 +29,10 @@ namespace SplitScreen
     // Tells the taskbar to stay out of the way of a window that covers only part of the
     // display, as it does for a full-screen one
     void markFullScreen(SDL_Window* window);
+#ifdef Q_OS_WIN32
+    // The same for any window (an HWND), or back again
+    void markWindowFullScreen(void* window, bool fullScreen = true);
+#endif
 
     // Set from the command line before the stream starts
     void setChild(const QRect& windowRect, int side, const QString& pipeName, const QStringList& gamepads);

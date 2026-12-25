@@ -635,8 +635,8 @@ void GamepadSelector::render()
         QRectF textRect(iconRect.right() + padding, rect.y(), rect.right() - iconRect.right() - 2 * padding, rect.height());
         QString state = card.ready ? tr("Ready") :
                         card.side >= 0 ? tr("Press Start or A when ready") :
-                                         (m_Horizontal ? tr("Push up or down to pick a host")
-                                                       : tr("Push left or right to pick a host"));
+                                         (m_Horizontal ? tr("Push up or down to pick a side")
+                                                       : tr("Push left or right to pick a side"));
         QFontMetrics nameMetrics(cardFont);
         QFontMetrics stateMetrics(stateFont);
         qreal textHeight = nameMetrics.height() + stateMetrics.height();
@@ -671,11 +671,11 @@ void GamepadSelector::render()
     hintFont.setPixelSize(qMax(1, qRound(HINT_SIZE * s)));
 
     QString status = count == 0 ? tr("No gamepads are connected. Click Start or press Enter.") :
-                                  tr("%1 of %2 gamepads ready. Both hosts start once every gamepad is ready.")
+                                  tr("%1 of %2 gamepads ready. Both sides start once every gamepad is ready.")
                                       .arg(readyCount).arg(count);
     QString hint = m_Horizontal ?
-                tr("Up or down: pick a host    Start or A: ready    B: change    Back or Esc: quit") :
-                tr("Left or right: pick a host    Start or A: ready    B: change    Back or Esc: quit");
+                tr("Up or down: pick a side    Start or A: ready    B: change    Back or Esc: quit") :
+                tr("Left or right: pick a side    Start or A: ready    B: change    Back or Esc: quit");
 
     int hintHeight = qRound(HINT_SIZE * s * 2);
     int hintTop = height - qRound(HINT_MARGIN * s) - hintHeight;

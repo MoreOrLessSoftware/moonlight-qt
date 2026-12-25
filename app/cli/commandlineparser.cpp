@@ -3,6 +3,7 @@
 #include <QCommandLineParser>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QRegularExpression>
 
 #if defined(Q_OS_WIN)
@@ -789,7 +790,11 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
         "\n"
         "Streams two apps from two hosts at once, each in half of the display, with\n"
         "the stream resolution of its half. Before the streams start, a screen asks\n"
-        "which gamepads go to which host. Other options are as for 'stream'."
+        "which gamepads go to which host. Other options are as for 'stream'.\n"
+        "\n"
+        "Either host can be 'local', to play a game installed on this PC in that half.\n"
+        "Its app is then the game's name in Steam, its Steam app ID or the path of its\n"
+        "executable."
     );
     parser.addPositionalArgument("split", "Start split-screen streams");
     parser.addPositionalArgument("host1", "First (left or top) host's name, UUID, or IP address", "<host1>");
@@ -803,7 +808,8 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     // Only ours, not passed to the streams
     static const QStringList k_SplitOptions = { "layout", "gamepads1", "gamepads2", "launch-arg1", "launch-arg2",
                                                 "skip-gamepad-selector", "height1", "height2", "fps1", "fps2",
-                                                "video-codec1", "video-codec2", "bitrate1", "bitrate2" };
+                                                "video-codec1", "video-codec2", "bitrate1", "bitrate2",
+                                                "local-args" };
     parser.addChoiceOption("layout", "the split: vertical (side by side) or horizontal (one above the other)",
                            { "vertical", "horizontal" });
     parser.addValueOption("gamepads1", "the first host's gamepads, as IDs separated with ';'");
@@ -814,6 +820,9 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     parser.addValueOption(QCommandLineOption("launch-arg2",
                                              "As --launch-arg, for the second host only. Overrides a --launch-arg of the same name.",
                                              "plugin.name=value"));
+    parser.addValueOption(QCommandLineOption("local-args",
+                                             "Command line arguments for the game on this PC, when a host is 'local'.",
+                                             "arguments"));
     parser.addFlagOption("skip-gamepad-selector", "the gamepads given (or every gamepad on the first host) without asking");
     for (int side = 1; side <= 2; side++) {
         const char* which = side == 1 ? "first" : "second";
@@ -849,8 +858,10 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
         m_AppNames[i] = posArgs.at(2 + i * 2);
     }
     if (QString::compare(m_Hosts[0], m_Hosts[1], Qt::CaseInsensitive) == 0) {
-        parser.showError("The two hosts must be different: a host streams one session at a time");
+        parser.showError(isLocal(0) ? "Only one side can be 'local'" :
+                                      "The two hosts must be different: a host streams one session at a time");
     }
+    m_LocalArguments = QProcess::splitCommand(parser.value("local-args"));
 
     if (parser.isSet("layout")) {
         m_Horizontal = parser.getChoiceOptionValue("layout").compare("horizontal", Qt::CaseInsensitive) == 0;
@@ -950,7 +961,7 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     // The settings the streams start from, with these options, to pass on what they
     // can't work out alone (the bitrate, which would otherwise follow the resolution).
     // Each side's launch arguments are only there to be checked before anything starts.
-    QStringList streamArgs = { args.value(0), "stream", m_Hosts[0], m_AppNames[0] };
+    QStringList streamArgs = { args.value(0), "stream", m_Hosts[isLocal(0) ? 1 : 0], m_AppNames[isLocal(0) ? 1 : 0] };
     streamArgs.append(m_StreamOptions);
     streamArgs.append(m_LaunchArgOptions[0]);
     streamArgs.append(m_LaunchArgOptions[1]);
@@ -965,6 +976,16 @@ QString SplitCommandLineParser::getHost(int side) const
 QString SplitCommandLineParser::getAppName(int side) const
 {
     return m_AppNames[side];
+}
+
+bool SplitCommandLineParser::isLocal(int side) const
+{
+    return m_Hosts[side].compare("local", Qt::CaseInsensitive) == 0;
+}
+
+QStringList SplitCommandLineParser::getLocalArguments() const
+{
+    return m_LocalArguments;
 }
 
 QString SplitCommandLineParser::getGamepads(int side) const

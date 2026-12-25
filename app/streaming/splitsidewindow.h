@@ -16,6 +16,9 @@ class SplitXboxGamepads;
 // button for the side's own gamepads (A or Start), the keyboard and the mouse. Drawn with
 // GDI like LaunchWindow. Windows only.
 //
+// For a side that runs a local game, it's behind the game's window instead. It says the game
+// is starting until then, and offers to play again once it has closed.
+//
 // It doesn't pump SDL's events: its owner passes them to handleEvent().
 class SplitSideWindow : public QObject
 {
@@ -28,6 +31,15 @@ public:
 
     // Puts the (blank) window just behind the stream process's window
     bool placeBehind(qint64 streamPid);
+
+    // Puts it just behind this window (an HWND)
+    bool placeBehindWindow(void* window);
+
+    // Shows the window over the desktop with this text, while there's nothing in front of it
+    bool showWaiting(const QString& text);
+
+    // What it says once its side has ended, for one that isn't a stream
+    void setEndedText(const QString& text, const QString& button, const QString& hint);
 
     // The stream ended: shows Resume, answering to these gamepads
     void showEnded(const QStringList& gamepads);
@@ -50,6 +62,7 @@ signals:
     void resumeRequested();
 
 private:
+    bool createWindow();
     void openGamepads();
     void closeGamepads();
     bool isOurGamepad(SDL_JoystickID instanceId) const;
@@ -59,6 +72,10 @@ private:
 
     QRect m_Bounds;
     QString m_Label;
+    QString m_WaitingText;          // shown while not empty
+    QString m_EndedText;
+    QString m_ButtonText;
+    QString m_HintText;
     SDL_Window* m_Window;
     bool m_Asking;
     QStringList m_GamepadIds;

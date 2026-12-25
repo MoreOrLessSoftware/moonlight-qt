@@ -1,0 +1,97 @@
+#pragma once
+
+#include <QElapsedTimer>
+#include <QList>
+#include <QObject>
+#include <QRect>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+
+// A game installed on this PC, for a split screen side that runs one rather than streaming
+struct LocalGame
+{
+    QString id;             // "steam:<appid>", or the executable's path
+    QString name;
+    QString installDir;     // native, with a trailing separator: its processes run from here
+
+    bool isValid() const { return !id.isEmpty(); }
+
+    // The installed Steam games (from every library folder), by name
+    static QList<LocalGame> steamGames();
+
+    // A game by ID, Steam app ID, name (in any case) or executable path. Invalid if there's
+    // none.
+    static LocalGame find(const QString& game);
+};
+
+// Runs a local game in part of the display: starts it (or takes it over if it's already
+// running), finds its window, takes off its frame and keeps it where it belongs, since games
+// put their windows back at their own size when they load. Windows only.
+class LocalGameWindow : public QObject
+{
+    Q_OBJECT
+
+public:
+    LocalGameWindow(const LocalGame& game, const QStringList& arguments, QObject* parent = nullptr);
+
+    // rect: where its window goes, in pixels
+    bool start(const QRect& rect);
+    void setRect(const QRect& rect);
+
+    // Its window (an HWND), or null while it has none
+    void* window() const { return m_Window; }
+
+    // Gives it the foreground, which many games need to read gamepads. Windows only lets us
+    // while we have it ourselves.
+    void focus();
+
+    // For this long, takes the foreground back whenever this process's windows take it (a
+    // stream's do as they come up)
+    void keepFocusFrom(qint64 pid, int durationMs);
+
+    // Gives it the foreground if this process has it, or asks for that with focusNeeded()
+    void takeFocusFrom(qint64 pid);
+
+    // Leaves it running on its own, with its window as it was
+    void release();
+
+signals:
+    // A window of its is in place (again, if the game made a new one)
+    void placed();
+
+    // It keeps its window larger than asked, at this size
+    void tooSmall(const QSize& size);
+
+    // The process that has the foreground has to give it to window()
+    void focusNeeded();
+
+    // It exited, or never showed a window
+    void ended(bool started);
+
+private:
+    void tick();
+    void adoptWindow(void* window);
+    void fit();
+    void* findWindow() const;
+    bool isRunning() const;
+
+    LocalGame m_Game;
+    QStringList m_Arguments;
+    QRect m_Rect;
+    QTimer m_Timer;
+
+    void* m_Window;
+    bool m_Placed;                  // placed() was sent for m_Window
+    bool m_EverPlaced;
+    QRect m_RefusedRect;            // where the window stays however often it's moved
+    int m_Attempts;                 // how often it was moved from there
+    QElapsedTimer m_WindowlessTime; // since it last had a window
+
+    qint64 m_OriginalStyle;
+    QRect m_OriginalRect;
+
+    qint64 m_FocusPid;
+    int m_FocusMs;
+    QElapsedTimer m_FocusTime;
+};

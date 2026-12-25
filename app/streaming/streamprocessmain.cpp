@@ -410,6 +410,21 @@ void StreamProcessController::requestSplitScreenChooser()
 
 void StreamProcessController::onSplitScreenMessage(const QJsonObject& message)
 {
+#ifdef Q_OS_WIN32
+    // The local game on the other side wants the foreground, which Windows only lets the
+    // process that has it give away
+    if (message.contains("give-focus")) {
+        HWND window = (HWND)(quintptr)message.value("give-focus").toString().toULongLong();
+        DWORD pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        if (pid == GetCurrentProcessId() && IsWindow(window)) {
+            bool given = SetForegroundWindow(window);
+            qInfo() << "Split screen: gave the foreground to the local game:" << given;
+        }
+        return;
+    }
+#endif
+
     if (message.contains("gamepads")) {
         QStringList gamepads;
         for (const QJsonValue& id : message.value("gamepads").toArray()) {
