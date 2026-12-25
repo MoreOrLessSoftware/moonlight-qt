@@ -66,7 +66,7 @@ Before the streams start, a full-screen chooser shows a card for each connected 
 
 Pressing any button lights up that gamepad's card and gives it a short rumble, so each player can tell which card is theirs. Cards keep their row, so they don't move about when another one changes side.
 
-Both hosts start together once every connected gamepad has a side and is confirmed. **Enter** starts them straight away, whatever the gamepads say. **Back** (View / Select), **Esc** or the **Quit** button in the top right corner leaves without streaming.
+Both hosts start together once every connected gamepad has a side and is confirmed. **Start** (the green button above the instructions) or **Enter** starts them straight away, whatever the gamepads say. **Back** (View / Select), **Esc** or the **Quit** button in the top right corner leaves without streaming.
 
 The chooser remembers each gamepad's side for next time, so they're already where they were when it opens.
 

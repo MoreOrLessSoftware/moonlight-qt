@@ -32,6 +32,9 @@
 #define QUIT_MARGIN 16
 #define QUIT_HEIGHT 32
 #define QUIT_TEXT_SIZE 12
+#define START_HEIGHT 44
+#define START_TEXT_SIZE 16
+#define START_GAP 16
 
 // How long a card stays lit after a button press
 #define FLASH_MS 250
@@ -56,6 +59,7 @@ GamepadSelector::GamepadSelector(const QRect& bounds, bool horizontal, const QSt
       m_Window(nullptr),
       m_GamepadsOpen(false),
       m_QuitHovered(false),
+      m_StartHovered(false),
       m_NeedsRender(true)
 {
     m_Labels[0] = label0;
@@ -324,13 +328,23 @@ bool GamepadSelector::handleEvent(const SDL_Event& event)
             m_QuitHovered = hovered;
             m_NeedsRender = true;
         }
+        hovered = m_StartRect.contains(event.motion.x, event.motion.y);
+        if (hovered != m_StartHovered) {
+            m_StartHovered = hovered;
+            m_NeedsRender = true;
+        }
         return true;
     }
 
     case SDL_MOUSEBUTTONUP:
-        if (m_GamepadsOpen && event.button.button == SDL_BUTTON_LEFT &&
-                m_QuitRect.contains(event.button.x, event.button.y)) {
-            emit canceled();
+        if (m_GamepadsOpen && event.button.button == SDL_BUTTON_LEFT) {
+            if (m_QuitRect.contains(event.button.x, event.button.y)) {
+                emit canceled();
+            }
+            // As Enter: both start, whatever the gamepads say
+            else if (m_StartRect.contains(event.button.x, event.button.y)) {
+                emit accepted();
+            }
         }
         return true;
 
@@ -629,7 +643,7 @@ void GamepadSelector::render()
     QFont hintFont = QGuiApplication::font();
     hintFont.setPixelSize(qMax(1, qRound(HINT_SIZE * s)));
 
-    QString status = count == 0 ? tr("No gamepads are connected. Press Enter to start.") :
+    QString status = count == 0 ? tr("No gamepads are connected. Click Start or press Enter.") :
                                   tr("%1 of %2 gamepads ready. Both hosts start once every gamepad is ready.")
                                       .arg(readyCount).arg(count);
     QString hint = m_Horizontal ?
@@ -645,6 +659,30 @@ void GamepadSelector::render()
     painter.setFont(hintFont);
     painter.setPen(k_CaptionColor);
     painter.drawText(QRect(0, hintTop, width, hintHeight), Qt::AlignCenter, hint);
+
+    // The Start button, centered above them
+    QFont startFont = QGuiApplication::font();
+    startFont.setPixelSize(qMax(1, qRound(START_TEXT_SIZE * s)));
+    startFont.setBold(true);
+    QString startText = tr("Start");
+    int startHeight = qRound(START_HEIGHT * s);
+    int startWidth = QFontMetrics(startFont).horizontalAdvance(startText) + startHeight * 2;
+    m_StartRect = QRect((width - startWidth) / 2, hintTop - statusHeight - qRound(START_GAP * s) - startHeight,
+                        startWidth, startHeight);
+    {
+        QPainterPath path;
+        path.addRoundedRect(QRectF(m_StartRect), startHeight / 2.0, startHeight / 2.0);
+        painter.fillPath(path, m_StartHovered ? QColor(0x43, 0xa0, 0x47) : QColor(0x38, 0x8e, 0x3c));
+
+        QFont iconFont(MaterialSymbols::family());
+        iconFont.setPixelSize(qMax(1, qRound(START_TEXT_SIZE * s * 1.6)));
+        painter.setFont(iconFont);
+        painter.setPen(Qt::white);
+        painter.drawText(QRect(m_StartRect.x() + startHeight / 3, m_StartRect.y(), startHeight, startHeight),
+                         Qt::AlignCenter, MaterialSymbols::glyph("play_arrow"));
+        painter.setFont(startFont);
+        painter.drawText(m_StartRect.adjusted(startHeight, 0, -startHeight / 2, 0), Qt::AlignCenter, startText);
+    }
 }
 
 void GamepadSelector::blit()
