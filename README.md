@@ -22,7 +22,7 @@ An in-stream menu, drawn over the stream without interrupting it.
 
 ### Launch Arguments
 
-`--launch-arg <plugin>.<name>=<value>` passes an argument to one of the [plugins](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/plugins.md) of a MoreOrLessSoftware Sunshine host as the stream starts, such as which game to run: `moonlight stream <host> Desktop --launch-arg playnite.game=Tinykin`. It can be given more than once. If the host is already running the app with other arguments, Moonlight asks to quit it first.
+`--launch-arg <plugin>.<name>=<value>` passes an argument to one of the [plugins](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/plugins.md) of a MoreOrLessSoftware Sunshine host as the stream starts, such as which game to run: `moonlight stream <host> Desktop --launch-arg playnite.game=Tinykin`. It can be given more than once. If the host is already running the app with other arguments, Moonlight asks to quit it first. In a [split screen](docs/split_screen.md#starting-a-split-screen), `--launch-arg1` and `--launch-arg2` are for one host each.
 
 ### Video Presets
 

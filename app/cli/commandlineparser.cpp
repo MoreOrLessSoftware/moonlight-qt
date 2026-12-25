@@ -778,11 +778,18 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     streamParser.addOptions(parser);
 
     // Only ours, not passed to the streams
-    static const QStringList k_SplitOptions = { "layout", "gamepads1", "gamepads2", "skip-gamepad-selector" };
+    static const QStringList k_SplitOptions = { "layout", "gamepads1", "gamepads2", "launch-arg1", "launch-arg2",
+                                                "skip-gamepad-selector" };
     parser.addChoiceOption("layout", "the split: vertical (side by side) or horizontal (one above the other)",
                            { "vertical", "horizontal" });
     parser.addValueOption("gamepads1", "the first host's gamepads, as IDs separated with ';'");
     parser.addValueOption("gamepads2", "the second host's gamepads, as IDs separated with ';'");
+    parser.addValueOption(QCommandLineOption("launch-arg1",
+                                             "As --launch-arg, for the first host only. Overrides a --launch-arg of the same name.",
+                                             "plugin.name=value"));
+    parser.addValueOption(QCommandLineOption("launch-arg2",
+                                             "As --launch-arg, for the second host only. Overrides a --launch-arg of the same name.",
+                                             "plugin.name=value"));
     parser.addFlagOption("skip-gamepad-selector", "the gamepads given (or every gamepad on the first host) without asking");
 
     if (!parser.parse(args)) {
@@ -810,6 +817,12 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     m_Gamepads[0] = parser.value("gamepads1");
     m_Gamepads[1] = parser.value("gamepads2");
     m_SkipGamepadSelector = parser.isSet("skip-gamepad-selector");
+    for (int side = 0; side < 2; side++) {
+        const QStringList launchArgs = parser.values(side == 0 ? "launch-arg1" : "launch-arg2");
+        for (const QString& launchArg : launchArgs) {
+            m_LaunchArgOptions[side] << "--launch-arg" << launchArg;
+        }
+    }
 
     if (parser.isSet("display-origin")) {
         QStringList origin = parser.value("display-origin").split(',');
@@ -860,9 +873,12 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     }
 
     // The settings the streams start from, with these options, to pass on what they
-    // can't work out alone (the bitrate, which would otherwise follow the resolution)
+    // can't work out alone (the bitrate, which would otherwise follow the resolution).
+    // Each side's launch arguments are only there to be checked before anything starts.
     QStringList streamArgs = { args.value(0), "stream", m_Hosts[0], m_AppNames[0] };
     streamArgs.append(m_StreamOptions);
+    streamArgs.append(m_LaunchArgOptions[0]);
+    streamArgs.append(m_LaunchArgOptions[1]);
     streamParser.parse(streamArgs, preferences);
 }
 
@@ -897,9 +913,9 @@ bool SplitCommandLineParser::getDisplayOrigin(QPoint* origin) const
     return m_HasDisplayOrigin;
 }
 
-QStringList SplitCommandLineParser::getStreamOptions() const
+QStringList SplitCommandLineParser::getStreamOptions(int side) const
 {
-    return m_StreamOptions;
+    return m_StreamOptions + m_LaunchArgOptions[side];
 }
 
 ListCommandLineParser::ListCommandLineParser()

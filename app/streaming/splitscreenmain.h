@@ -70,6 +70,7 @@ private:
     struct Stream {
         QString host;
         QString appName;
+        QStringList options;        // the stream options, with its own launch arguments
         QRect half;                 // its half of the display, in SDL's display coordinates
         QRect windowRect;           // the stream's window in it
         QSize streamSize;           // the stream's resolution: its window's when it started
@@ -84,7 +85,6 @@ private:
     };
 
     StreamingPreferences* m_Preferences;
-    QStringList m_StreamOptions;
     bool m_Horizontal;
     bool m_SkipSelector;
     int m_DisplayIndex;

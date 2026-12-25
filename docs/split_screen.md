@@ -21,6 +21,7 @@ The first host goes on the left (or the top), the second on the right (or the bo
 | `--layout vertical` | Side by side (the default) |
 | `--layout horizontal` | One above the other |
 | `--gamepads1 <ids>`, `--gamepads2 <ids>` | Each host's gamepads, as IDs separated with `;`. Skips the gamepad chooser. The IDs are in the log (`Split screen gamepad: <name> (<id>)`). |
+| `--launch-arg1 <plugin>.<name>=<value>`, `--launch-arg2 ...` | A [launch argument](../README.md#launch-arguments) for one host only, such as each player's own game. Can be given more than once, and overrides a `--launch-arg` of the same name, which goes to both hosts. |
 | `--skip-gamepad-selector` | Starts without the chooser: the gamepads given, or every gamepad on the first host |
 | `--display-origin <x>,<y>` | The display to use, by its top left corner (the first display otherwise) |
 
@@ -30,6 +31,12 @@ For example, two hosts on a 1 Gbps client network:
 
 ```
 Moonlight.exe split nr200 "Virtual Display" ryzen "Virtual Display" --bitrate 200000 --fps 100 --video-send-rate 600 --video-fec 10
+```
+
+To start a different game on each host with Sunshine's Playnite plugin:
+
+```
+Moonlight.exe split nr200 "Virtual Display" ryzen "Virtual Display" --launch-arg1 playnite.game=Tinykin --launch-arg2 playnite.game=Hades
 ```
 
 ## Choosing Gamepads

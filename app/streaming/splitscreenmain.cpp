@@ -46,7 +46,6 @@ int SplitScreenController::run(QGuiApplication& app)
 
 SplitScreenController::SplitScreenController(StreamingPreferences* preferences, const SplitCommandLineParser& parser)
     : m_Preferences(preferences),
-      m_StreamOptions(parser.getStreamOptions()),
       m_Horizontal(parser.isHorizontal()),
       m_SkipSelector(parser.skipGamepadSelector()),
       m_DisplayIndex(0),
@@ -60,6 +59,7 @@ SplitScreenController::SplitScreenController(StreamingPreferences* preferences, 
     for (int side = 0; side < 2; side++) {
         m_Streams[side].host = parser.getHost(side);
         m_Streams[side].appName = parser.getAppName(side);
+        m_Streams[side].options = parser.getStreamOptions(side);
         m_Streams[side].gamepads = SplitScreen::parseGamepadList(parser.getGamepads(side));
     }
 
@@ -269,7 +269,7 @@ QStringList SplitScreenController::streamArguments(int side) const
     const QRect& rect = stream.windowRect;
 
     QStringList args = { "stream", stream.host, stream.appName };
-    args.append(m_StreamOptions);
+    args.append(stream.options);
 
     // What makes it one side of the split. The bitrate is the one the settings and options
     // chose for the full display, since it would otherwise follow the smaller resolution.

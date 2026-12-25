@@ -130,8 +130,9 @@ public:
     bool skipGamepadSelector() const;
     bool getDisplayOrigin(QPoint* origin) const;
 
-    // The stream options to pass on to both streams
-    QStringList getStreamOptions() const;
+    // The stream options to pass on to a side's stream: those for both, then its own launch
+    // arguments, which override the ones for both
+    QStringList getStreamOptions(int side) const;
 
 private:
     QString m_Hosts[2];
@@ -142,6 +143,7 @@ private:
     QPoint m_DisplayOrigin;
     bool m_HasDisplayOrigin = false;
     QStringList m_StreamOptions;
+    QStringList m_LaunchArgOptions[2];
 };
 
 class ListCommandLineParser
