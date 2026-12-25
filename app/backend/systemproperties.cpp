@@ -174,6 +174,21 @@ int SystemProperties::getRefreshRate(int displayIndex)
     return monitorRefreshRates.value(displayIndex);
 }
 
+double SystemProperties::getExactRefreshRate(int x, int y)
+{
+    for (int i = 0; i < monitorOrigins.size(); i++) {
+        if (monitorOrigins[i] == QPoint(x, y)) {
+            return monitorExactRefreshRates.value(i);
+        }
+    }
+    return monitorExactRefreshRates.value(0);
+}
+
+double SystemProperties::getExactFrameRate(int x, int y, int fps)
+{
+    return StreamUtils::getExactFrameRateForFps(getExactRefreshRate(x, y), fps);
+}
+
 void SystemProperties::startAsyncLoad()
 {
     if (systemPropertyQueryThread) {
@@ -238,6 +253,8 @@ void SystemProperties::refreshDisplays()
     monitorNativeResolutions.clear();
     monitorSafeAreaResolutions.clear();
     monitorRefreshRates.clear();
+    monitorOrigins.clear();
+    monitorExactRefreshRates.clear();
 
     SDL_DisplayMode bestMode;
     for (int displayIndex = 0; displayIndex < SDL_GetNumVideoDisplays(); displayIndex++) {
@@ -282,6 +299,13 @@ void SystemProperties::refreshDisplays()
             }
             else {
                 monitorRefreshRates.append(bestMode.refresh_rate);
+            }
+
+            // The current mode's rate, as exactly as it's known, for the exact frame rate setting
+            SDL_Rect bounds;
+            if (SDL_GetDisplayBounds(displayIndex, &bounds) == 0) {
+                monitorOrigins.append(QPoint(bounds.x, bounds.y));
+                monitorExactRefreshRates.append(StreamUtils::getExactDisplayRefreshRate(displayIndex));
             }
         }
     }

@@ -2556,6 +2556,78 @@ Item {
                         anchors.fill: parent
                         spacing: 5
 
+                        Row {
+                            width: parent.width
+                            spacing: 0
+
+                            CheckBox {
+                                id: exactFrameRateCheck
+                                hoverEnabled: true
+
+                                // The stream goes on the display this window is on. Depends on the FPS,
+                                // and on the combo box, which is filled once the displays are known.
+                                property int fps: fpsComboBox.currentIndex >= 0 ? StreamingPreferences.fps : 0
+                                property real displayRate: SystemProperties.getExactRefreshRate(Screen.virtualX, Screen.virtualY)
+                                property real exactRate: SystemProperties.getExactFrameRate(Screen.virtualX, Screen.virtualY, fps)
+                                property bool active: checked && exactRate > 0
+
+                                // The rate it asks for, or why it isn't active, after the label in smaller text
+                                property string statusNote: {
+                                    if (!checked) {
+                                        return ""
+                                    }
+                                    else if (active) {
+                                        return qsTr("(active: %1 Hz)").arg(exactRate.toFixed(2))
+                                    }
+                                    else if (displayRate > 0) {
+                                        return qsTr("(not active at %1 FPS on %2 Hz)").arg(fps).arg(displayRate.toFixed(2))
+                                    }
+                                    return qsTr("(not active)")
+                                }
+
+                                text: qsTr("Match the display's exact refresh rate")
+                                Accessible.name: qsTr("Match the display's exact refresh rate") + (statusNote ? " " + statusNote : "")
+                                font.pointSize: 12
+                                checked: StreamingPreferences.autoExactFps
+                                onCheckedChanged: {
+                                    StreamingPreferences.autoExactFps = checked
+                                }
+
+                                ToolTip.delay: 1000
+                                ToolTip.timeout: 10000
+                                ToolTip.visible: hovered
+                                ToolTip.text: {
+                                    var text = qsTr("Asks the host for the display's exact refresh rate, such as 119.88 Hz on a \"120 Hz\" display, or a whole fraction of it, allowing for the host's clock. " +
+                                                    "Without VRR, a stream at a slightly different rate skips or repeats a frame every few seconds. " +
+                                                    "Most accurate on MoreOrLessSoftware Sunshine.")
+                                    if (exactRate > 0) {
+                                        text += "\n\n" + qsTr("On this display, it asks for %1 FPS.").arg(exactRate.toFixed(4))
+                                    }
+                                    else if (displayRate > 0) {
+                                        text += "\n\n" + qsTr("Not active: the FPS isn't near the display's refresh rate or a whole fraction of it.")
+                                    }
+                                    else {
+                                        text += "\n\n" + qsTr("Not active: this display's refresh rate isn't known.")
+                                    }
+                                    return text
+                                }
+                            }
+
+                            // Smaller, beside the checkbox; clicking it toggles the checkbox too
+                            Label {
+                                anchors.verticalCenter: exactFrameRateCheck.verticalCenter
+                                visible: text !== ""
+                                text: exactFrameRateCheck.statusNote
+                                font.pointSize: 9
+                                opacity: 0.8
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: exactFrameRateCheck.toggle()
+                                }
+                            }
+                        }
+
                         Label {
                             width: parent.width
                             id: resVDSTitle

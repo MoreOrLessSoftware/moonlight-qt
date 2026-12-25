@@ -30,6 +30,12 @@ public:
     static
     double getExactDisplayRefreshRate(int displayIndex);
 
+    // The exact rate on our clock for a stream at fps on a display refreshing at refreshHz:
+    // the refresh rate, or a whole fraction of it near the FPS (50 FPS on a 100 Hz display),
+    // or 0 if the FPS isn't near one
+    static
+    double getExactFrameRateForFps(double refreshHz, int fps);
+
     static
     bool hasFastAes();
 

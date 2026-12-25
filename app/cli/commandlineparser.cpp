@@ -470,7 +470,7 @@ void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
     parser.addValueOption("resolution", "custom <width>x<height> resolution");
     parser.addToggleOption("vsync", "V-Sync");
     parser.addValueOption("fps", "FPS, or an exact rate such as 99.98 to ask the host for");
-    parser.addFlagOption("fps-auto", "ask the host for the display's exact refresh rate, allowing for the host's clock: as the FPS too without --fps, or a whole fraction of it near --fps");
+    parser.addToggleOption("fps-auto", "the display's exact refresh rate, asked of the host and allowing for its clock (as the FPS too without --fps, or a whole fraction of it near --fps)");
     parser.addValueOption("bitrate", "bitrate in Kbps");
     parser.addValueOption("video-send-rate", "the rate in Mbps the host sends video at (0 for the host's own)");
     parser.addValueOption("video-fec", "the percentage of video error correction (-1 for the host's own)");
@@ -580,13 +580,18 @@ void StreamCommandLineParser::applyOptions(CommandLineParser& parser, StreamingP
         }
     }
 
-    // Resolve --fps-auto option
-    if (parser.isSet("fps-auto")) {
+    // Resolve --fps-auto option, which overrides the setting. With the setting on, a decimal
+    // --fps still wins.
+    int fpsAuto = parser.getToggleOptionState("fps-auto");
+    if (fpsAuto == 1) {
         if (preferences->exactFps > 0) {
             parser.showError("--fps-auto can't be used with a decimal --fps");
         }
         preferences->autoExactFps = true;
         preferences->fpsFromDisplay = !parser.isSet("fps");
+    }
+    else if (fpsAuto == 0) {
+        preferences->autoExactFps = false;
     }
 
     // Resolve --packet-size option

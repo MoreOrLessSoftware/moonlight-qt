@@ -262,6 +262,19 @@ double StreamUtils::getExactDisplayRefreshRate(int displayIndex)
     return 0;
 }
 
+double StreamUtils::getExactFrameRateForFps(double refreshHz, int fps)
+{
+    if (refreshHz <= 0 || fps <= 0) {
+        return 0;
+    }
+    long vsyncsPerFrame = lround(refreshHz / fps);
+    if (vsyncsPerFrame < 1) {
+        return 0;
+    }
+    double rate = refreshHz / vsyncsPerFrame;
+    return qAbs(rate - fps) <= fps * 0.02 ? rate : 0;
+}
+
 bool StreamUtils::hasFastAes()
 {
 #ifndef __has_builtin

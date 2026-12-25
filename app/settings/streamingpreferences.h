@@ -198,6 +198,7 @@ public:
     Q_PROPERTY(int pacingSmoothingPercent MEMBER pacingSmoothingPercent NOTIFY pacingSmoothingPercentChanged)
     Q_PROPERTY(int pacingArrivalPercentile MEMBER pacingArrivalPercentile NOTIFY pacingArrivalPercentileChanged)
     Q_PROPERTY(int fecPercentage MEMBER fecPercentage NOTIFY fecPercentageChanged)
+    Q_PROPERTY(bool autoExactFps MEMBER autoExactFps NOTIFY autoExactFpsChanged)
     Q_PROPERTY(int videoSendRateMbps MEMBER videoSendRateMbps NOTIFY videoSendRateMbpsChanged)
     Q_PROPERTY(bool connectionWarnings MEMBER connectionWarnings NOTIFY connectionWarningsChanged)
     Q_PROPERTY(bool configurationWarnings MEMBER configurationWarnings NOTIFY configurationWarningsChanged)
@@ -279,11 +280,13 @@ public:
     int fecPercentage;
     // Rate in Mbps to ask Sunshine to send each video frame's packets at, or 0 for the host's setting
     int videoSendRateMbps;
-    // From the command line only, and never saved: the exact frame rate in Hz to ask the host
-    // for (--fps 99.98), or 0 for none, and whether to ask for the display's exact refresh rate
-    // instead (--fps-auto), with the FPS also from the display when --fps isn't given
-    double exactFps;
+    // Whether to ask the host for the display's exact refresh rate, or a whole fraction of it
+    // near the FPS (the "Match the display's exact refresh rate" setting, or --fps-auto)
     bool autoExactFps;
+    // From the command line only, and never saved: the exact frame rate in Hz to ask the host
+    // for (--fps 99.98), or 0 for none, and whether the FPS comes from the display (--fps-auto
+    // without --fps)
+    double exactFps;
     bool fpsFromDisplay;
     bool connectionWarnings;
     bool configurationWarnings;
@@ -360,6 +363,7 @@ signals:
     void pacingSmoothingPercentChanged();
     void pacingArrivalPercentileChanged();
     void fecPercentageChanged();
+    void autoExactFpsChanged();
     void videoSendRateMbpsChanged();
     void connectionWarningsChanged();
     void configurationWarningsChanged();

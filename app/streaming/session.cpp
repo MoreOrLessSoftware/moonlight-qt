@@ -1576,14 +1576,13 @@ double Session::getExactFrameRate()
                     m_StreamConfig.fps);
     }
     int fps = m_StreamConfig.fps;
-    long vsyncsPerFrame = (refreshHz > 0 && fps > 0) ? lround(refreshHz / fps) : 0;
-    if (vsyncsPerFrame < 1 || qAbs(refreshHz / vsyncsPerFrame - fps) > fps * 0.02) {
+    double rate = StreamUtils::getExactFrameRateForFps(refreshHz, fps);
+    if (rate <= 0) {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Not asking the host for an exact frame rate: %d FPS isn't near the display's %.4f Hz or a whole fraction of it",
                     fps, refreshHz);
         return 0;
     }
-    double rate = refreshHz / vsyncsPerFrame;
 
     // The host paces frames on its own clock, which runs tens of ppm or more off ours, so undo
     // that as it was measured over the host's last stream

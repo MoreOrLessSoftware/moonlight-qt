@@ -38,6 +38,10 @@ public:
     Q_INVOKABLE QRect getNativeResolution(int displayIndex);
     Q_INVOKABLE QRect getSafeAreaResolution(int displayIndex);
     Q_INVOKABLE int getRefreshRate(int displayIndex);
+    // The display whose top left corner is at (x, y), or the first: its exact refresh rate,
+    // and the exact rate a stream at fps would ask the host for on it (0 if none)
+    Q_INVOKABLE double getExactRefreshRate(int x, int y);
+    Q_INVOKABLE double getExactFrameRate(int x, int y, int fps);
 
     Q_INVOKABLE void startAsyncLoad();
     Q_INVOKABLE void waitForAsyncLoad();
@@ -80,5 +84,7 @@ private:
     QList<QRect> monitorNativeResolutions;
     QList<QRect> monitorSafeAreaResolutions;
     QList<int> monitorRefreshRates;
+    QList<QPoint> monitorOrigins;
+    QList<double> monitorExactRefreshRates;
 };
 
