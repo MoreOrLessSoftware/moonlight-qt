@@ -25,4 +25,7 @@ public:
     // The heights a side can stream at, from lowest to highest: the ones in the resolution
     // list in the settings (the usual ones, the displays' and any custom ones) and the half's own
     Q_INVOKABLE QVariantList getHeights(int x, int y, bool horizontal) const;
+
+    // This executable, which takes the split command, as a native path
+    Q_INVOKABLE QString getProgramPath() const;
 };

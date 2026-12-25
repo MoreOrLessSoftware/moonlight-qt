@@ -1,5 +1,6 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
+import QtQuick.Controls.Material 2.2
 import QtQuick.Layouts 1.3
 import QtQuick.Window 2.2
 import QtQml 2.15
@@ -31,6 +32,16 @@ Flickable {
     property string startError: ""
 
     readonly property bool ready: side0.status === "" && side1.status === ""
+
+    readonly property bool anyHostAvailable: {
+        for (var i = 0; i < hostInfo.count; i++) {
+            var host = hostInfo.objectAt(i)
+            if (host && host.online && host.paired) {
+                return true
+            }
+        }
+        return false
+    }
 
     // The CLI's names for the codecs
     readonly property var codecs: [
@@ -120,20 +131,19 @@ Flickable {
         return side === 0 ? saved0 : saved1
     }
 
-    function startSplit()
+    // The split command's arguments after "split", with each host by UUID, or by name to
+    // show (a name is easier to read, and the command line takes either)
+    function splitArguments(byName)
     {
-        startError = ""
-        if (!ready) {
-            return
-        }
-
         var sides = [side0, side1]
-        var args = [side0.uuid, side0.appName, side1.uuid, side1.appName,
-                    "--layout", horizontal ? "horizontal" : "vertical"]
-        var savedSides = []
+        var args = []
         for (var i = 0; i < 2; i++) {
-            var panel = sides[i]
-            var n = i + 1
+            args.push(byName && sides[i].host !== null ? sides[i].host.name : sides[i].uuid, sides[i].appName)
+        }
+        args.push("--layout", horizontal ? "horizontal" : "vertical")
+        for (var j = 0; j < 2; j++) {
+            var panel = sides[j]
+            var n = j + 1
             if (panel.streamHeight > 0 && panel.streamHeight !== halfSize.height) {
                 args.push("--height" + n, "" + panel.streamHeight)
             }
@@ -144,6 +154,46 @@ Flickable {
             for (var k = 0; k < launchArgs.length; k++) {
                 args.push("--launch-arg" + n, launchArgs[k])
             }
+        }
+        // As options, so they win over the settings the streams read
+        args.push("--video-send-rate=" + sendRate(), "--video-fec=" + fecPercentage())
+        return args
+    }
+
+    // Quoted for a Windows command line
+    function quoteArgument(arg)
+    {
+        if (arg !== "" && !/[\s"]/.test(arg)) {
+            return arg
+        }
+        return '"' + arg.replace(/"/g, '\\"') + '"'
+    }
+
+    // The command that starts this split screen, to copy
+    readonly property string commandLine: {
+        var parts = [quoteArgument(SplitSetup.getProgramPath()), "split"]
+        var args = splitArguments(true)
+        for (var i = 0; i < args.length; i++) {
+            parts.push(quoteArgument(args[i]))
+        }
+        if (Screen.virtualX !== 0 || Screen.virtualY !== 0) {
+            parts.push("--display-origin", Screen.virtualX + "," + Screen.virtualY)
+        }
+        return parts.join(" ")
+    }
+
+    function startSplit()
+    {
+        startError = ""
+        if (!ready) {
+            return
+        }
+
+        var sides = [side0, side1]
+        var args = splitArguments(false)
+        var savedSides = []
+        for (var i = 0; i < 2; i++) {
+            var panel = sides[i]
             savedSides.push({
                 uuid: panel.uuid,
                 app: panel.appName,
@@ -151,11 +201,10 @@ Flickable {
                 fps: panel.fps,
                 codec: panel.codecName,
                 bitrate: panel.bitrateKbps,
-                args: panel.launchArgText
+                args: panel.launchArgText,
+                match: panel.matchSettings
             })
         }
-        // As options, so they win over the settings the streams read
-        args.push("--video-send-rate=" + sendRate(), "--video-fec=" + fecPercentage())
 
         SplitSetup.saveLastSplit({
             sides: savedSides,
@@ -287,13 +336,20 @@ Flickable {
         property int bitrateKbps: StreamingPreferences.bitrateKbps
         property alias launchArgText: launchArgsField.text
 
+        // The second side can take the first side's stream settings, and keeps them in step
+        property bool matchSettings: false
+        readonly property bool following: side === 1 && matchSettings
+
+        // The width of the labels in front of the controls, the widest of them
+        readonly property real labelWidth: launchArgsLabel.implicitWidth
+
         // Empty when this side can start
         readonly property string status: {
             if (host === null) {
-                return qsTr("Choose a PC.")
+                return qsTr("Choose a host.")
             }
             if (uuid === other.uuid) {
-                return qsTr("Both sides have the same PC. A PC streams one session at a time.")
+                return qsTr("Both sides have the same host. A host streams one session at a time.")
             }
             if (host.statusUnknown) {
                 return qsTr("Looking for %1...").arg(host.name)
@@ -320,7 +376,27 @@ Flickable {
 
         function focusFirst()
         {
-            hostComboBox.forceActiveFocus(Qt.TabFocus)
+            for (var i = 0; i < hostRepeater.count; i++) {
+                var button = hostRepeater.itemAt(i)
+                if (button && button.visible && button.enabled) {
+                    button.forceActiveFocus(Qt.TabFocus)
+                    return
+                }
+            }
+            appComboBox.forceActiveFocus(Qt.TabFocus)
+        }
+
+        // Takes the other side's resolution, frame rate, codec and bitrate
+        function copyFromOther()
+        {
+            streamHeight = other.streamHeight
+            fps = other.fps
+            codecName = other.codecName
+            bitrateKbps = other.bitrateKbps
+            fillHeights()
+            fillFrameRates()
+            codecComboBox.select()
+            bitrateSlider.value = bitrateKbps
         }
 
         function load(saved)
@@ -341,11 +417,15 @@ Flickable {
             codecName = codec
             bitrateKbps = saved.bitrate || StreamingPreferences.bitrateKbps
             launchArgsField.text = saved.args || ""
+            matchSettings = side === 1 && (saved.match === undefined || saved.match)
 
             fillHeights()
             fillFrameRates()
             codecComboBox.select()
             bitrateSlider.value = bitrateKbps
+            if (following) {
+                copyFromOther()
+            }
             findHost()
         }
 
@@ -353,8 +433,6 @@ Flickable {
         function findHost()
         {
             var index = splitPage.computerIndexOf(uuid)
-            hostComboBox.currentIndex = index
-            hostComboBox.recalculateWidth()
             if (appModel === null || appModel.getComputerUuid() !== uuid) {
                 loadApps(index)
             }
@@ -458,6 +536,23 @@ Flickable {
         }
 
         Connections {
+            target: panel.following ? panel.other : null
+            ignoreUnknownSignals: true
+            function onStreamHeightChanged() {
+                panel.copyFromOther()
+            }
+            function onFpsChanged() {
+                panel.copyFromOther()
+            }
+            function onCodecNameChanged() {
+                panel.copyFromOther()
+            }
+            function onBitrateKbpsChanged() {
+                panel.copyFromOther()
+            }
+        }
+
+        Connections {
             target: panel.appModel
             ignoreUnknownSignals: true
             function onModelReset() {
@@ -472,9 +567,11 @@ Flickable {
         }
 
         Label {
-            text: splitPage.horizontal ? (side === 0 ? qsTr("Top") : qsTr("Bottom"))
-                                       : (side === 0 ? qsTr("Left") : qsTr("Right"))
-            font.pointSize: 14
+            text: splitPage.horizontal ? (side === 0 ? qsTr("Top side") : qsTr("Bottom side"))
+                                       : (side === 0 ? qsTr("Left side") : qsTr("Right side"))
+            // As the settings page's section titles
+            font.pointSize: 12
+            color: "skyblue"
         }
 
         GridLayout {
@@ -484,23 +581,49 @@ Flickable {
             Layout.fillWidth: true
 
             Label {
-                text: qsTr("PC")
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Host")
             }
-            AutoResizingComboBox {
-                id: hostComboBox
-                model: splitPage.computerModel
-                textRole: "name"
-                displayText: currentIndex >= 0 ? currentText : qsTr("Choose a PC")
-                maximumWidth: panel.width * 0.6
-                onActivated: {
-                    panel.uuid = splitPage.computerModel.getComputerUuid(currentIndex)
-                    panel.wantedApp = ""
-                    panel.loadApps(currentIndex)
+            // The PCs that are online and paired, one button each
+            Flow {
+                spacing: 5
+                Layout.fillWidth: true
+
+                Repeater {
+                    id: hostRepeater
+                    model: splitPage.computerModel
+
+                    delegate: Button {
+                        readonly property string hostUuid: splitPage.computerModel.getComputerUuid(index)
+
+                        visible: model.online && model.paired
+                        text: model.name
+                        highlighted: panel.uuid === hostUuid
+                        // The other side's PC can't stream to this side too
+                        enabled: hostUuid !== panel.other.uuid
+
+                        onClicked: {
+                            if (panel.uuid !== hostUuid) {
+                                panel.uuid = hostUuid
+                                panel.wantedApp = ""
+                                panel.loadApps(index)
+                            }
+                        }
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                    }
                 }
-                onDisplayTextChanged: recalculateWidth()
+
+                Label {
+                    visible: !splitPage.anyHostAvailable
+                    height: 40
+                    verticalAlignment: Text.AlignVCenter
+                    text: qsTr("No paired hosts are online.")
+                }
             }
 
             Label {
+                Layout.preferredWidth: panel.labelWidth
                 text: qsTr("App")
             }
             AutoResizingComboBox {
@@ -513,77 +636,143 @@ Flickable {
                 onDisplayTextChanged: recalculateWidth()
             }
 
-            Label {
-                text: qsTr("Resolution")
-            }
-            AutoResizingComboBox {
-                id: heightComboBox
-                model: ListModel { id: heightModel }
-                textRole: "text"
-                maximumWidth: panel.width * 0.6
-                onActivated: panel.streamHeight = heightModel.get(currentIndex).value
+            // The stream settings, which the second side can take from the first
+            GroupBox {
+                id: streamGroup
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                Layout.bottomMargin: 10
 
-                ToolTip.delay: 1000
-                ToolTip.timeout: 5000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("The stream's height. Its width keeps the shape of its half of the display (%1x%2). Anything but native is scaled to fit.")
-                                  .arg(splitPage.halfSize.width).arg(splitPage.halfSize.height)
-            }
+                label: Item {
+                    x: streamGroup.leftPadding
+                    width: streamGroup.availableWidth
+                    implicitWidth: panel.side === 0 ? streamTitle.implicitWidth : matchCheckBox.implicitWidth
+                    implicitHeight: matchCheckBox.implicitHeight
 
-            Label {
-                text: qsTr("Frame rate")
-            }
-            AutoResizingComboBox {
-                id: fpsComboBox
-                model: ListModel { id: fpsModel }
-                textRole: "text"
-                maximumWidth: panel.width * 0.6
-                onActivated: panel.fps = fpsModel.get(currentIndex).value
-            }
+                    Label {
+                        id: streamTitle
+                        visible: panel.side === 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Video settings")
+                        // A title for the group, like the checkbox's on the other side
+                        font.bold: true
+                    }
 
-            Label {
-                text: qsTr("Codec")
-            }
-            AutoResizingComboBox {
-                id: codecComboBox
-                model: splitPage.codecs
-                textRole: "text"
-                maximumWidth: panel.width * 0.6
+                    CheckBox {
+                        id: matchCheckBox
+                        visible: panel.side === 1
+                        anchors.verticalCenter: parent.verticalCenter
+                        leftPadding: 0
+                        font.bold: true
+                        text: splitPage.horizontal ? qsTr("Match the top side's settings") : qsTr("Match the left side's settings")
+                        checked: panel.matchSettings
+                        // However it's changed (a click, a key, accessibility)
+                        onCheckedChanged: {
+                            if (panel.matchSettings !== checked) {
+                                panel.matchSettings = checked
+                                if (checked) {
+                                    panel.copyFromOther()
+                                }
+                            }
+                        }
+                        Keys.onReturnPressed: toggle()
+                        Keys.onEnterPressed: toggle()
 
-                function select() {
-                    currentIndex = 0
-                    for (var i = 0; i < splitPage.codecs.length; i++) {
-                        if (splitPage.codecs[i].name === panel.codecName) {
-                            currentIndex = i
+                        ToolTip.delay: 1000
+                        ToolTip.timeout: 5000
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Uses the same resolution, frame rate, codec and bitrate as the other side, and follows its changes.")
+                    }
+                }
+
+                GridLayout {
+                    id: streamGrid
+                    // Its own width, not the group's, which it would share out among the columns
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 5
+
+                    Label {
+                        // So the controls line up with the ones outside the group
+                        Layout.preferredWidth: panel.labelWidth - streamGroup.leftPadding
+                        text: qsTr("Resolution")
+                    }
+                    AutoResizingComboBox {
+                        id: heightComboBox
+                        enabled: !panel.following
+                        model: ListModel { id: heightModel }
+                        textRole: "text"
+                        maximumWidth: panel.width * 0.6
+                        onActivated: panel.streamHeight = heightModel.get(currentIndex).value
+
+                        ToolTip.delay: 1000
+                        ToolTip.timeout: 5000
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("The stream's height. Its width keeps the shape of its half of the display (%1x%2). Anything but native is scaled to fit.")
+                                          .arg(splitPage.halfSize.width).arg(splitPage.halfSize.height)
+                    }
+
+                    Label {
+                        text: qsTr("Frame rate")
+                    }
+                    AutoResizingComboBox {
+                        id: fpsComboBox
+                        enabled: !panel.following
+                        model: ListModel { id: fpsModel }
+                        textRole: "text"
+                        maximumWidth: panel.width * 0.6
+                        onActivated: panel.fps = fpsModel.get(currentIndex).value
+                    }
+
+                    Label {
+                        text: qsTr("Codec")
+                    }
+                    AutoResizingComboBox {
+                        id: codecComboBox
+                        enabled: !panel.following
+                        model: splitPage.codecs
+                        textRole: "text"
+                        maximumWidth: panel.width * 0.6
+
+                        function select() {
+                            currentIndex = 0
+                            for (var i = 0; i < splitPage.codecs.length; i++) {
+                                if (splitPage.codecs[i].name === panel.codecName) {
+                                    currentIndex = i
+                                }
+                            }
+                            recalculateWidth()
+                        }
+
+                        onActivated: panel.codecName = splitPage.codecs[currentIndex].name
+                    }
+
+                    Label {
+                        text: qsTr("Bitrate")
+                    }
+                    RowLayout {
+                        spacing: 5
+                        Slider {
+                            id: bitrateSlider
+                            enabled: !panel.following
+                            from: 0
+                            to: panel.codecName === "PyroWave" ? 2000000 : 1000000
+                            stepSize: 5000
+                            snapMode: "SnapOnRelease"
+                            Layout.preferredWidth: Math.max(120, panel.width * 0.4)
+                            onMoved: panel.bitrateKbps = Math.max(500, Math.round(value))
+                            onToChanged: value = panel.bitrateKbps
+                        }
+                        Label {
+                            text: qsTr("%1 Mbps").arg(panel.bitrateKbps / 1000.0)
                         }
                     }
-                    recalculateWidth()
-                }
-
-                onActivated: panel.codecName = splitPage.codecs[currentIndex].name
-            }
-
-            Label {
-                text: qsTr("Bitrate")
-            }
-            RowLayout {
-                spacing: 5
-                Slider {
-                    id: bitrateSlider
-                    from: 0
-                    to: panel.codecName === "PyroWave" ? 2000000 : 1000000
-                    stepSize: 5000
-                    snapMode: "SnapOnRelease"
-                    Layout.preferredWidth: Math.max(120, panel.width * 0.4)
-                    onMoved: panel.bitrateKbps = Math.max(500, Math.round(value))
-                    onToChanged: value = panel.bitrateKbps
-                }
-                Label {
-                    text: qsTr("%1 Mbps").arg(panel.bitrateKbps / 1000.0)
                 }
             }
 
             Label {
+                id: launchArgsLabel
+                Layout.preferredWidth: panel.labelWidth
                 text: qsTr("Launch arguments")
             }
             TextField {
@@ -609,13 +798,6 @@ Flickable {
             opacity: 0.8
         }
 
-        Button {
-            text: qsTr("Wake PC")
-            visible: panel.host !== null && !panel.host.online && !panel.host.statusUnknown && panel.host.wakeable
-            onClicked: splitPage.computerModel.wakeComputer(panel.computerIndex)
-            Keys.onReturnPressed: clicked()
-            Keys.onEnterPressed: clicked()
-        }
     }
 
     ColumnLayout {
@@ -642,94 +824,224 @@ Flickable {
             }
         }
 
-        Label {
-            text: qsTr("Both sides")
-            font.pointSize: 14
-        }
+        // The settings for both, with Start beside them, under the second side
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 40
 
-        GridLayout {
-            columns: 2
-            columnSpacing: 10
-            rowSpacing: 5
+            // As wide as the first side, so Start lines up with the second
+            ColumnLayout {
+                Layout.preferredWidth: side0.width
+                Layout.maximumWidth: side0.width
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
 
-            Label {
-                text: qsTr("Layout")
-            }
-            AutoResizingComboBox {
-                id: layoutComboBox
-                model: [qsTr("Side by side"), qsTr("One above the other")]
-                currentIndex: splitPage.lastSplit.layout === "horizontal" ? 1 : 0
-                Component.onCompleted: recalculateWidth()
-            }
+                Label {
+                    id: bothSidesTitle
+                    text: qsTr("Both sides")
+                    font.pointSize: 12
+                    color: "skyblue"
+                }
 
-            Label {
-                text: qsTr("Send rate")
-            }
-            RowLayout {
-                spacing: 5
-                AutoResizingComboBox {
-                    id: sendRateComboBox
-                    // Not the row's width, which comes from ours
-                    maximumWidth: 400
-                    model: [qsTr("Host setting"), qsTr("Custom")]
-                    Component.onCompleted: {
-                        var rate = splitPage.lastSplit.sendRate !== undefined ? splitPage.lastSplit.sendRate
-                                                                             : StreamingPreferences.videoSendRateMbps
-                        currentIndex = rate > 0 ? 1 : 0
-                        sendRateSlider.value = rate > 0 ? rate : 800
-                        recalculateWidth()
+                GridLayout {
+                    columns: 2
+                    columnSpacing: 10
+                    rowSpacing: 5
+
+                    Label {
+                        text: qsTr("Layout")
+                    }
+                    AutoResizingComboBox {
+                        id: layoutComboBox
+                        model: [qsTr("Side by side"), qsTr("One above the other")]
+                        currentIndex: splitPage.lastSplit.layout === "horizontal" ? 1 : 0
+                        Component.onCompleted: recalculateWidth()
                     }
 
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 5000
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("The rate this client's network takes video in, for both hosts together: each sends at half of it.")
-                }
-                Slider {
-                    id: sendRateSlider
-                    visible: sendRateComboBox.currentIndex === 1
-                    from: 100
-                    to: 2500
-                    stepSize: 50
-                    snapMode: "SnapOnRelease"
-                    Layout.preferredWidth: 200
-                }
-                Label {
-                    visible: sendRateSlider.visible
-                    text: qsTr("%1 Mbps").arg(Math.round(sendRateSlider.value / 50) * 50)
+                    Label {
+                        text: qsTr("Send rate")
+                    }
+                    RowLayout {
+                        spacing: 5
+                        AutoResizingComboBox {
+                            id: sendRateComboBox
+                            // Not the row's width, which comes from ours
+                            maximumWidth: 400
+                            model: [qsTr("Host setting"), qsTr("Custom")]
+                            Component.onCompleted: {
+                                var rate = splitPage.lastSplit.sendRate !== undefined ? splitPage.lastSplit.sendRate
+                                                                                     : StreamingPreferences.videoSendRateMbps
+                                currentIndex = rate > 0 ? 1 : 0
+                                sendRateSlider.value = rate > 0 ? rate : 800
+                                recalculateWidth()
+                            }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("The rate this client's network takes video in, for both hosts together: each sends at half of it.")
+                        }
+                        Slider {
+                            id: sendRateSlider
+                            visible: sendRateComboBox.currentIndex === 1
+                            from: 100
+                            to: 2500
+                            stepSize: 50
+                            snapMode: "SnapOnRelease"
+                            Layout.preferredWidth: 200
+                        }
+                        Label {
+                            visible: sendRateSlider.visible
+                            text: qsTr("%1 Mbps").arg(Math.round(sendRateSlider.value / 50) * 50)
+                        }
+                    }
+
+                    Label {
+                        text: qsTr("Error correction")
+                    }
+                    RowLayout {
+                        spacing: 5
+                        AutoResizingComboBox {
+                            id: fecComboBox
+                            // Not the row's width, which comes from ours
+                            maximumWidth: 400
+                            model: [qsTr("Host setting"), qsTr("Off"), qsTr("Custom")]
+                            Component.onCompleted: {
+                                var fec = splitPage.lastSplit.fec !== undefined ? splitPage.lastSplit.fec
+                                                                               : StreamingPreferences.fecPercentage
+                                currentIndex = fec < 0 ? 0 : (fec === 0 ? 1 : 2)
+                                fecSlider.value = fec > 0 ? fec : 10
+                                recalculateWidth()
+                            }
+                        }
+                        Slider {
+                            id: fecSlider
+                            visible: fecComboBox.currentIndex === 2
+                            from: 1
+                            to: 50
+                            stepSize: 1
+                            snapMode: "SnapOnRelease"
+                            Layout.preferredWidth: 200
+                        }
+                        Label {
+                            visible: fecSlider.visible
+                            text: qsTr("%1%").arg(Math.round(fecSlider.value))
+                        }
+                    }
                 }
             }
 
-            Label {
-                text: qsTr("Error correction")
-            }
-            RowLayout {
+            // From the top, level with the first row of the settings, so showing the command
+            // line under it doesn't move Start
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: bothSidesTitle.height + 20
                 spacing: 5
-                AutoResizingComboBox {
-                    id: fecComboBox
-                    // Not the row's width, which comes from ours
-                    maximumWidth: 400
-                    model: [qsTr("Host setting"), qsTr("Off"), qsTr("Custom")]
-                    Component.onCompleted: {
-                        var fec = splitPage.lastSplit.fec !== undefined ? splitPage.lastSplit.fec
-                                                                       : StreamingPreferences.fecPercentage
-                        currentIndex = fec < 0 ? 0 : (fec === 0 ? 1 : 2)
-                        fecSlider.value = fec > 0 ? fec : 10
-                        recalculateWidth()
+
+                Button {
+                    id: startButton
+                    text: qsTr("Start Split Screen")
+                    enabled: splitPage.ready
+                    highlighted: true
+                    // Apart from the PCs' buttons, in the accent color. A deep green, as the
+                    // dark theme's own is too light for white text.
+                    Material.accent: Material.color(Material.Green, Material.Shade700)
+                    font.pointSize: 13
+                    icon.source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
+                    icon.width: 28
+                    icon.height: 28
+                    leftPadding: 20
+                    rightPadding: 24
+                    Layout.preferredHeight: 64
+                    onClicked: splitPage.startSplit()
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEnterPressed: clicked()
+                }
+
+                Label {
+                    visible: splitPage.startError !== ""
+                    text: splitPage.startError
+                    color: "#ef9a9a"
+                }
+
+                // A link that shows the command line, to copy
+                Label {
+                    id: commandLineLink
+                    property bool shown: false
+                    // Gone once it's shown the command line, which then stays
+                    visible: !shown
+                    text: qsTr("Show command line")
+                    font.pointSize: 9
+                    font.underline: linkArea.containsMouse || activeFocus
+                    color: "skyblue"
+                    activeFocusOnTab: true
+                    Layout.topMargin: 10
+
+                    // The focus would go with it, so it moves to Copy
+                    onShownChanged: {
+                        if (shown && activeFocus) {
+                            copyButton.forceActiveFocus(Qt.TabFocus)
+                        }
+                    }
+
+                    Keys.onReturnPressed: shown = true
+                    Keys.onEnterPressed: shown = true
+                    Keys.onSpacePressed: shown = true
+
+                    MouseArea {
+                        id: linkArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: commandLineLink.shown = true
                     }
                 }
-                Slider {
-                    id: fecSlider
-                    visible: fecComboBox.currentIndex === 2
-                    from: 1
-                    to: 50
-                    stepSize: 1
-                    snapMode: "SnapOnRelease"
-                    Layout.preferredWidth: 200
-                }
-                Label {
-                    visible: fecSlider.visible
-                    text: qsTr("%1%").arg(Math.round(fecSlider.value))
+
+                RowLayout {
+                    visible: commandLineLink.shown
+                    Layout.fillWidth: true
+                    Layout.topMargin: 10
+                    spacing: 5
+
+                    TextArea {
+                        id: commandLineField
+                        Layout.fillWidth: true
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+                        font.family: "Consolas"
+                        font.pointSize: 9
+                        topPadding: 6
+                        bottomPadding: 6
+                        leftPadding: 8
+                        rightPadding: 8
+                        text: splitPage.commandLine
+                        // Not in the tab order, which goes to the buttons
+                        activeFocusOnTab: false
+                    }
+
+                    Button {
+                        id: copyButton
+                        text: copied ? qsTr("Copied") : qsTr("Copy")
+                        property bool copied: false
+                        Layout.alignment: Qt.AlignTop
+                        onClicked: {
+                            commandLineField.selectAll()
+                            commandLineField.copy()
+                            commandLineField.deselect()
+                            copied = true
+                            copiedTimer.restart()
+                        }
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+
+                        Timer {
+                            id: copiedTimer
+                            interval: 2000
+                            onTriggered: copyButton.copied = false
+                        }
+                    }
                 }
             }
         }
@@ -740,26 +1052,6 @@ Flickable {
             font.pointSize: 9
             opacity: 0.8
             text: qsTr("Everything else, such as audio, input and matching the display's exact refresh rate, comes from the settings. The gamepads are chosen once it starts.")
-        }
-
-        RowLayout {
-            spacing: 10
-
-            Button {
-                id: startButton
-                text: qsTr("Start Split Screen")
-                enabled: splitPage.ready
-                highlighted: true
-                onClicked: splitPage.startSplit()
-                Keys.onReturnPressed: clicked()
-                Keys.onEnterPressed: clicked()
-            }
-
-            Label {
-                visible: splitPage.startError !== ""
-                text: splitPage.startError
-                color: "#ef9a9a"
-            }
         }
     }
 }

@@ -2,6 +2,7 @@
 
 #include "settings/streamingpreferences.h"
 
+#include <QDir>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QSettings>
@@ -33,6 +34,11 @@ QVariantMap SplitSetup::loadLastSplit() const
 void SplitSetup::saveLastSplit(const QVariantMap& split) const
 {
     QSettings().setValue(SER_LAST_SPLIT, split);
+}
+
+QString SplitSetup::getProgramPath() const
+{
+    return QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
 }
 
 QSize SplitSetup::getHalfSize(int x, int y, bool horizontal) const
