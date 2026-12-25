@@ -506,7 +506,7 @@ ApplicationWindow {
             NavigableToolButton {
                 id: helpButton
                 visible: SystemProperties.hasBrowser &&
-                         !(stackView.currentItem instanceof AppView)
+                         stackView.currentItem instanceof SettingsView
 
                 iconSource: "qrc:/res/question_mark.svg"
 
