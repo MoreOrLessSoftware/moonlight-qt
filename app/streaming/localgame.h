@@ -11,7 +11,7 @@
 // A game installed on this PC, for a split screen side that runs one rather than streaming
 struct LocalGame
 {
-    QString id;             // "steam:<appid>", or the executable's path
+    QString id;             // "steam:<appid>", "playnite:<its ID>", or the executable's path
     QString name;
     QString installDir;     // native, with a trailing separator: its processes run from here
 
@@ -19,6 +19,16 @@ struct LocalGame
 
     // The installed Steam games (from every library folder), by name
     static QList<LocalGame> steamGames();
+
+    // Every game we know of, by name: the ones in Steam, the others in Playnite's library, and
+    // the executables that were added
+    static QList<LocalGame> all();
+
+    // Adds an executable to the list of games
+    static LocalGame add(const QString& path);
+
+    // Whether it can be given command line arguments (Playnite has its own for its games)
+    bool takesArguments() const { return !id.startsWith("playnite:"); }
 
     // A game by ID, Steam app ID, name (in any case) or executable path. Invalid if there's
     // none.

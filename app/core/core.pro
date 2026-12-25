@@ -50,6 +50,7 @@ CORE_SOURCES += \
     streaming/splitsidewindow.cpp \
     streaming/splitxboxgamepads.cpp \
     streaming/localgame.cpp \
+    streaming/playnitelibrary.cpp \
     streaming/hiddengamepads.cpp \
     streaming/audio/audio.cpp \
     streaming/audio/renderers/sdlaud.cpp \
@@ -103,6 +104,7 @@ CORE_HEADERS += \
     streaming/splitsidewindow.h \
     streaming/splitxboxgamepads.h \
     streaming/localgame.h \
+    streaming/playnitelibrary.h \
     streaming/hiddengamepads.h \
     streaming/audio/audiocatchup.h \
     streaming/audio/renderers/renderer.h \

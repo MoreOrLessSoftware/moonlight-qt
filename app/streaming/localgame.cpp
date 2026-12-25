@@ -1,5 +1,6 @@
 #include "localgame.h"
 
+#include "playnitelibrary.h"
 #include "splitscreen.h"
 
 #include <QDebug>
@@ -36,6 +37,9 @@
 
 // Smaller windows are splash screens and helpers
 #define MIN_WINDOW_SIZE 200
+
+// Executables added by hand
+#define SER_ADDED_GAMES "splitscreen/addedgames"
 
 // Tools that Steam lists like games
 static const QStringList k_SteamTools = {
@@ -80,6 +84,13 @@ static QString nativeDir(const QString& path)
     return QDir::toNativeSeparators(QDir::cleanPath(path)) + QDir::separator();
 }
 
+static void sortByName(QList<LocalGame>& games)
+{
+    std::sort(games.begin(), games.end(), [](const LocalGame& a, const LocalGame& b) {
+        return QString::localeAwareCompare(a.name, b.name) < 0;
+    });
+}
+
 QList<LocalGame> LocalGame::steamGames()
 {
     QList<LocalGame> games;
@@ -113,23 +124,72 @@ QList<LocalGame> LocalGame::steamGames()
         }
     }
 
-    std::sort(games.begin(), games.end(), [](const LocalGame& a, const LocalGame& b) {
-        return QString::localeAwareCompare(a.name, b.name) < 0;
-    });
+    sortByName(games);
     return games;
+}
+
+static LocalGame executableGame(const QString& path)
+{
+    QFileInfo info(path);
+    if (!path.endsWith(".exe", Qt::CaseInsensitive) || !info.isAbsolute() || !info.isFile()) {
+        return LocalGame();
+    }
+    return { QDir::toNativeSeparators(info.absoluteFilePath()), info.completeBaseName(), nativeDir(info.absolutePath()) };
+}
+
+QList<LocalGame> LocalGame::all()
+{
+    QList<LocalGame> games = steamGames();
+    const auto hasGame = [&games](const QString& id, const QString& installDir) {
+        return std::any_of(games.cbegin(), games.cend(), [&](const LocalGame& game) {
+            return game.id == id || game.installDir.compare(installDir, Qt::CaseInsensitive) == 0;
+        });
+    };
+
+    const QList<PlayniteLibrary::Game> playniteGames = PlayniteLibrary::installedGames();
+    for (const PlayniteLibrary::Game& game : playniteGames) {
+        // Playnite lists Steam's games too, which we start without it
+        QString installDir = nativeDir(game.installDir);
+        if ((game.steamAppId.isEmpty() || !k_SteamTools.contains(game.steamAppId)) &&
+                !hasGame("steam:" + game.steamAppId, installDir) && QDir(installDir).exists()) {
+            games.append({ "playnite:" + game.id, game.name, installDir });
+        }
+    }
+
+    const QStringList added = QSettings().value(SER_ADDED_GAMES).toStringList();
+    for (const QString& path : added) {
+        LocalGame game = executableGame(path);
+        if (game.isValid()) {
+            games.append(game);
+        }
+    }
+
+    sortByName(games);
+    return games;
+}
+
+LocalGame LocalGame::add(const QString& path)
+{
+    LocalGame game = executableGame(path);
+    if (game.isValid()) {
+        QSettings settings;
+        QStringList added = settings.value(SER_ADDED_GAMES).toStringList();
+        if (!added.contains(game.id, Qt::CaseInsensitive)) {
+            added.append(game.id);
+            settings.setValue(SER_ADDED_GAMES, added);
+        }
+    }
+    return game;
 }
 
 LocalGame LocalGame::find(const QString& game)
 {
-    if (game.endsWith(".exe", Qt::CaseInsensitive)) {
-        QFileInfo info(game);
-        if (info.isAbsolute() && info.isFile()) {
-            return { QDir::toNativeSeparators(info.absoluteFilePath()), info.completeBaseName(),
-                     nativeDir(info.absolutePath()) };
-        }
+    LocalGame executable = executableGame(game);
+    if (executable.isValid()) {
+        return executable;
     }
 
-    const QList<LocalGame> games = steamGames();
+    const QList<LocalGame> games = all();
     for (const LocalGame& candidate : games) {
         if (candidate.id == game || candidate.id == "steam:" + game) {
             return candidate;
@@ -176,6 +236,11 @@ bool LocalGameWindow::start(const QRect& rect)
         if (m_Game.id.startsWith("steam:")) {
             program = steamExecutable();
             arguments = QStringList { "-silent", "-applaunch", m_Game.id.mid(6) } + m_Arguments;
+            workingDir = QFileInfo(program).absolutePath();
+        }
+        else if (m_Game.id.startsWith("playnite:")) {
+            program = PlayniteLibrary::executable();
+            arguments = QStringList { "--uridata", "playnite://playnite/start/" + m_Game.id.mid(9) };
             workingDir = QFileInfo(program).absolutePath();
         }
         qInfo() << "Starting" << m_Game.name << ":" << program << arguments;

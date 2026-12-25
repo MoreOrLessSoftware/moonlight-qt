@@ -1,6 +1,8 @@
 #include "splitsetup.h"
 
 #include "settings/streamingpreferences.h"
+#include "streaming/hiddengamepads.h"
+#include "streaming/localgame.h"
 
 #include <QDir>
 #include <QGuiApplication>
@@ -10,6 +12,7 @@
 #include <algorithm>
 
 #define SER_LAST_SPLIT "splitscreen/last"
+#define SER_GAME_ARGUMENTS "splitscreen/gamearguments"
 
 // As the split screen aligns stream sizes
 #define STREAM_SIZE_ALIGNMENT 8
@@ -34,6 +37,54 @@ QVariantMap SplitSetup::loadLastSplit() const
 void SplitSetup::saveLastSplit(const QVariantMap& split) const
 {
     QSettings().setValue(SER_LAST_SPLIT, split);
+}
+
+bool SplitSetup::canPlayLocally() const
+{
+#ifdef Q_OS_WIN32
+    return true;
+#else
+    return false;
+#endif
+}
+
+QVariantList SplitSetup::getLocalGames() const
+{
+    QVariantList list;
+    const QVariantMap arguments = QSettings().value(SER_GAME_ARGUMENTS).toMap();
+    const QList<LocalGame> games = LocalGame::all();
+    for (const LocalGame& game : games) {
+        list.append(QVariantMap {
+            { "id", game.id },
+            { "name", game.name },
+            { "arguments", arguments.value(game.id).toString() },
+            { "takesArguments", game.takesArguments() },
+        });
+    }
+    return list;
+}
+
+QString SplitSetup::addLocalGame(const QUrl& file) const
+{
+    return LocalGame::add(file.toLocalFile()).id;
+}
+
+void SplitSetup::saveGameArguments(const QString& gameId, const QString& arguments) const
+{
+    QSettings settings;
+    QVariantMap saved = settings.value(SER_GAME_ARGUMENTS).toMap();
+    if (arguments.isEmpty()) {
+        saved.remove(gameId);
+    }
+    else {
+        saved[gameId] = arguments;
+    }
+    settings.setValue(SER_GAME_ARGUMENTS, saved);
+}
+
+bool SplitSetup::canHideGamepads() const
+{
+    return HiddenGamepads::isAvailable();
 }
 
 QString SplitSetup::getProgramPath() const

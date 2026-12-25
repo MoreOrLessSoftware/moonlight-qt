@@ -15,7 +15,7 @@ import StreamingPreferences 1.0
 import SystemProperties 1.0
 
 // Setting up a split screen: a host, an app and stream settings for each side, then the
-// settings both share. Start runs it in the stream executable while we hide, like a stream.
+// settings both share. One side can be a game on this PC instead of a stream. Start runs it in the stream executable while we hide, like a stream.
 Flickable {
     id: splitPage
     objectName: qsTr("Split Screen")
@@ -30,6 +30,10 @@ Flickable {
     readonly property var lastSplit: SplitSetup.loadLastSplit()
     property ComputerModel computerModel: createComputerModel()
     property string startError: ""
+
+    // What a side with a game on this PC has for its host, as on the command line
+    readonly property string localHost: "local"
+    readonly property bool anyLocal: side0.local || side1.local
 
     readonly property bool ready: side0.status === "" && side1.status === ""
 
@@ -108,8 +112,9 @@ Flickable {
         var saved0 = sides[0] || {}
         var saved1 = sides[1] || {}
         if (initialUuid !== "") {
-            // Whichever side that host was on last time gives its settings
-            if (saved1.uuid === initialUuid) {
+            // Whichever side that host was on last time gives its settings, and a game on this
+            // PC stays, on the other side
+            if (saved1.uuid === initialUuid || saved0.uuid === localHost) {
                 var swapped = saved0
                 saved0 = saved1
                 saved1 = swapped
@@ -138,12 +143,22 @@ Flickable {
         var sides = [side0, side1]
         var args = []
         for (var i = 0; i < 2; i++) {
+            if (sides[i].local) {
+                args.push(localHost, byName ? sides[i].gameCommandName : sides[i].gameId)
+                continue
+            }
             args.push(byName && sides[i].host !== null ? sides[i].host.name : sides[i].uuid, sides[i].appName)
         }
         args.push("--layout", horizontal ? "horizontal" : "vertical")
         for (var j = 0; j < 2; j++) {
             var panel = sides[j]
             var n = j + 1
+            if (panel.local) {
+                if (panel.gameArguments !== "") {
+                    args.push("--local-args=" + panel.gameArguments)
+                }
+                continue
+            }
             if (panel.streamHeight > 0 && panel.streamHeight !== halfSize.height) {
                 args.push("--height" + n, "" + panel.streamHeight)
             }
@@ -196,7 +211,9 @@ Flickable {
             var panel = sides[i]
             savedSides.push({
                 uuid: panel.uuid,
-                app: panel.appName,
+                // While it's a game on this PC, the app and settings are the last stream's
+                app: panel.local ? panel.wantedApp : panel.appName,
+                game: panel.gameId,
                 height: panel.streamHeight === halfSize.height ? 0 : panel.streamHeight,
                 fps: panel.fps,
                 codec: panel.codecName,
@@ -204,6 +221,9 @@ Flickable {
                 args: panel.launchArgText,
                 match: panel.matchSettings
             })
+            if (panel.local) {
+                SplitSetup.saveGameArguments(panel.gameId, panel.gameArguments)
+            }
         }
 
         SplitSetup.saveLastSplit({
@@ -318,6 +338,21 @@ Flickable {
         }
     }
 
+    // QtQuick.Dialogs' file dialog, where there is one (Qt 6)
+    Loader {
+        id: fileDialogLoader
+        property var panel: null
+        source: SplitSetup.canPlayLocally() ? "qrc:/gui/GameFileDialog.qml" : ""
+    }
+
+    Connections {
+        target: fileDialogLoader.item
+        ignoreUnknownSignals: true
+        function onChosen(file) {
+            fileDialogLoader.panel.addGame(file)
+        }
+    }
+
     component SidePanel: ColumnLayout {
         id: panel
 
@@ -336,15 +371,44 @@ Flickable {
         property int bitrateKbps: StreamingPreferences.bitrateKbps
         property alias launchArgText: launchArgsField.text
 
+        // A game on this PC rather than a stream. The games are only looked for once one is.
+        readonly property bool local: uuid === splitPage.localHost
+        property string gameId: ""
+        property var games: []
+        readonly property var game: {
+            for (var i = 0; i < games.length; i++) {
+                if (games[i].id === gameId) {
+                    return games[i]
+                }
+            }
+            return null
+        }
+        readonly property string gameArguments: game !== null && game.takesArguments ? gameArgsField.text.trim() : ""
+        // A program goes by its path, and the others by name
+        readonly property string gameCommandName: game === null ? "" : (/\.exe$/i.test(gameId) ? gameId : game.name)
+
         // The second side can take the first side's stream settings, and keeps them in step
         property bool matchSettings: false
-        readonly property bool following: side === 1 && matchSettings
+        readonly property bool following: side === 1 && matchSettings && !local && !other.local
+        onFollowingChanged: {
+            if (following) {
+                copyFromOther()
+            }
+        }
+        onLocalChanged: {
+            if (local) {
+                loadGames()
+            }
+        }
 
         // The width of the labels in front of the controls, the widest of them
         readonly property real labelWidth: launchArgsLabel.implicitWidth
 
         // Empty when this side can start
         readonly property string status: {
+            if (local) {
+                return game === null ? qsTr("Choose a game.") : ""
+            }
             if (host === null) {
                 return qsTr("Choose a host.")
             }
@@ -369,6 +433,10 @@ Flickable {
             return ""
         }
 
+        readonly property string gameNote: (SplitSetup.canHideGamepads() ? "" :
+                qsTr("The game also reads the other side's gamepads. Install HidHide to keep them apart.") + " ") +
+                qsTr("If the game is full screen, set it to windowed in its own settings.")
+
         spacing: 10
         Layout.fillWidth: true
         Layout.preferredWidth: 1
@@ -376,6 +444,10 @@ Flickable {
 
         function focusFirst()
         {
+            if (local) {
+                localButton.forceActiveFocus(Qt.TabFocus)
+                return
+            }
             for (var i = 0; i < hostRepeater.count; i++) {
                 var button = hostRepeater.itemAt(i)
                 if (button && button.visible && button.enabled) {
@@ -401,7 +473,8 @@ Flickable {
 
         function load(saved)
         {
-            uuid = saved.uuid || ""
+            gameId = saved.game || ""
+            uuid = saved.uuid === splitPage.localHost && !SplitSetup.canPlayLocally() ? "" : (saved.uuid || "")
             wantedApp = saved.app || ""
             streamHeight = saved.height || 0
             fps = saved.fps || StreamingPreferences.fps
@@ -427,6 +500,40 @@ Flickable {
                 copyFromOther()
             }
             findHost()
+        }
+
+        function loadGames()
+        {
+            games = SplitSetup.getLocalGames()
+            gameModel.clear()
+            var selected = -1
+            for (var i = 0; i < games.length; i++) {
+                gameModel.append({ text: games[i].name })
+                if (games[i].id === gameId) {
+                    selected = i
+                }
+            }
+            if (fileDialogLoader.status === Loader.Ready) {
+                gameModel.append({ text: qsTr("Add a game...") })
+            }
+            selectGame(selected < 0 && games.length > 0 ? 0 : selected)
+        }
+
+        function selectGame(index)
+        {
+            gameId = index >= 0 ? games[index].id : ""
+            gameArgsField.text = index >= 0 ? games[index].arguments : ""
+            gameComboBox.currentIndex = index
+            gameComboBox.recalculateWidth()
+        }
+
+        function addGame(file)
+        {
+            var id = SplitSetup.addLocalGame(file)
+            if (id !== "") {
+                gameId = id
+                loadGames()
+            }
         }
 
         // Selects this side's host in the list, and loads its apps
@@ -589,6 +696,29 @@ Flickable {
                 spacing: 5
                 Layout.fillWidth: true
 
+                Button {
+                    id: localButton
+                    visible: SplitSetup.canPlayLocally()
+                    text: qsTr("This PC")
+                    highlighted: panel.local
+                    // One side at least has to stream
+                    enabled: !panel.other.local
+
+                    onClicked: {
+                        if (!panel.local) {
+                            panel.uuid = splitPage.localHost
+                            panel.loadApps(-1)
+                        }
+                    }
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEnterPressed: clicked()
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Plays a game installed on this PC in this half, instead of streaming.")
+                }
+
                 Repeater {
                     id: hostRepeater
                     model: splitPage.computerModel
@@ -624,10 +754,36 @@ Flickable {
 
             Label {
                 Layout.preferredWidth: panel.labelWidth
-                text: qsTr("App")
+                text: panel.local ? qsTr("Game") : qsTr("App")
+            }
+            AutoResizingComboBox {
+                id: gameComboBox
+                visible: panel.local
+                model: ListModel { id: gameModel }
+                textRole: "text"
+                displayText: currentIndex >= 0 ? currentText : qsTr("No games")
+                maximumWidth: panel.width * 0.6
+                onActivated: {
+                    if (currentIndex < panel.games.length) {
+                        panel.selectGame(currentIndex)
+                        return
+                    }
+
+                    // Add a game, keeping the one there is until it's chosen
+                    var index = -1
+                    for (var i = 0; i < panel.games.length; i++) {
+                        if (panel.games[i].id === panel.gameId) {
+                            index = i
+                        }
+                    }
+                    currentIndex = index
+                    fileDialogLoader.panel = panel
+                    fileDialogLoader.item.open()
+                }
             }
             AutoResizingComboBox {
                 id: appComboBox
+                visible: !panel.local
                 textRole: "name"
                 displayText: currentIndex >= 0 ? (currentText === panel.runningApp ? qsTr("%1 (running)").arg(currentText) : currentText)
                                                : qsTr("No apps")
@@ -639,6 +795,7 @@ Flickable {
             // The stream settings, which the second side can take from the first
             GroupBox {
                 id: streamGroup
+                visible: !panel.local
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
                 Layout.bottomMargin: 10
@@ -646,12 +803,13 @@ Flickable {
                 label: Item {
                     x: streamGroup.leftPadding
                     width: streamGroup.availableWidth
-                    implicitWidth: panel.side === 0 ? streamTitle.implicitWidth : matchCheckBox.implicitWidth
+                    readonly property bool canMatch: panel.side === 1 && !panel.other.local
+                    implicitWidth: !canMatch ? streamTitle.implicitWidth : matchCheckBox.implicitWidth
                     implicitHeight: matchCheckBox.implicitHeight
 
                     Label {
                         id: streamTitle
-                        visible: panel.side === 0
+                        visible: !parent.canMatch
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("Video settings")
                         // A title for the group, like the checkbox's on the other side
@@ -660,7 +818,7 @@ Flickable {
 
                     CheckBox {
                         id: matchCheckBox
-                        visible: panel.side === 1
+                        visible: parent.canMatch
                         anchors.verticalCenter: parent.verticalCenter
                         leftPadding: 0
                         font.bold: true
@@ -772,11 +930,24 @@ Flickable {
 
             Label {
                 id: launchArgsLabel
+                visible: !panel.local || gameArgsField.visible
                 Layout.preferredWidth: panel.labelWidth
                 text: qsTr("Launch arguments")
             }
             TextField {
+                id: gameArgsField
+                visible: panel.local && panel.game !== null && panel.game.takesArguments
+                Layout.fillWidth: true
+                placeholderText: qsTr("Optional")
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 5000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Command line arguments for the game, kept for each game. The ones set in Steam are used too.")
+            }
+            TextField {
                 id: launchArgsField
+                visible: !panel.local
                 Layout.fillWidth: true
                 placeholderText: qsTr("plugin.name=value")
 
@@ -792,6 +963,7 @@ Flickable {
             wrapMode: Text.Wrap
             visible: text !== ""
             text: panel.status !== "" ? panel.status
+                                      : panel.local ? panel.gameNote
                                       : (panel.runningApp !== "" && panel.runningApp !== panel.appName
                                          ? qsTr("%1 is running there. Starting asks to quit it.").arg(panel.runningApp) : "")
             font.pointSize: 9
@@ -879,7 +1051,8 @@ Flickable {
                             ToolTip.delay: 1000
                             ToolTip.timeout: 5000
                             ToolTip.visible: hovered
-                            ToolTip.text: qsTr("The rate this client's network takes video in, for both hosts together: each sends at half of it.")
+                            ToolTip.text: splitPage.anyLocal ? qsTr("The rate this client's network takes video in.") :
+                                                                qsTr("The rate this client's network takes video in, for both hosts together: each sends at half of it.")
                         }
                         Slider {
                             id: sendRateSlider

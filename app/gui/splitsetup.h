@@ -2,11 +2,12 @@
 
 #include <QObject>
 #include <QSize>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
-// For the split screen setup page (SplitSetupView.qml): the last split it started, and the
-// stream heights each side can have
+// For the split screen setup page (SplitSetupView.qml): the last split it started, the
+// stream heights each side can have, and the games on this PC a side can run instead
 class SplitSetup : public QObject
 {
     Q_OBJECT
@@ -25,6 +26,21 @@ public:
     // The heights a side can stream at, from lowest to highest: the ones in the resolution
     // list in the settings (the usual ones, the displays' and any custom ones) and the half's own
     Q_INVOKABLE QVariantList getHeights(int x, int y, bool horizontal) const;
+
+    // Whether a side can run a game on this PC
+    Q_INVOKABLE bool canPlayLocally() const;
+
+    // The games on this PC, by name: maps with their id, name, arguments (the ones given last
+    // time) and takesArguments
+    Q_INVOKABLE QVariantList getLocalGames() const;
+
+    // Adds a program to them, returning its id, or an empty string if it isn't one
+    Q_INVOKABLE QString addLocalGame(const QUrl& file) const;
+
+    Q_INVOKABLE void saveGameArguments(const QString& gameId, const QString& arguments) const;
+
+    // Whether the other side's gamepads can be hidden from a game on this PC
+    Q_INVOKABLE bool canHideGamepads() const;
 
     // This executable, which takes the split command, as a native path
     Q_INVOKABLE QString getProgramPath() const;
