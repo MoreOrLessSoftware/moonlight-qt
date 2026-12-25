@@ -13,6 +13,7 @@
 
 #define SER_LAST_SPLIT "splitscreen/last"
 #define SER_GAME_ARGUMENTS "splitscreen/gamearguments"
+#define SER_RESTART_STEAM "splitscreen/restartsteam"
 
 // As the split screen aligns stream sizes
 #define STREAM_SIZE_ALIGNMENT 8
@@ -52,6 +53,7 @@ QVariantList SplitSetup::getLocalGames() const
 {
     QVariantList list;
     const QVariantMap arguments = QSettings().value(SER_GAME_ARGUMENTS).toMap();
+    const QVariantMap restartSteam = QSettings().value(SER_RESTART_STEAM).toMap();
     const QList<LocalGame> games = LocalGame::all();
     for (const LocalGame& game : games) {
         list.append(QVariantMap {
@@ -59,6 +61,8 @@ QVariantList SplitSetup::getLocalGames() const
             { "name", game.name },
             { "arguments", arguments.value(game.id).toString() },
             { "takesArguments", game.takesArguments() },
+            { "steam", game.isSteamGame() },
+            { "restartSteam", restartSteam.contains(game.id) ? restartSteam.value(game.id).toBool() : game.usesSteamInput() },
         });
     }
     return list;
@@ -69,7 +73,7 @@ QString SplitSetup::addLocalGame(const QUrl& file) const
     return LocalGame::add(file.toLocalFile()).id;
 }
 
-void SplitSetup::saveGameArguments(const QString& gameId, const QString& arguments) const
+void SplitSetup::saveGameOptions(const QString& gameId, const QString& arguments, bool restartSteam) const
 {
     QSettings settings;
     QVariantMap saved = settings.value(SER_GAME_ARGUMENTS).toMap();
@@ -80,6 +84,10 @@ void SplitSetup::saveGameArguments(const QString& gameId, const QString& argumen
         saved[gameId] = arguments;
     }
     settings.setValue(SER_GAME_ARGUMENTS, saved);
+
+    QVariantMap restart = settings.value(SER_RESTART_STEAM).toMap();
+    restart[gameId] = restartSteam;
+    settings.setValue(SER_RESTART_STEAM, restart);
 }
 
 bool SplitSetup::canHideGamepads() const

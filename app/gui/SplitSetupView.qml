@@ -157,6 +157,9 @@ Flickable {
                 if (panel.gameArguments !== "") {
                     args.push("--local-args=" + panel.gameArguments)
                 }
+                if (panel.restartSteam) {
+                    args.push("--restart-steam")
+                }
                 continue
             }
             if (panel.streamHeight > 0 && panel.streamHeight !== halfSize.height) {
@@ -222,7 +225,7 @@ Flickable {
                 match: panel.matchSettings
             })
             if (panel.local) {
-                SplitSetup.saveGameArguments(panel.gameId, panel.gameArguments)
+                SplitSetup.saveGameOptions(panel.gameId, panel.gameArguments, panel.restartSteamChecked)
             }
         }
 
@@ -384,6 +387,8 @@ Flickable {
             return null
         }
         readonly property string gameArguments: game !== null && game.takesArguments ? gameArgsField.text.trim() : ""
+        readonly property bool restartSteam: local && restartSteamCheckBox.visible && restartSteamCheckBox.checked
+        property alias restartSteamChecked: restartSteamCheckBox.checked
         // A program goes by its path, and the others by name
         readonly property string gameCommandName: game === null ? "" : (/\.exe$/i.test(gameId) ? gameId : game.name)
 
@@ -523,6 +528,7 @@ Flickable {
         {
             gameId = index >= 0 ? games[index].id : ""
             gameArgsField.text = index >= 0 ? games[index].arguments : ""
+            restartSteamCheckBox.checked = index >= 0 && games[index].restartSteam
             gameComboBox.currentIndex = index
             gameComboBox.recalculateWidth()
         }
@@ -944,6 +950,21 @@ Flickable {
                 ToolTip.timeout: 5000
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Command line arguments for the game, kept for each game. The ones set in Steam are used too.")
+            }
+            CheckBox {
+                id: restartSteamCheckBox
+                // Only for the gamepads HidHide hides
+                visible: panel.local && panel.game !== null && panel.game.steam && SplitSetup.canHideGamepads()
+                Layout.columnSpan: 2
+                leftPadding: 0
+                text: qsTr("Restart Steam before starting the game")
+                Keys.onReturnPressed: toggle()
+                Keys.onEnterPressed: toggle()
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 10000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("For games that use Steam Input, which otherwise get the other side's gamepads from Steam too. Steam's downloads stop while it restarts.")
             }
             TextField {
                 id: launchArgsField

@@ -809,7 +809,7 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     static const QStringList k_SplitOptions = { "layout", "gamepads1", "gamepads2", "launch-arg1", "launch-arg2",
                                                 "skip-gamepad-selector", "height1", "height2", "fps1", "fps2",
                                                 "video-codec1", "video-codec2", "bitrate1", "bitrate2",
-                                                "local-args" };
+                                                "local-args", "restart-steam" };
     parser.addChoiceOption("layout", "the split: vertical (side by side) or horizontal (one above the other)",
                            { "vertical", "horizontal" });
     parser.addValueOption("gamepads1", "the first host's gamepads, as IDs separated with ';'");
@@ -823,6 +823,8 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     parser.addValueOption(QCommandLineOption("local-args",
                                              "Command line arguments for the game on this PC, when a host is 'local'.",
                                              "arguments"));
+    parser.addOption(QCommandLineOption("restart-steam",
+                                        "Restart Steam before the game on this PC, so games that use Steam Input don't get the other side's gamepads."));
     parser.addFlagOption("skip-gamepad-selector", "the gamepads given (or every gamepad on the first host) without asking");
     for (int side = 1; side <= 2; side++) {
         const char* which = side == 1 ? "first" : "second";
@@ -862,6 +864,7 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
                                       "The two hosts must be different: a host streams one session at a time");
     }
     m_LocalArguments = QProcess::splitCommand(parser.value("local-args"));
+    m_RestartSteam = parser.isSet("restart-steam");
 
     if (parser.isSet("layout")) {
         m_Horizontal = parser.getChoiceOptionValue("layout").compare("horizontal", Qt::CaseInsensitive) == 0;
@@ -981,6 +984,11 @@ QString SplitCommandLineParser::getAppName(int side) const
 bool SplitCommandLineParser::isLocal(int side) const
 {
     return m_Hosts[side].compare("local", Qt::CaseInsensitive) == 0;
+}
+
+bool SplitCommandLineParser::restartSteam() const
+{
+    return m_RestartSteam;
 }
 
 QStringList SplitCommandLineParser::getLocalArguments() const

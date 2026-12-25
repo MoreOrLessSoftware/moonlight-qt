@@ -24,6 +24,9 @@
 // How long a game has to show a window. Steam itself may have to start and update first.
 #define START_TIMEOUT_MS 180000
 
+// How long Steam has to close before the game is started anyway
+#define STEAM_CLOSE_TIMEOUT_MS 30000
+
 // How long a game can be without a window, between a launcher and the game or two of its own
 // windows: with none of its processes left, and with some
 #define EXIT_GRACE_MS 3000
@@ -207,6 +210,8 @@ LocalGameWindow::LocalGameWindow(const LocalGame& game, const QStringList& argum
     : QObject(parent),
       m_Game(game),
       m_Arguments(arguments),
+      m_RestartSteam(false),
+      m_SteamProcess(nullptr),
       m_Window(nullptr),
       m_Placed(false),
       m_EverPlaced(false),
@@ -227,31 +232,61 @@ bool LocalGameWindow::start(const QRect& rect)
     if (isRunning()) {
         qInfo() << m_Game.name << "is already running";
     }
-    else {
-        // Through Steam rather than its executable, for the launch options set there (which
-        // is how mod loaders are started)
-        QString program = m_Game.id;
-        QStringList arguments = m_Arguments;
-        QString workingDir = m_Game.installDir;
-        if (m_Game.id.startsWith("steam:")) {
-            program = steamExecutable();
-            arguments = QStringList { "-silent", "-applaunch", m_Game.id.mid(6) } + m_Arguments;
-            workingDir = QFileInfo(program).absolutePath();
-        }
-        else if (m_Game.id.startsWith("playnite:")) {
-            program = PlayniteLibrary::executable();
-            arguments = QStringList { "--uridata", "playnite://playnite/start/" + m_Game.id.mid(9) };
-            workingDir = QFileInfo(program).absolutePath();
-        }
-        qInfo() << "Starting" << m_Game.name << ":" << program << arguments;
-        if (program.isEmpty() || !QProcess::startDetached(program, arguments, workingDir)) {
-            qWarning() << "Unable to start" << m_Game.name;
-            return false;
-        }
+    else if (!(m_RestartSteam && m_Game.isSteamGame() && closeSteam()) && !launch()) {
+        return false;
     }
 
     m_Timer.start();
     return true;
+}
+
+bool LocalGameWindow::launch()
+{
+    // Through Steam rather than its executable, for the launch options set there (which is how
+    // mod loaders are started)
+    QString program = m_Game.id;
+    QStringList arguments = m_Arguments;
+    QString workingDir = m_Game.installDir;
+    if (m_Game.isSteamGame()) {
+        program = steamExecutable();
+        arguments = QStringList { "-silent", "-applaunch", m_Game.id.mid(6) } + m_Arguments;
+        workingDir = QFileInfo(program).absolutePath();
+    }
+    else if (m_Game.id.startsWith("playnite:")) {
+        program = PlayniteLibrary::executable();
+        arguments = QStringList { "--uridata", "playnite://playnite/start/" + m_Game.id.mid(9) };
+        workingDir = QFileInfo(program).absolutePath();
+    }
+    qInfo() << "Starting" << m_Game.name << ":" << program << arguments;
+    if (program.isEmpty() || !QProcess::startDetached(program, arguments, workingDir)) {
+        qWarning() << "Unable to start" << m_Game.name;
+        return false;
+    }
+    m_WindowlessTime.start();
+    return true;
+}
+
+bool LocalGame::usesSteamInput() const
+{
+    if (!isSteamGame()) {
+        return false;
+    }
+
+    // Beside the game, or in a folder of their own there. Others have theirs only in Steam's
+    // own data, which we don't read.
+    static const QRegularExpression k_Layout("^(config_\\d+_controller_.+|game_actions_\\d+)\\.vdf$",
+                                             QRegularExpression::CaseInsensitiveOption);
+    QStringList dirs = { installDir };
+    const QStringList subDirs = QDir(installDir).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString& subDir : subDirs) {
+        dirs.append(QDir(installDir).filePath(subDir));
+    }
+    for (const QString& dir : dirs) {
+        if (!QDir(dir).entryList({ "*.vdf" }, QDir::Files).filter(k_Layout).isEmpty()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void LocalGameWindow::setRect(const QRect& rect)
@@ -363,8 +398,65 @@ bool LocalGameWindow::isRunning() const
     return running;
 }
 
+LocalGameWindow::~LocalGameWindow()
+{
+    if (m_SteamProcess != nullptr) {
+        CloseHandle(m_SteamProcess);
+    }
+}
+
+// False if it isn't running, or has to stay
+bool LocalGameWindow::closeSteam()
+{
+    QString steam = steamExecutable();
+    QSettings settings("HKEY_CURRENT_USER\\Software\\Valve\\Steam", QSettings::NativeFormat);
+    DWORD pid = settings.value("ActiveProcess/pid").toUInt();
+    if (steam.isEmpty() || pid == 0 || !runsFrom(pid, nativeDir(QFileInfo(steam).absolutePath()))) {
+        return false;
+    }
+    if (settings.value("RunningAppID").toUInt() != 0) {
+        qWarning() << "Not restarting Steam, as it's running another game:" << settings.value("RunningAppID").toUInt();
+        return false;
+    }
+
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (process == nullptr) {
+        qWarning() << "Unable to watch Steam:" << GetLastError();
+        return false;
+    }
+    qInfo() << "Restarting Steam, so it lets go of the hidden gamepads";
+    if (!QProcess::startDetached(steam, { "-shutdown" }, QFileInfo(steam).absolutePath())) {
+        CloseHandle(process);
+        return false;
+    }
+    m_SteamProcess = process;
+    m_SteamCloseTime.start();
+    return true;
+}
+
 void LocalGameWindow::tick()
 {
+    if (m_SteamProcess != nullptr) {
+        bool closed = WaitForSingleObject(m_SteamProcess, 0) == WAIT_OBJECT_0;
+        if (!closed && m_SteamCloseTime.elapsed() < STEAM_CLOSE_TIMEOUT_MS) {
+            return;
+        }
+        if (closed) {
+            qInfo() << "Steam closed after" << m_SteamCloseTime.elapsed() << "ms";
+        }
+        else {
+            qWarning() << "Steam didn't close, so games can still get the hidden gamepads from it";
+        }
+        CloseHandle(m_SteamProcess);
+        m_SteamProcess = nullptr;
+        if (!launch()) {
+            m_Timer.stop();
+            emit ended(false);
+            return;
+        }
+        emit steamRestarted();
+    }
+
     HWND window = (HWND)m_Window;
     if (window != nullptr && (!IsWindow(window) || !IsWindowVisible(window))) {
         m_Window = nullptr;
@@ -515,6 +607,8 @@ void LocalGameWindow::release()
 
 void* LocalGameWindow::findWindow() const { return nullptr; }
 bool LocalGameWindow::isRunning() const { return false; }
+LocalGameWindow::~LocalGameWindow() {}
+bool LocalGameWindow::closeSteam() { return false; }
 void LocalGameWindow::tick() {}
 void LocalGameWindow::adoptWindow(void*) {}
 void LocalGameWindow::fit() {}

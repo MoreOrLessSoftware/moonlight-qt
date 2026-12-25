@@ -30,6 +30,13 @@ struct LocalGame
     // Whether it can be given command line arguments (Playnite has its own for its games)
     bool takesArguments() const { return !id.startsWith("playnite:"); }
 
+    // Whether Steam starts it
+    bool isSteamGame() const { return id.startsWith("steam:"); }
+
+    // Whether it comes with controller layouts for Steam Input, so it gets its gamepads from
+    // Steam
+    bool usesSteamInput() const;
+
     // A game by ID, Steam app ID, name (in any case) or executable path. Invalid if there's
     // none.
     static LocalGame find(const QString& game);
@@ -44,6 +51,15 @@ class LocalGameWindow : public QObject
 
 public:
     LocalGameWindow(const LocalGame& game, const QStringList& arguments, QObject* parent = nullptr);
+    ~LocalGameWindow();
+
+    // Has start() close Steam first, for a Steam game: it keeps the gamepads it has open, even
+    // ones that were hidden since, and passes them on to games that use Steam Input. It's left
+    // open while another of its games runs.
+    void setRestartSteam(bool restart) { m_RestartSteam = restart; }
+
+    // Whether the game is waiting for Steam to close
+    bool isRestartingSteam() const { return m_SteamProcess != nullptr; }
 
     // rect: where its window goes, in pixels
     bool start(const QRect& rect);
@@ -67,6 +83,9 @@ public:
     void release();
 
 signals:
+    // Steam closed, and is starting again with the game
+    void steamRestarted();
+
     // A window of its is in place (again, if the game made a new one)
     void placed();
 
@@ -80,6 +99,8 @@ signals:
     void ended(bool started);
 
 private:
+    bool launch();
+    bool closeSteam();
     void tick();
     void adoptWindow(void* window);
     void fit();
@@ -90,6 +111,10 @@ private:
     QStringList m_Arguments;
     QRect m_Rect;
     QTimer m_Timer;
+
+    bool m_RestartSteam;
+    void* m_SteamProcess;           // the Steam that's closing, or null
+    QElapsedTimer m_SteamCloseTime;
 
     void* m_Window;
     bool m_Placed;                  // placed() was sent for m_Window

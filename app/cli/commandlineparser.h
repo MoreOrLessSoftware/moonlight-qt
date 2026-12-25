@@ -130,6 +130,9 @@ public:
     // The local game's own command line arguments (--local-args)
     QStringList getLocalArguments() const;
 
+    // Whether to restart Steam before the local game (--restart-steam)
+    bool restartSteam() const;
+
     // As given with --gamepads1/2 (IDs separated with ';'), or empty
     QString getGamepads(int side) const;
 
@@ -161,6 +164,7 @@ private:
     int m_Heights[2] = { 0, 0 };
     int m_Bitrates[2] = { 0, 0 };
     QStringList m_LocalArguments;
+    bool m_RestartSteam = false;
 };
 
 class ListCommandLineParser

@@ -91,6 +91,7 @@ private:
         bool local = false;         // a game on this PC, not a stream
         LocalGame localGame;
         QStringList localArguments;
+        bool restartSteam = false;  // before starting the local game
         LocalGameWindow* gameWindow = nullptr;
         int minShare = 0;           // the smallest share of the display its window fits in
         QString host;
