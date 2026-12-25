@@ -89,6 +89,28 @@ qint64 launchStream(NvComputer* computer, const NvApp& app, const QPoint& displa
     return startDetached(program, args);
 }
 
+bool isSplitAvailable()
+{
+#ifdef Q_OS_WIN32
+    return QFile::exists(siblingExecutable("MoonlightStream"));
+#else
+    return false;
+#endif
+}
+
+qint64 launchSplit(const QStringList& arguments, const QPoint& displayOrigin)
+{
+    QString program = siblingExecutable("MoonlightStream");
+    if (!QFile::exists(program)) {
+        return 0;
+    }
+
+    QStringList args = { "split" };
+    args.append(arguments);
+    args << "--display-origin" << QString("%1,%2").arg(displayOrigin.x()).arg(displayOrigin.y());
+    return startDetached(program, args);
+}
+
 QString streamEndingEventName(qint64 guiPid)
 {
     return QString("Local\\MoonlightStreamEnding-%1").arg(guiPid);

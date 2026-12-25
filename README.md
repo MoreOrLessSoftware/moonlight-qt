@@ -22,7 +22,7 @@ An in-stream menu, drawn over the stream without interrupting it.
 
 ### Launch Arguments
 
-`--launch-arg <plugin>.<name>=<value>` passes an argument to one of the [plugins](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/plugins.md) of a MoreOrLessSoftware Sunshine host as the stream starts, such as which game to run: `moonlight stream <host> Desktop --launch-arg playnite.game=Tinykin`. It can be given more than once. If the host is already running the app with other arguments, Moonlight asks to quit it first. In a [split screen](docs/split_screen.md#starting-a-split-screen), `--launch-arg1` and `--launch-arg2` are for one host each.
+`--launch-arg <plugin>.<name>=<value>` passes an argument to one of the [plugins](https://github.com/MoreOrLessSoftware/Sunshine/blob/mlsoft-custom/docs/plugins.md) of a MoreOrLessSoftware Sunshine host as the stream starts, such as which game to run: `moonlight stream <host> Desktop --launch-arg playnite.game=Tinykin`. It can be given more than once. If the host is already running the app with other arguments, Moonlight asks to quit it first. In a [split screen](docs/split_screen.md#starting-a-split-screen-from-the-command-line), `--launch-arg1` and `--launch-arg2` are for one host each.
 
 ### Video Presets
 
@@ -75,7 +75,7 @@ The **Late frames** setting, beside the video codec when PyroWave is chosen (and
 
 ### Split-Screen Streaming
 
-Stream from two hosts at once on one display, side by side or one above the other, with each player's gamepad going to their own host. Each side streams at the resolution of its half of the display, so it suits hosts with a virtual display that follows the client's mode. A full-screen chooser lets each player push their gamepad to a side and confirm, and both hosts start together. Windows only, started from the command line with `Moonlight.exe split <host1> <app1> <host2> <app2>`. See [Split-Screen Streaming](docs/split_screen.md).
+Stream from two hosts at once on one display, side by side or one above the other, with each player's gamepad going to their own host. Each side streams at the resolution of its half of the display, so it suits hosts with a virtual display that follows the client's mode. A full-screen chooser lets each player push their gamepad to a side and confirm, and both hosts start together. Each side can have its own resolution, frame rate, codec and bitrate. Windows only, started from the split-screen button in the top bar, a PC's or an app's menu, or the command line with `Moonlight.exe split <host1> <app1> <host2> <app2>`. See [Split-Screen Streaming](docs/split_screen.md).
 
 ### Input
 

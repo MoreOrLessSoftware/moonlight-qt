@@ -22,6 +22,7 @@
 #include "cli/pair.h"
 #include "cli/commandlineparser.h"
 #include "gui/streamhandoff.h"
+#include "gui/splitsetup.h"
 #include "gui/computermodel.h"
 #include "gui/appmodel.h"
 #include "gui/overlaymenucommandmodel.h"
@@ -162,6 +163,11 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
                                             [allowStreamHandoff](QQmlEngine*, QJSEngine*) -> QObject* {
                                                 return new StreamHandoff(allowStreamHandoff);
                                             });
+    qmlRegisterSingletonType<SplitSetup>("SplitSetup", 1, 0,
+                                         "SplitSetup",
+                                         [](QQmlEngine*, QJSEngine*) -> QObject* {
+                                             return new SplitSetup();
+                                         });
     qmlRegisterSingletonType<StreamingPreferences>("StreamingPreferences", 1, 0,
                                                    "StreamingPreferences",
                                                    [](QQmlEngine* qmlEngine, QJSEngine*) -> QObject* {

@@ -8,7 +8,8 @@ AppModel::AppModel(QObject *parent)
             this, &AppModel::handleBoxArtLoaded);
 }
 
-void AppModel::initialize(ComputerManager* computerManager, int computerIndex, bool showHiddenGames)
+void AppModel::initialize(ComputerManager* computerManager, int computerIndex, bool showHiddenGames,
+                          bool rememberComputer)
 {
     m_ComputerManager = computerManager;
     connect(m_ComputerManager, &ComputerManager::computerStateChanged,
@@ -20,12 +21,18 @@ void AppModel::initialize(ComputerManager* computerManager, int computerIndex, b
     m_ShowHiddenGames = showHiddenGames;
     m_Connecting = m_Computer->state == NvComputer::CS_UNKNOWN;
 
-    {
+    if (rememberComputer) {
         QReadLocker lock(&m_Computer->lock);
         ComputerModel::setLastComputerUuid(m_Computer->uuid);
     }
 
     updateAppList(m_Computer->appList);
+}
+
+QString AppModel::getComputerUuid()
+{
+    QReadLocker lock(&m_Computer->lock);
+    return m_Computer->uuid;
 }
 
 int AppModel::getRunningAppId()

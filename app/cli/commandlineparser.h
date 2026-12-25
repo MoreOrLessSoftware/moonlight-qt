@@ -130,9 +130,15 @@ public:
     bool skipGamepadSelector() const;
     bool getDisplayOrigin(QPoint* origin) const;
 
-    // The stream options to pass on to a side's stream: those for both, then its own launch
-    // arguments, which override the ones for both
+    // The stream options to pass on to a side's stream: those for both, then its own
+    // (--fps1, --video-codec1 and launch arguments), which override the ones for both
     QStringList getStreamOptions(int side) const;
+
+    // A side's stream height from --height1/2, or 0 for its half's own
+    int getHeight(int side) const;
+
+    // A side's bitrate in Kbps from --bitrate1/2, or 0 for the one for both
+    int getBitrate(int side) const;
 
 private:
     QString m_Hosts[2];
@@ -144,6 +150,9 @@ private:
     bool m_HasDisplayOrigin = false;
     QStringList m_StreamOptions;
     QStringList m_LaunchArgOptions[2];
+    QStringList m_SideOptions[2];
+    int m_Heights[2] = { 0, 0 };
+    int m_Bitrates[2] = { 0, 0 };
 };
 
 class ListCommandLineParser

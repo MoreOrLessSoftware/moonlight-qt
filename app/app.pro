@@ -34,6 +34,7 @@ SOURCES += \
     gui/gamepadsettingsmodel.cpp \
     gui/gyrotester.cpp \
     gui/streamhandoff.cpp \
+    gui/splitsetup.cpp \
     gui/computermodel.cpp \
     gui/appmodel.cpp \
     gui/sdlgamepadkeynavigation.cpp
@@ -44,6 +45,7 @@ HEADERS += \
     gui/gamepadsettingsmodel.h \
     gui/gyrotester.h \
     gui/streamhandoff.h \
+    gui/splitsetup.h \
     gui/computermodel.h \
     gui/appmodel.h \
     gui/sdlgamepadkeynavigation.h

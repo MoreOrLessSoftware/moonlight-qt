@@ -68,7 +68,51 @@ bool StreamHandoff::launch(Session* session, QWindow* window)
 
     qint64 pid = StreamProcess::launchStream(session->getComputer(), session->getApp(), displayOrigin,
                                              session->isSessionTracingRequested());
+    return watchProcess(pid);
+#else
+    Q_UNUSED(session);
+    Q_UNUSED(window);
+    return false;
+#endif
+}
+
+bool StreamHandoff::isSplitAvailable() const
+{
+    return StreamProcess::isSplitAvailable();
+}
+
+bool StreamHandoff::launchSplit(const QStringList& arguments, QWindow* window)
+{
+#ifdef Q_OS_WIN32
+    if (m_ProcessHandle != nullptr) {
+        return false;
+    }
+
+    QPoint displayOrigin;
+    if (window != nullptr && window->screen() != nullptr) {
+        displayOrigin = window->screen()->geometry().topLeft();
+    }
+
+    // The streams read the settings from disk
+    StreamingPreferences::get()->save();
+
+    // The split screen's streams don't tell us they're ending, so we show ourselves once
+    // it exits
+    closeEndingEvent();
+
+    return watchProcess(StreamProcess::launchSplit(arguments, displayOrigin));
+#else
+    Q_UNUSED(arguments);
+    Q_UNUSED(window);
+    return false;
+#endif
+}
+
+bool StreamHandoff::watchProcess(qint64 pid)
+{
+#ifdef Q_OS_WIN32
     if (pid == 0) {
+        closeEndingEvent();
         return false;
     }
 
@@ -87,8 +131,7 @@ bool StreamHandoff::launch(Session* session, QWindow* window)
     connect(m_ProcessNotifier, &QWinEventNotifier::activated, this, &StreamHandoff::onProcessExited);
     return true;
 #else
-    Q_UNUSED(session);
-    Q_UNUSED(window);
+    Q_UNUSED(pid);
     return false;
 #endif
 }

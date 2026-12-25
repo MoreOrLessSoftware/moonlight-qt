@@ -40,6 +40,10 @@ ComboBox {
             textWidth = Math.max(textMetrics.width, textWidth)
             textWidth = Math.max(popupMetrics.width, textWidth)
         }
+
+        // A displayText of its own (like a placeholder) can be wider than the items
+        textMetrics.text = displayText
+        textWidth = Math.max(textMetrics.width, textWidth)
     }
 
     // We call this every time the options change (and init)

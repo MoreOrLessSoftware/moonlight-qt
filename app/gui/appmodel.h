@@ -28,8 +28,12 @@ class AppModel : public QAbstractListModel
 public:
     explicit AppModel(QObject *parent = nullptr);
 
-    // Must be called before any QAbstractListModel functions
-    Q_INVOKABLE void initialize(ComputerManager* computerManager, int computerIndex, bool showHiddenGames);
+    // Must be called before any QAbstractListModel functions. rememberComputer makes it the
+    // PC that opens at start (see ComputerModel::getLastComputerIndex()).
+    Q_INVOKABLE void initialize(ComputerManager* computerManager, int computerIndex, bool showHiddenGames,
+                                bool rememberComputer = true);
+
+    Q_INVOKABLE QString getComputerUuid();
 
     Q_INVOKABLE Session* createSessionForApp(int appIndex);
 

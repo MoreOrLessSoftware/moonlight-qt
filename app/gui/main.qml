@@ -6,6 +6,7 @@ import QtQuick.Controls.Material 2.2
 
 import ComputerManager 1.0
 import AutoUpdateChecker 1.0
+import StreamHandoff 1.0
 import StreamingPreferences 1.0
 import SystemProperties 1.0
 import SdlGamepadKeyNavigation 1.0
@@ -564,6 +565,26 @@ ApplicationWindow {
                 Keys.onDownPressed: {
                     stackView.currentItem.forceActiveFocus(Qt.TabFocus)
                 }
+            }
+
+            NavigableToolButton {
+                id: splitScreenButton
+
+                // Split screens stream in the stream executable, on Windows
+                visible: StreamHandoff.splitAvailable
+
+                iconSource: "qrc:/res/split_screen.svg"
+
+                onClicked: navigateTo("qrc:/gui/SplitSetupView.qml", SplitSetupView)
+
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                }
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 3000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Split Screen")
             }
 
             NavigableToolButton {

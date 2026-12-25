@@ -1,0 +1,88 @@
+#include "splitsetup.h"
+
+#include "settings/streamingpreferences.h"
+
+#include <QGuiApplication>
+#include <QScreen>
+#include <QSettings>
+
+#include <algorithm>
+
+#define SER_LAST_SPLIT "splitscreen/last"
+
+// As the split screen aligns stream sizes
+#define STREAM_SIZE_ALIGNMENT 8
+
+static QSize screenPixelSize(QScreen* screen)
+{
+    QSize size = screen->geometry().size();
+    qreal ratio = screen->devicePixelRatio();
+    return QSize(qRound(size.width() * ratio), qRound(size.height() * ratio));
+}
+
+SplitSetup::SplitSetup(QObject* parent)
+    : QObject(parent)
+{
+}
+
+QVariantMap SplitSetup::loadLastSplit() const
+{
+    return QSettings().value(SER_LAST_SPLIT).toMap();
+}
+
+void SplitSetup::saveLastSplit(const QVariantMap& split) const
+{
+    QSettings().setValue(SER_LAST_SPLIT, split);
+}
+
+QSize SplitSetup::getHalfSize(int x, int y, bool horizontal) const
+{
+    QScreen* screen = QGuiApplication::primaryScreen();
+    for (QScreen* candidate : QGuiApplication::screens()) {
+        if (candidate->geometry().topLeft() == QPoint(x, y)) {
+            screen = candidate;
+            break;
+        }
+    }
+    if (screen == nullptr) {
+        return QSize();
+    }
+
+    QSize size = screenPixelSize(screen);
+    if (horizontal) {
+        size.setHeight(size.height() / 2);
+    }
+    else {
+        size.setWidth(size.width() / 2);
+    }
+    return QSize(size.width() & ~(STREAM_SIZE_ALIGNMENT - 1), size.height() & ~(STREAM_SIZE_ALIGNMENT - 1));
+}
+
+QVariantList SplitSetup::getHeights(int x, int y, bool horizontal) const
+{
+    QList<int> heights = { 720, 1080, 1440, 2160 };
+    for (QScreen* screen : QGuiApplication::screens()) {
+        heights.append(screenPixelSize(screen).height());
+    }
+    for (const QString& resolution : StreamingPreferences::get()->customResolutions) {
+        int height = resolution.section('x', 1, 1).toInt();
+        if (height > 0) {
+            heights.append(height);
+        }
+    }
+    int halfHeight = getHalfSize(x, y, horizontal).height();
+    if (halfHeight > 0) {
+        heights.append(halfHeight);
+    }
+
+    std::sort(heights.begin(), heights.end());
+    QVariantList list;
+    int last = 0;
+    for (int height : heights) {
+        if (height != last) {
+            list.append(height);
+            last = height;
+        }
+    }
+    return list;
+}

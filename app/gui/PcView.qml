@@ -5,6 +5,7 @@ import QtQuick.Layouts 1.3
 import ComputerModel 1.0
 
 import ComputerManager 1.0
+import StreamHandoff 1.0
 import StreamingPreferences 1.0
 import SystemProperties 1.0
 import SdlGamepadKeyNavigation 1.0
@@ -208,6 +209,12 @@ CenteredGridView {
                     text: qsTr("View All Apps")
                     onTriggered: openAppView(index, model.name, true)
                     visible: model.online && model.paired
+                }
+                NavigableMenuItem {
+                    text: qsTr("Split Screen...")
+                    onTriggered: stackView.push("qrc:/gui/SplitSetupView.qml",
+                                                {"initialUuid": computerModel.getComputerUuid(index)})
+                    visible: model.online && model.paired && StreamHandoff.splitAvailable
                 }
                 NavigableMenuItem {
                     text: qsTr("Wake PC")

@@ -44,6 +44,7 @@ private:
     void moveSplit(int side, int percent);
     void sendRect(int side);
     void checkResolution(int side);
+    QSize streamSizeFor(int side) const;
     QStringList streamArguments(int side) const;
     int splitSendRate() const;
     void startStreams();
@@ -69,11 +70,15 @@ private:
 
     struct Stream {
         QString host;
+        QString hostName;           // what to show for it: its saved name, when given by UUID
         QString appName;
         QStringList options;        // the stream options, with its own launch arguments
         QRect half;                 // its half of the display, in SDL's display coordinates
         QRect windowRect;           // the stream's window in it
         QSize streamSize;           // the stream's resolution: its window's when it started
+        int height = 0;             // the stream height asked for (--height1/2), or 0 for its window's
+        bool supersampled = false;  // that height is above its window's at the even split
+        int bitrateKbps = 0;        // its own (--bitrate1/2), or 0 for the one for both
         QStringList gamepads;
         QProcess* process = nullptr;
         QLocalSocket* socket = nullptr;

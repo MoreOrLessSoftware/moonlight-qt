@@ -1,6 +1,6 @@
 # Split-Screen Streaming
 
-Stream from two hosts at once on one display, each in half of the screen, with each player's gamepad going to their own host. Windows only, and started from the command line for now.
+Stream from two hosts at once on one display, each in half of the screen, with each player's gamepad going to their own host. Windows only. Start one from Moonlight's split-screen page or from the command line.
 
 ## Requirements
 
@@ -8,7 +8,20 @@ Stream from two hosts at once on one display, each in half of the screen, with e
 - Two different hosts, both paired with this client. One host can't stream two sessions to the same client, so the same host twice is refused.
 - A host that makes its display match the resolution the client asks for, such as a virtual display that follows the client's mode. Each side asks for the size of its half (see [Layout](#layout)), so a host that streams its normal display would be scaled down to fit.
 
-## Starting a Split Screen
+## Starting from Moonlight
+
+The split-screen button in the top bar (beside Settings) opens the setup page. **Split Screen...** in a PC's menu opens it with that PC on the left, and **Split Screen with This Game...** in an app's menu with that PC and app. The page has a column for each side:
+
+- **PC** and **App:** each side's host and app. An app that's already running on that host is picked and marked "(running)". If another app is running, starting asks whether to quit it.
+- **Resolution:** the stream's height. The width keeps its half's shape. The heights are the ones in the resolution list in the settings (720p, 1080p, 1440p, 4K, each display's own and any custom ones), plus the half's own, marked "(native)". Anything but native is scaled to fit.
+- **Frame rate**, **Codec** and **Bitrate:** for that side's stream alone.
+- **Launch arguments:** the host's [launch arguments](../README.md#launch-arguments), as `plugin.name=value` with a space between them, such as `playnite.game=Hades`.
+
+Under the columns, **Layout**, **Send rate** and **Error correction** apply to both sides. Everything else, such as audio, input, and matching the display's exact refresh rate (see [Frame Rate](#frame-rate)), comes from the settings. The page keeps what it last started with, separately from the settings, so it opens with the same split next time.
+
+**Start Split Screen** hides Moonlight while the split screen runs, and the gamepad chooser comes up first, as below. Moonlight comes back when both sides have ended, and Ctrl+Alt+Shift+E in either side quits Moonlight too.
+
+## Starting a Split Screen from the Command Line
 
 ```
 Moonlight.exe split <host1> <app1> <host2> <app2> [options]
@@ -22,10 +35,14 @@ The first host goes on the left (or the top), the second on the right (or the bo
 | `--layout horizontal` | One above the other |
 | `--gamepads1 <ids>`, `--gamepads2 <ids>` | Each host's gamepads, as IDs separated with `;`. Skips the gamepad chooser. The IDs are in the log (`Split screen gamepad: <name> (<id>)`). |
 | `--launch-arg1 <plugin>.<name>=<value>`, `--launch-arg2 ...` | A [launch argument](../README.md#launch-arguments) for one host only, such as each player's own game. Can be given more than once, and overrides a `--launch-arg` of the same name, which goes to both hosts. |
+| `--height1 <height>`, `--height2 ...` | A side's stream height, with the width keeping its half's shape. It's scaled to fit its half. Its half's own height otherwise. |
+| `--fps1 <fps>`, `--fps2 ...` | As `--fps`, for one host only |
+| `--video-codec1 <codec>`, `--video-codec2 ...` | As `--video-codec`, for one host only |
+| `--bitrate1 <Kbps>`, `--bitrate2 ...` | As `--bitrate`, for one host only |
 | `--skip-gamepad-selector` | Starts without the chooser: the gamepads given, or every gamepad on the first host |
 | `--display-origin <x>,<y>` | The display to use, by its top left corner (the first display otherwise) |
 
-Every other `stream` option applies to both streams: `--bitrate`, `--fps`, `--video-codec`, `--video-send-rate`, `--video-fec`, `--preset` and so on. The resolution and display mode options are ignored, since each side's resolution comes from its half of the display.
+Every other `stream` option applies to both streams, unless a side has its own as above: `--bitrate`, `--fps`, `--video-codec`, `--video-send-rate`, `--video-fec`, `--preset` and so on. The resolution and display mode options are ignored, since each side's resolution comes from its half of the display.
 
 For example, two hosts on a 1 Gbps client network:
 
@@ -54,7 +71,7 @@ The chooser remembers each gamepad's side for next time, so they're already wher
 
 ## Layout
 
-Each side is a borderless window over its half of the display, and its stream's resolution is the size of that half, rounded down to a multiple of 8 (any pixels left over are split around it). A 3440x1440 display gives two 1720x1440 streams, and a 1920x1080 display split horizontally gives two 1920x536 streams. The stream is never scaled.
+Each side is a borderless window over its half of the display, and its stream's resolution is the size of that half, rounded down to a multiple of 8 (any pixels left over are split around it). A 3440x1440 display gives two 1720x1440 streams, and a 1920x1080 display split horizontally gives two 1920x536 streams. The stream isn't scaled, unless a side asks for another height (`--height1`, or Resolution on the setup page). A side at 1080p on a 1720x1440 half streams at 1288x1080, keeping the half's shape, and is scaled up to fit.
 
 The taskbar stays out of the way of both windows, as it does for a full-screen one.
 
@@ -73,7 +90,7 @@ The taskbar stays out of the way of both windows, as it does for a full-screen o
 - The larger side (both sides, back at an even split) disconnects, leaving its game running, and connects again at the resolution of its new size. Its half is black for the few seconds that takes. A Sunshine host with the Virtual Display plugin switches its display to match.
 - The smaller side keeps streaming at its resolution and is scaled down to fit, keeping its shape, with black bars above and below.
 
-Choosing Even (50%) puts both back at their starting size. The split isn't remembered: every split screen starts even.
+A side with its own height keeps it when it reconnects, with the width following its new shape, but never goes above its new half's height unless it asked for more than its half at the start. Choosing Even (50%) puts both back at their starting size. The split isn't remembered: every split screen starts even.
 
 ## Ending
 
@@ -109,7 +126,7 @@ Only this fork's Sunshine takes the exact rate; others get it in hundredths, if 
 - **Presentation:** the two windows are composed by the desktop, so neither side can use independent flip, VRR or tearing, as a full-screen stream can. This probably adds about a frame of latency compared with a single full-screen stream. It hasn't been measured.
 - **Gamepads:** can't be moved to the other side during the stream.
 - **Moving the split:** the side that grows reconnects, which takes a few seconds. A host that can't change its display's resolution comes back at its old size, scaled to fit.
-- **Platform:** Windows only. The command line is the only way to start a split screen.
+- **Platform:** Windows only.
 - **Tested hardware:** Xbox controllers only, through GameInput and SDL. Other gamepads should work, but PlayStation and Switch pads haven't been tried with two stream processes.
 
 ## How It Works

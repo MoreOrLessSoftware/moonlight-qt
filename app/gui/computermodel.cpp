@@ -287,4 +287,15 @@ QString ComputerModel::getComputerName(int computerIndex)
     return computer->name;
 }
 
+QString ComputerModel::getComputerUuid(int computerIndex)
+{
+    if (computerIndex < 0 || computerIndex >= m_Computers.count()) {
+        return QString();
+    }
+
+    NvComputer* computer = m_Computers[computerIndex];
+    QReadLocker lock(&computer->lock);
+    return computer->uuid;
+}
+
 #include "computermodel.moc"

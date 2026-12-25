@@ -54,6 +54,8 @@ public:
 
     Q_INVOKABLE QString getComputerName(int computerIndex);
 
+    Q_INVOKABLE QString getComputerUuid(int computerIndex);
+
 signals:
     void pairingCompleted(QVariant error);
     void connectionTestCompleted(int result, QString blockedPorts);

@@ -802,7 +802,8 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
 
     // Only ours, not passed to the streams
     static const QStringList k_SplitOptions = { "layout", "gamepads1", "gamepads2", "launch-arg1", "launch-arg2",
-                                                "skip-gamepad-selector" };
+                                                "skip-gamepad-selector", "height1", "height2", "fps1", "fps2",
+                                                "video-codec1", "video-codec2", "bitrate1", "bitrate2" };
     parser.addChoiceOption("layout", "the split: vertical (side by side) or horizontal (one above the other)",
                            { "vertical", "horizontal" });
     parser.addValueOption("gamepads1", "the first host's gamepads, as IDs separated with ';'");
@@ -814,6 +815,23 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
                                              "As --launch-arg, for the second host only. Overrides a --launch-arg of the same name.",
                                              "plugin.name=value"));
     parser.addFlagOption("skip-gamepad-selector", "the gamepads given (or every gamepad on the first host) without asking");
+    for (int side = 1; side <= 2; side++) {
+        const char* which = side == 1 ? "first" : "second";
+        parser.addValueOption(QCommandLineOption(QString("height%1").arg(side),
+                                                 QString("The %1 host's stream height, with the width keeping its half's shape. "
+                                                         "Its half's own height otherwise.").arg(which),
+                                                 "height"));
+        parser.addValueOption(QCommandLineOption(QString("fps%1").arg(side),
+                                                 QString("As --fps, for the %1 host only.").arg(which),
+                                                 "fps"));
+        parser.addValueOption(QCommandLineOption(QString("video-codec%1").arg(side),
+                                                 QString("As --video-codec, for the %1 host only: %2.")
+                                                     .arg(which, streamParser.m_VideoCodecMap.keys().join('/')),
+                                                 "codec"));
+        parser.addValueOption(QCommandLineOption(QString("bitrate%1").arg(side),
+                                                 QString("As --bitrate, for the %1 host only.").arg(which),
+                                                 "bitrate"));
+    }
 
     if (!parser.parse(args)) {
         parser.showError(parser.errorText());
@@ -844,6 +862,40 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
         const QStringList launchArgs = parser.values(side == 0 ? "launch-arg1" : "launch-arg2");
         for (const QString& launchArg : launchArgs) {
             m_LaunchArgOptions[side] << "--launch-arg" << launchArg;
+        }
+
+        // Each side's own settings, given to its stream after the ones for both, so they win
+        QString suffix = QString::number(side + 1);
+        if (parser.isSet("height" + suffix)) {
+            m_Heights[side] = parser.getIntOption("height" + suffix);
+            if (m_Heights[side] < 64 || m_Heights[side] > 8640) {
+                parser.showError(QString("Invalid height%1 value: %2").arg(suffix).arg(m_Heights[side]));
+            }
+        }
+        if (parser.isSet("fps" + suffix)) {
+            bool ok;
+            QString value = parser.value("fps" + suffix);
+            if (value.toDouble(&ok) <= 0 || !ok) {
+                parser.showError(QString("Invalid fps%1 value: %2").arg(suffix, value));
+            }
+            m_SideOptions[side] << "--fps" << value;
+        }
+        if (parser.isSet("video-codec" + suffix)) {
+            QString value = parser.value("video-codec" + suffix);
+            bool known = false;
+            for (const QString& codec : streamParser.m_VideoCodecMap.keys()) {
+                known = known || codec.compare(value, Qt::CaseInsensitive) == 0;
+            }
+            if (!known) {
+                parser.showError(QString("Invalid video-codec%1 choice: %2").arg(suffix, value));
+            }
+            m_SideOptions[side] << "--video-codec" << value;
+        }
+        if (parser.isSet("bitrate" + suffix)) {
+            m_Bitrates[side] = parser.getIntOption("bitrate" + suffix);
+            if (m_Bitrates[side] <= 0) {
+                parser.showError(QString("Invalid bitrate%1 value: %2").arg(suffix).arg(m_Bitrates[side]));
+            }
         }
     }
 
@@ -938,7 +990,17 @@ bool SplitCommandLineParser::getDisplayOrigin(QPoint* origin) const
 
 QStringList SplitCommandLineParser::getStreamOptions(int side) const
 {
-    return m_StreamOptions + m_LaunchArgOptions[side];
+    return m_StreamOptions + m_SideOptions[side] + m_LaunchArgOptions[side];
+}
+
+int SplitCommandLineParser::getHeight(int side) const
+{
+    return m_Heights[side];
+}
+
+int SplitCommandLineParser::getBitrate(int side) const
+{
+    return m_Bitrates[side];
 }
 
 ListCommandLineParser::ListCommandLineParser()

@@ -24,5 +24,6 @@
         <file>gui/GyroSettingsControls.qml</file>
         <file>gui/GyroTestView.qml</file>
         <file>gui/IconFileDialog.qml</file>
+        <file>gui/SplitSetupView.qml</file>
     </qresource>
 </RCC>

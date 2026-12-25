@@ -24,6 +24,14 @@ public:
     // The session is never started. streamFinished() follows once this succeeds.
     Q_INVOKABLE bool launch(Session* session, QWindow* window);
 
+    // Whether launchSplit() can work
+    Q_PROPERTY(bool splitAvailable READ isSplitAvailable CONSTANT)
+    bool isSplitAvailable() const;
+
+    // Starts a split screen ("split" with these arguments) on the display the window is on.
+    // streamFinished() follows once this succeeds.
+    Q_INVOKABLE bool launchSplit(const QStringList& arguments, QWindow* window);
+
 signals:
     // The stream process is about to exit, after a stream that didn't quit Moonlight.
     // Its window stays up until ours is, so we should show ours now.
@@ -34,6 +42,7 @@ signals:
     void streamFinished(bool quitAndExit);
 
 private:
+    bool watchProcess(qint64 pid);
     void onProcessExited();
     void closeEndingEvent();
 

@@ -5,6 +5,7 @@ import QtQuick.Controls.Material 2.2
 import AppModel 1.0
 import ComputerManager 1.0
 import SdlGamepadKeyNavigation 1.0
+import StreamHandoff 1.0
 import StreamingPreferences 1.0
 
 CenteredGridView {
@@ -444,6 +445,12 @@ CenteredGridView {
 
                     Component.onCompleted: rebuild()
                     onAboutToShow: rebuild()
+                }
+                NavigableMenuItem {
+                    text: qsTr("Split Screen with This Game...")
+                    onTriggered: stackView.push("qrc:/gui/SplitSetupView.qml",
+                                                {"initialUuid": appModel.getComputerUuid(), "initialAppName": model.name})
+                    visible: StreamHandoff.splitAvailable
                 }
                 NavigableMenuItem {
                     text: qsTr("Quit Game")

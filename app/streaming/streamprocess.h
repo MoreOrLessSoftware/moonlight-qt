@@ -22,6 +22,14 @@ namespace StreamProcess
     qint64 launchStream(NvComputer* computer, const NvApp& app, const QPoint& displayOrigin,
                         bool sessionTracing);
 
+    // Whether the GUI can start split screens: on Windows, with the stream executable next
+    // to us, which always streams them
+    bool isSplitAvailable();
+
+    // Starts a split screen in the stream executable: "split" and these arguments (hosts,
+    // apps and options), on the display at displayOrigin. Returns its process ID, or 0.
+    qint64 launchSplit(const QStringList& arguments, const QPoint& displayOrigin);
+
     // The stream process's exit code when the user quit Moonlight from the stream
     // (Ctrl+Alt+Shift+E), so the GUI exits too
     const int k_ExitCodeQuitAndExit = 3;
