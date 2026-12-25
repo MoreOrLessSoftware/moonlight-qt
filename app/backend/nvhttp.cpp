@@ -238,6 +238,12 @@ NvHTTP::startApp(QString verb,
                                    "&remoteControllersBitmap="+QString::number(gamepadMask)+
                                    "&gcmap="+QString::number(gamepadMask)+
                                    "&gcpersist="+QString::number(persistGameControllersOnDisconnect ? 1 : 0)+
+                                   // The exact frame rate for the host to run at, in hundredths for any
+                                   // Sunshine host and in millionths for this fork's
+                                   (isGfe || streamConfig->clientRefreshRateX100 <= 0 ? QString() :
+                                        "&clientRefreshRateX100="+QString::number(streamConfig->clientRefreshRateX100))+
+                                   (isGfe || streamConfig->clientRefreshRateUhz <= 0 ? QString() :
+                                        "&clientRefreshRateUhz="+QString::number(streamConfig->clientRefreshRateUhz))+
                                    // Hosts that trace sessions answer with the trace's ID; others ignore it
                                    (requestSessionTrace ? "&sessionTrace=1" : "")+
                                    // Arguments for the host's plugins

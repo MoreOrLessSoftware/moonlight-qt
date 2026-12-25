@@ -30,7 +30,7 @@ Every other `stream` option applies to both streams: `--bitrate`, `--fps`, `--vi
 For example, two hosts on a 1 Gbps client network:
 
 ```
-Moonlight.exe split nr200 "Virtual Display" ryzen "Virtual Display" --bitrate 200000 --fps 100 --video-send-rate 600 --video-fec 10
+Moonlight.exe split nr200 "Virtual Display" ryzen "Virtual Display" --bitrate 200000 --fps-auto --video-send-rate 600 --video-fec 10
 ```
 
 To start a different game on each host with Sunshine's Playnite plugin:
@@ -97,6 +97,12 @@ On a 1 Gbps client with two hosts at 200 Mbps and 100 FPS each:
 | Send rate 800 (400 per host) | 24 a minute |
 | Send rate 600 (300 per host) | about 15 a minute |
 | Send rate 600, 10% FEC | none |
+
+## Frame Rate
+
+Neither side can use VRR (see Limitations), so a stream at the display's maximum rate drifts against it: a 100 FPS stream on a display that really refreshes at 99.98 Hz can have a frame left over every 10 seconds or so, which the client skips. `--fps-auto` streams at the display's rate and asks each host for exactly that rate, measured from the display's timing (99.9816 Hz on a "100 Hz" 3440x1440 display), allowing for how fast that host's clock runs against the client's. It's measured over each stream of 30 s or more and kept for the host's next one, so the first stream to a host asks for the uncorrected rate. `--fps 99.98` asks for a rate by hand instead.
+
+Only this fork's Sunshine takes the exact rate; others get it in hundredths, if at all. The host has to keep to it as well: its display's refresh rate limits how fast it can capture, and a virtual display set to 99.98 Hz that really refreshes faster still has frames left over now and then.
 
 ## Limitations
 

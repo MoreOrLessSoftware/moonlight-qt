@@ -279,6 +279,12 @@ public:
     int fecPercentage;
     // Rate in Mbps to ask Sunshine to send each video frame's packets at, or 0 for the host's setting
     int videoSendRateMbps;
+    // From the command line only, and never saved: the exact frame rate in Hz to ask the host
+    // for (--fps 99.98), or 0 for none, and whether to ask for the display's exact refresh rate
+    // instead (--fps-auto), with the FPS also from the display when --fps isn't given
+    double exactFps;
+    bool autoExactFps;
+    bool fpsFromDisplay;
     bool connectionWarnings;
     bool configurationWarnings;
     bool richPresence;

@@ -48,12 +48,19 @@
 #include <QGuiApplication>
 #include <QCursor>
 #include <QScreen>
+#include <QSettings>
 
 
 #define CONN_TEST_SERVER "qt.conntest.moonlight-stream.org"
 
 // How long the launch warnings show in the stream (see setShowLaunchWarningsInStream())
 #define LAUNCH_WARNINGS_IN_STREAM_MS 6000
+
+// Where how fast each host's clock runs against ours is kept, in ppm, by host UUID
+static QString hostClockRateKey(const NvComputer* computer)
+{
+    return QStringLiteral("hostclockppm/") + computer->uuid;
+}
 
 CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
     Session::clStageStarting,
@@ -784,6 +791,13 @@ bool Session::initialize(QWindow* qtWindow)
     m_StreamConfig.fps = m_Preferences->fps;
     m_StreamConfig.bitrate = m_Preferences->bitrateKbps;
 
+    // Sent in hundredths for any Sunshine host, and in millionths for this fork's
+    double exactFps = getExactFrameRate();
+    if (exactFps > 0) {
+        m_StreamConfig.clientRefreshRateX100 = qRound(exactFps * 100);
+        m_StreamConfig.clientRefreshRateUhz = (int)qRound64(exactFps * 1000000);
+    }
+
 #ifndef STEAM_LINK
     // Opt-in to all encryption features if we detect that the platform
     // has AES cryptography acceleration instructions and more than 2 cores.
@@ -1450,6 +1464,19 @@ private:
         // LiStartConnection() and LiStopConnection().
         SDL_assert(m_Session->m_VideoDecoder == nullptr);
 
+        // How fast the host's clock ran against ours, for the next stream's exact frame rate.
+        // Known once clock sync has spanned 30 s.
+        double hostClockPpm, hostClockSpan;
+        if (LiGetHostClockRate(&hostClockPpm, &hostClockSpan)) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Host clock runs %+.1f ppm against ours, over %.0f s",
+                        hostClockPpm, hostClockSpan);
+            // Further off than this, something other than the crystals is wrong
+            if (qAbs(hostClockPpm) <= 500) {
+                QSettings().setValue(hostClockRateKey(m_Session->m_Computer), hostClockPpm);
+            }
+        }
+
         // Finish cleanup of the connection state
         LiStopConnection();
 
@@ -1516,6 +1543,63 @@ int Session::findDisplayIndex(const QPoint& origin)
 void Session::getWindowDimensions(int& x, int& y,
                                   int& width, int& height)
 {
+    getWindowDimensions(getStreamDisplayIndex(), m_StreamConfig.width, m_StreamConfig.height,
+                        x, y, width, height);
+}
+
+double Session::getExactFrameRate()
+{
+    // Only Sunshine takes an exact rate
+    if (m_Computer->isNvidiaServerSoftware) {
+        return 0;
+    }
+
+    if (m_Preferences->exactFps > 0) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Asking the host for exactly %.6f FPS",
+                    m_Preferences->exactFps);
+        return m_Preferences->exactFps;
+    }
+    if (!m_Preferences->autoExactFps) {
+        return 0;
+    }
+
+    // The stream's rate on our clock: the display's, or a whole fraction of it near the FPS
+    // (50 FPS on a 100 Hz display). A stream under the display's rate on a VRR display, say,
+    // is left to the host. Called with m_StreamConfig.fps set, which this can change.
+    double refreshHz = StreamUtils::getExactDisplayRefreshRate(getStreamDisplayIndex());
+    if (m_Preferences->fpsFromDisplay && refreshHz > 0) {
+        // No --fps: stream at the display's rate
+        m_StreamConfig.fps = qRound(refreshHz);
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Streaming at the display's %d FPS",
+                    m_StreamConfig.fps);
+    }
+    int fps = m_StreamConfig.fps;
+    long vsyncsPerFrame = (refreshHz > 0 && fps > 0) ? lround(refreshHz / fps) : 0;
+    if (vsyncsPerFrame < 1 || qAbs(refreshHz / vsyncsPerFrame - fps) > fps * 0.02) {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Not asking the host for an exact frame rate: %d FPS isn't near the display's %.4f Hz or a whole fraction of it",
+                    fps, refreshHz);
+        return 0;
+    }
+    double rate = refreshHz / vsyncsPerFrame;
+
+    // The host paces frames on its own clock, which runs tens of ppm or more off ours, so undo
+    // that as it was measured over the host's last stream
+    QSettings settings;
+    QString key = hostClockRateKey(m_Computer);
+    bool known = settings.contains(key);
+    double ppm = settings.value(key, 0.0).toDouble();
+    double requestHz = rate / (1 + ppm / 1e6);
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "Asking the host for %.6f FPS (%.6f on our clock, host clock %+.1f ppm%s)",
+                requestHz, rate, ppm, known ? "" : ", not measured yet");
+    return requestHz;
+}
+
+int Session::getStreamDisplayIndex()
+{
     int displayIndex = 0;
 
     if (m_Window != nullptr) {
@@ -1541,8 +1625,7 @@ void Session::getWindowDimensions(int& x, int& y,
         }
     }
 
-    getWindowDimensions(displayIndex, m_StreamConfig.width, m_StreamConfig.height,
-                        x, y, width, height);
+    return displayIndex;
 }
 
 void Session::getWindowDimensions(int displayIndex, int streamWidth, int streamHeight,

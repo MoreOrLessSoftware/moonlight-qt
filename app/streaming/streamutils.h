@@ -26,6 +26,10 @@ public:
     static
     int getDisplayRefreshRate(SDL_Window* window);
 
+    // The display's refresh rate as exactly as the platform knows it, or 0 if unknown
+    static
+    double getExactDisplayRefreshRate(int displayIndex);
+
     static
     bool hasFastAes();
 

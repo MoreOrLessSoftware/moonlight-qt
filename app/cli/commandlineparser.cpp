@@ -469,7 +469,8 @@ void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
     parser.addFlagOption("4K", "3840x2160 resolution");
     parser.addValueOption("resolution", "custom <width>x<height> resolution");
     parser.addToggleOption("vsync", "V-Sync");
-    parser.addValueOption("fps", "FPS");
+    parser.addValueOption("fps", "FPS, or an exact rate such as 99.98 to ask the host for");
+    parser.addFlagOption("fps-auto", "ask the host for the display's exact refresh rate, allowing for the host's clock: as the FPS too without --fps, or a whole fraction of it near --fps");
     parser.addValueOption("bitrate", "bitrate in Kbps");
     parser.addValueOption("video-send-rate", "the rate in Mbps the host sends video at (0 for the host's own)");
     parser.addValueOption("video-fec", "the percentage of video error correction (-1 for the host's own)");
@@ -565,10 +566,27 @@ void StreamCommandLineParser::applyOptions(CommandLineParser& parser, StreamingP
 
     // Resolve --fps option
     if (parser.isSet("fps")) {
-        preferences->fps = parser.getIntOption("fps");
+        // A decimal, such as 99.98, also asks the host for exactly that rate
+        bool ok;
+        QString value = parser.value("fps");
+        double fps = value.toDouble(&ok);
+        if (!ok || fps <= 0) {
+            parser.showError(QString("Invalid fps value: %1").arg(value));
+        }
+        preferences->fps = qMax(1, qRound(fps));
+        preferences->exactFps = value.contains('.') ? fps : 0;
         if (!inRange(preferences->fps, 10, 480)) {
             fprintf(stderr, "Warning: FPS is out of the supported range (10 - 480 FPS). Performance may suffer!\n");
         }
+    }
+
+    // Resolve --fps-auto option
+    if (parser.isSet("fps-auto")) {
+        if (preferences->exactFps > 0) {
+            parser.showError("--fps-auto can't be used with a decimal --fps");
+        }
+        preferences->autoExactFps = true;
+        preferences->fpsFromDisplay = !parser.isSet("fps");
     }
 
     // Resolve --packet-size option

@@ -257,6 +257,12 @@ public:
     // The display whose top left corner is at origin (0 if none is)
     static int findDisplayIndex(const QPoint& origin);
 
+    // The display the stream's window goes on, or is on
+    int getStreamDisplayIndex();
+
+    // The frame rate to ask the host for exactly, in Hz, or 0 for none
+    double getExactFrameRate();
+
     // The size and position of a window for a stream of this size on that display
     static void getWindowDimensions(int displayIndex, int streamWidth, int streamHeight,
                                     int& x, int& y, int& width, int& height);

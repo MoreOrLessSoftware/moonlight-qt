@@ -2,6 +2,7 @@
 
 #include <Qt>
 #include <QDir>
+#include <QVector>
 
 #ifdef Q_OS_DARWIN
 #include <ApplicationServices/ApplicationServices.h>
@@ -200,6 +201,65 @@ int StreamUtils::getDisplayRefreshRate(SDL_Window* window)
     }
 
     return mode.refresh_rate;
+}
+
+double StreamUtils::getExactDisplayRefreshRate(int displayIndex)
+{
+#ifdef Q_OS_WINDOWS
+    // Windows gives the mode's nominal rate (100/1 Hz), but the display runs at its pixel clock
+    // over its total size, blanking included: 99.9816 Hz on a 3440x1440 "100 Hz" display
+    SDL_Rect bounds;
+    if (SDL_GetDisplayBounds(displayIndex, &bounds) == 0) {
+        POINT center = { bounds.x + bounds.w / 2, bounds.y + bounds.h / 2 };
+        MONITORINFOEXW monitorInfo = {};
+        monitorInfo.cbSize = sizeof(monitorInfo);
+        HMONITOR monitor = MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST);
+
+        UINT32 pathCount, modeCount;
+        if (monitor != nullptr && GetMonitorInfoW(monitor, &monitorInfo) &&
+                GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount) == ERROR_SUCCESS) {
+            QVector<DISPLAYCONFIG_PATH_INFO> paths(pathCount);
+            QVector<DISPLAYCONFIG_MODE_INFO> modes(modeCount);
+            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &pathCount, paths.data(),
+                                   &modeCount, modes.data(), nullptr) == ERROR_SUCCESS) {
+                for (UINT32 i = 0; i < pathCount; i++) {
+                    DISPLAYCONFIG_SOURCE_DEVICE_NAME sourceName = {};
+                    sourceName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+                    sourceName.header.size = sizeof(sourceName);
+                    sourceName.header.adapterId = paths[i].sourceInfo.adapterId;
+                    sourceName.header.id = paths[i].sourceInfo.id;
+                    if (DisplayConfigGetDeviceInfo(&sourceName.header) != ERROR_SUCCESS ||
+                            wcscmp(sourceName.viewGdiDeviceName, monitorInfo.szDevice) != 0) {
+                        continue;
+                    }
+
+                    UINT32 modeIndex = paths[i].targetInfo.modeInfoIdx;
+                    if (modeIndex == DISPLAYCONFIG_PATH_MODE_IDX_INVALID || modeIndex >= modeCount ||
+                            modes[modeIndex].infoType != DISPLAYCONFIG_MODE_INFO_TYPE_TARGET) {
+                        break;
+                    }
+
+                    const DISPLAYCONFIG_VIDEO_SIGNAL_INFO& signal = modes[modeIndex].targetMode.targetVideoSignalInfo;
+                    double totalPixels = (double)signal.totalSize.cx * signal.totalSize.cy;
+                    if (signal.pixelRate > 0 && totalPixels > 0) {
+                        return signal.pixelRate / totalPixels;
+                    }
+                    if (signal.vSyncFreq.Numerator > 0 && signal.vSyncFreq.Denominator > 0) {
+                        return (double)signal.vSyncFreq.Numerator / signal.vSyncFreq.Denominator;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+#endif
+
+    // Elsewhere, or if that failed, only the whole number is known
+    SDL_DisplayMode mode;
+    if (SDL_GetCurrentDisplayMode(displayIndex, &mode) == 0 && mode.refresh_rate > 0) {
+        return mode.refresh_rate;
+    }
+    return 0;
 }
 
 bool StreamUtils::hasFastAes()
