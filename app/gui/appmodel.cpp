@@ -35,6 +35,11 @@ QString AppModel::getComputerUuid()
     return m_Computer->uuid;
 }
 
+int AppModel::getAppId(int appIndex) const
+{
+    return appIndex >= 0 && appIndex < m_VisibleApps.count() ? m_VisibleApps[appIndex].id : 0;
+}
+
 int AppModel::getRunningAppId()
 {
     return m_CurrentGameId;

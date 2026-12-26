@@ -35,6 +35,7 @@ SOURCES += \
     gui/gyrotester.cpp \
     gui/streamhandoff.cpp \
     gui/splitsetup.cpp \
+    gui/hostgamesmodel.cpp \
     gui/computermodel.cpp \
     gui/appmodel.cpp \
     gui/sdlgamepadkeynavigation.cpp
@@ -46,6 +47,7 @@ HEADERS += \
     gui/gyrotester.h \
     gui/streamhandoff.h \
     gui/splitsetup.h \
+    gui/hostgamesmodel.h \
     gui/computermodel.h \
     gui/appmodel.h \
     gui/sdlgamepadkeynavigation.h

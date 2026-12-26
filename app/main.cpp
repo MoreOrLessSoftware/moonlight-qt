@@ -25,6 +25,7 @@
 #include "gui/splitsetup.h"
 #include "gui/computermodel.h"
 #include "gui/appmodel.h"
+#include "gui/hostgamesmodel.h"
 #include "gui/overlaymenucommandmodel.h"
 #include "gui/keyrecorder.h"
 #include "gui/gamepadsettingsmodel.h"
@@ -132,6 +133,7 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
     // Register our C++ types for QML
     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
+    qmlRegisterType<HostGamesModel>("HostGamesModel", 1, 0, "HostGamesModel");
     qmlRegisterType<OverlayMenuCommandModel>("OverlayMenuCommandModel", 1, 0, "OverlayMenuCommandModel");
     qmlRegisterType<KeyRecorder>("KeyRecorder", 1, 0, "KeyRecorder");
     qmlRegisterType<GamepadSettingsModel>("GamepadSettingsModel", 1, 0, "GamepadSettingsModel");

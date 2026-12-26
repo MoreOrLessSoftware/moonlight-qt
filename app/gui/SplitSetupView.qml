@@ -8,6 +8,7 @@ import QtQml 2.15
 import AppModel 1.0
 import ComputerModel 1.0
 import ComputerManager 1.0
+import HostGamesModel 1.0
 import SdlGamepadKeyNavigation 1.0
 import SplitSetup 1.0
 import StreamHandoff 1.0
@@ -126,6 +127,7 @@ Flickable {
                 saved0 = Object.assign({}, saved0)
                 saved0.uuid = initialUuid
                 saved0.app = ""
+                saved0.hostGame = {}
             }
             if (initialAppName !== "") {
                 saved0 = Object.assign({}, saved0)
@@ -171,9 +173,9 @@ Flickable {
             args.push("--fps" + n, "" + panel.fps,
                       "--video-codec" + n, panel.codecName,
                       "--bitrate" + n, "" + panel.bitrateKbps)
-            var launchArgs = panel.launchArgs()
-            for (var k = 0; k < launchArgs.length; k++) {
-                args.push("--launch-arg" + n, launchArgs[k])
+            if (panel.sendsGame) {
+                args.push("--launch-arg" + n, panel.hostGame.plugin + ".game=" +
+                                              (byName ? panel.hostGameCommandName : panel.hostGame.id))
             }
         }
         // As options, so they win over the settings the streams read
@@ -224,7 +226,7 @@ Flickable {
                 fps: panel.fps,
                 codec: panel.codecName,
                 bitrate: panel.bitrateKbps,
-                args: panel.launchArgText,
+                hostGame: panel.hostGame !== null ? panel.hostGame : {},
                 match: panel.matchSettings
             })
             if (panel.local) {
@@ -364,6 +366,30 @@ Flickable {
         }
     }
 
+    GameChooser {
+        id: gameChooser
+        property var panel: null
+
+        function openForPanel(sidePanel)
+        {
+            panel = sidePanel
+            games = sidePanel.hostGames
+            hostName = sidePanel.host.name
+            // Try again after a failure
+            if (games.state === "failed") {
+                games.load(ComputerManager, sidePanel.uuid, sidePanel.appId, false)
+            }
+            openFor(sidePanel.hostGame !== null ? sidePanel.hostGame.plugin : "",
+                    sidePanel.hostGame !== null ? sidePanel.hostGame.id : "")
+        }
+
+        onChosen: function(game) { panel.hostGame = game }
+        onCleared: panel.hostGame = null
+        onRefreshRequested: games.load(ComputerManager, panel.uuid, panel.appId, true)
+        // After the dialog's own, which gives the page the focus
+        onClosed: Qt.callLater(panel.focusGame)
+    }
+
     component SidePanel: ColumnLayout {
         id: panel
 
@@ -380,7 +406,42 @@ Flickable {
         property int fps: StreamingPreferences.fps
         property string codecName: "auto"
         property int bitrateKbps: StreamingPreferences.bitrateKbps
-        property alias launchArgText: launchArgsField.text
+
+        // The game the host starts in place of the app, as a map with its plugin, id, name and
+        // library, or null for none
+        property var hostGame: null
+        property HostGamesModel hostGames: HostGamesModel {
+            onStateChanged: panel.checkHostGame()
+            onLibrariesChanged: panel.checkHostGame()
+        }
+        // Which plugins have games depends on the app
+        readonly property int appId: appModel !== null && appName !== "" ? appModel.getAppId(appComboBox.currentIndex) : 0
+        readonly property string gamesFrom: !local && appId !== 0 && host !== null && host.online && host.paired ? uuid + "/" + appId : ""
+        onGamesFromChanged: {
+            if (gamesFrom !== "") {
+                hostGames.load(ComputerManager, uuid, appId, false)
+            }
+            else {
+                hostGames.clear()
+            }
+        }
+        // Not once the host said it has no games to start, which the row then shows instead
+        readonly property bool hostHasGames: hostGames.state !== "unsupported" && !(hostGames.state === "ready" && hostGames.libraries.length === 0)
+        readonly property bool sendsGame: hostGame !== null && hostHasGames
+        readonly property bool hostGameMissing: {
+            if (!sendsGame || hostGames.state !== "ready") {
+                return false
+            }
+            for (var i = 0; i < hostGames.libraries.length; i++) {
+                var library = hostGames.libraries[i]
+                if (library.plugin === hostGame.plugin) {
+                    // Without a list there's no telling
+                    return library.status === "ok" && hostGames.find(hostGame.plugin, hostGame.id).id === undefined
+                }
+            }
+            return true
+        }
+        readonly property string hostGameCommandName: sendsGame && hostGames.libraries.length >= 0 ? hostGames.commandName(hostGame.plugin, hostGame.id) : ""
 
         // A game on this PC rather than a stream. The games are only looked for once one is.
         readonly property bool local: uuid === splitPage.localHost
@@ -443,6 +504,9 @@ Flickable {
             if (appName === "") {
                 return qsTr("Choose an app.")
             }
+            if (hostGameMissing) {
+                return qsTr("%1 can't be started with this app. Choose another game, or none.").arg(hostGame.name)
+            }
             return ""
         }
 
@@ -450,6 +514,11 @@ Flickable {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.alignment: Qt.AlignTop
+
+        function focusGame()
+        {
+            hostGameButton.forceActiveFocus(Qt.TabFocus)
+        }
 
         function focusFirst()
         {
@@ -498,7 +567,7 @@ Flickable {
             }
             codecName = codec
             bitrateKbps = saved.bitrate || StreamingPreferences.bitrateKbps
-            launchArgsField.text = saved.args || ""
+            hostGame = savedHostGame(saved)
             matchSettings = side === 1 && (saved.match === undefined || saved.match)
 
             fillHeights()
@@ -509,6 +578,27 @@ Flickable {
                 copyFromOther()
             }
             findHost()
+        }
+
+        function savedHostGame(saved)
+        {
+            if (saved.hostGame !== undefined) {
+                return saved.hostGame.plugin ? saved.hostGame : null
+            }
+            // From when they were launch arguments, as text: a game's name or ID
+            var match = /(?:^|\s)([a-z0-9][\w-]*)\.game=(.+?)(?=\s+[\w-]+\.[\w.-]+=|\s*$)/.exec(saved.args || "")
+            return match !== null ? { plugin: match[1], id: match[2], name: match[2], library: "" } : null
+        }
+
+        // Brings the game up to date with the host's list, such as one saved by name
+        function checkHostGame()
+        {
+            if (hostGame !== null && hostGames.state === "ready") {
+                var found = hostGames.find(hostGame.plugin, hostGame.id)
+                if (found.id !== undefined && (found.id !== hostGame.id || found.name !== hostGame.name || found.library !== hostGame.library)) {
+                    hostGame = found
+                }
+            }
         }
 
         function loadGames()
@@ -634,17 +724,6 @@ Flickable {
             fpsComboBox.recalculateWidth()
         }
 
-        // The launch arguments, as plugin.name=value each. A value can have spaces, so a new
-        // one starts at the next plugin.name=.
-        function launchArgs()
-        {
-            var text = launchArgsField.text.trim()
-            if (text === "") {
-                return []
-            }
-            return text.split(/\s+(?=[\w-]+\.[\w.-]+=)/)
-        }
-
         Connections {
             target: splitPage
             function onHeightsChanged() {
@@ -746,6 +825,7 @@ Flickable {
                             if (panel.uuid !== hostUuid) {
                                 panel.uuid = hostUuid
                                 panel.wantedApp = ""
+                                panel.hostGame = null
                                 panel.loadApps(index)
                             }
                         }
@@ -800,6 +880,48 @@ Flickable {
                 maximumWidth: panel.width * 0.6
                 onActivated: panel.wantedApp = currentText
                 onDisplayTextChanged: recalculateWidth()
+            }
+
+            Label {
+                visible: !panel.local
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Game")
+            }
+            RowLayout {
+                visible: !panel.local
+                spacing: 10
+                Layout.fillWidth: true
+
+                Button {
+                    id: hostGameButton
+                    visible: panel.hostHasGames
+                    enabled: panel.gamesFrom !== ""
+                    Layout.maximumWidth: panel.width * 0.6
+                    // A single & would underline the next letter instead
+                    text: panel.hostGame !== null ? panel.hostGame.name.replace(/&/g, "&&") : qsTr("None")
+                    onClicked: gameChooser.openForPanel(panel)
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEnterPressed: clicked()
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Starts a game on the host in place of the app. The stream ends when the game does.")
+                }
+                Label {
+                    visible: hostGameButton.visible && panel.hostGame !== null && text !== ""
+                    text: panel.hostGame !== null ? panel.hostGame.library : ""
+                    opacity: 0.6
+                }
+                Label {
+                    visible: !hostGameButton.visible
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    opacity: 0.8
+                    text: panel.hostGames.state === "unsupported"
+                          ? qsTr("Update Sunshine on this host to choose a game.")
+                          : qsTr("No game plugin is on for this app. Turn on Steam or Playnite under Plugins in the host's Sunshine.")
+                }
             }
 
             // The stream settings, which the second side can take from the first
@@ -940,7 +1062,7 @@ Flickable {
 
             Label {
                 id: launchArgsLabel
-                visible: !panel.local || gameArgsField.visible
+                visible: gameArgsField.visible
                 Layout.preferredWidth: panel.labelWidth
                 text: qsTr("Launch arguments")
             }
@@ -969,17 +1091,6 @@ Flickable {
                 ToolTip.timeout: 10000
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("For games that use Steam Input, which otherwise get the other side's gamepads from Steam too. Steam's downloads stop while it restarts.")
-            }
-            TextField {
-                id: launchArgsField
-                visible: !panel.local
-                Layout.fillWidth: true
-                placeholderText: qsTr("plugin.name=value")
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 5000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Arguments for this host's plugins, such as playnite.game=Hades. Put a space between them.")
             }
         }
 

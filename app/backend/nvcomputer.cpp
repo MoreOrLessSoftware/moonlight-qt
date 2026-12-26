@@ -53,6 +53,7 @@ NvComputer::NvComputer(QSettings& settings)
 
     this->currentGameId = 0;
     this->supportsLaunchArgs = false;
+    this->supportsGames = false;
     this->pairState = PS_UNKNOWN;
     this->state = CS_UNKNOWN;
     this->gfeVersion = nullptr;
@@ -207,6 +208,7 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
     this->currentGameId = NvHTTP::getCurrentGame(serverInfo);
     this->supportsLaunchArgs = NvHTTP::getXmlString(serverInfo, "MlLaunchArgs") == "1";
     this->currentLaunchArgs = NvHTTP::getXmlString(serverInfo, "MlCurrentLaunchArgs");
+    this->supportsGames = NvHTTP::getXmlString(serverInfo, "MlGames") == "1";
     this->appVersion = NvHTTP::getXmlString(serverInfo, "appversion");
     this->gfeVersion = NvHTTP::getXmlString(serverInfo, "GfeVersion");
     this->gpuModel = NvHTTP::getXmlString(serverInfo, "gputype");
@@ -566,6 +568,7 @@ bool NvComputer::update(const NvComputer& that)
     ASSIGN_IF_CHANGED(currentGameId);
     ASSIGN_IF_CHANGED(supportsLaunchArgs);
     ASSIGN_IF_CHANGED(currentLaunchArgs);
+    ASSIGN_IF_CHANGED(supportsGames);
     ASSIGN_IF_CHANGED(activeAddress);
     ASSIGN_IF_CHANGED(state);
     ASSIGN_IF_CHANGED(gfeVersion);

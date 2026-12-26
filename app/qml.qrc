@@ -26,5 +26,6 @@
         <file>gui/IconFileDialog.qml</file>
         <file>gui/SplitSetupView.qml</file>
         <file>gui/GameFileDialog.qml</file>
+        <file>gui/GameChooser.qml</file>
     </qresource>
 </RCC>

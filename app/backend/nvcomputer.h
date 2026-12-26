@@ -97,6 +97,8 @@ public:
     // app was started with (JSON, empty if none)
     bool supportsLaunchArgs;
     QString currentLaunchArgs;
+    // Whether it can say which games its plugins can start (see HostGamesModel)
+    bool supportsGames;
     QString gfeVersion;
     QString appVersion;
     QVector<NvDisplayMode> displayModes;

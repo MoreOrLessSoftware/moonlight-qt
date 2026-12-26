@@ -49,6 +49,9 @@ public:
 
     Q_INVOKABLE void setAppDirectLaunch(int appIndex, bool directLaunch);
 
+    // The ID of the visible app at this index, or 0
+    Q_INVOKABLE int getAppId(int appIndex) const;
+
     // The index of the visible app with this ID, or -1
     Q_INVOKABLE int getAppIndex(int appId);
 
