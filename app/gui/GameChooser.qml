@@ -7,7 +7,7 @@ import HostGamesModel 1.0
 import SdlGamepadKeyNavigation 1.0
 
 // Chooses one of a host's games: its libraries on the left, each with its categories below it,
-// and the games of the chosen one on the right
+// and the games of the chosen one on the right. A search is of every library.
 NavigableDialog {
     id: chooser
 
@@ -15,6 +15,7 @@ NavigableDialog {
     property string hostName: ""
     // The game chosen now, or an empty string
     property string currentGame: ""
+    property string currentPlugin: ""
 
     // A map with the game's plugin, id, name and library
     signal chosen(var game)
@@ -22,6 +23,8 @@ NavigableDialog {
     signal refreshRequested()
 
     readonly property var library: games ? games.libraries[games.libraryIndex] || null : null
+
+    readonly property bool searching: games ? games.search.trim() !== "" : false
 
     // Why there's nothing to choose, or empty
     readonly property string message: {
@@ -34,6 +37,9 @@ NavigableDialog {
         if (library === null) {
             return ""
         }
+        if (searching) {
+            return gameList.count > 0 ? "" : qsTr("No games match.")
+        }
         if (library.status === "no_user") {
             return qsTr("Nobody is signed in to Windows on %1. Sign in there to see its games.").arg(hostName)
         }
@@ -43,7 +49,7 @@ NavigableDialog {
         if (library.status === "failed") {
             return qsTr("The %1 plugin on %2 couldn't list its games. Its log in Sunshine says why.").arg(library.name).arg(hostName)
         }
-        return games.search !== "" ? qsTr("No games match.") : qsTr("No installed games.")
+        return qsTr("No installed games.")
     }
 
     title: qsTr("Choose a game on %1").arg(hostName)
@@ -53,6 +59,7 @@ NavigableDialog {
     function openFor(plugin, gameId)
     {
         currentGame = gameId
+        currentPlugin = plugin
         games.search = ""
         // All the games of the chosen one's library, or else of the one used last
         games.selectLibrary(plugin !== "" || library === null ? plugin : library.plugin)
@@ -61,17 +68,17 @@ NavigableDialog {
 
     function choose(row)
     {
-        var gameId = games.gameIdAt(row)
-        if (gameId !== "") {
-            games.rememberLibrary()
-            chosen(games.find(library.plugin, gameId))
+        var game = games.gameAt(row)
+        if (game.id !== undefined) {
+            games.rememberLibrary(game.plugin)
+            chosen(game)
             close()
         }
     }
 
     function selectCurrentGame()
     {
-        gameList.currentIndex = Math.max(0, games.rowOf(currentGame))
+        gameList.currentIndex = Math.max(0, games.rowOf(currentPlugin, currentGame))
         gameList.positionViewAtIndex(gameList.currentIndex, ListView.Center)
     }
 
@@ -123,7 +130,7 @@ NavigableDialog {
         TextField {
             id: searchField
             Layout.fillWidth: true
-            placeholderText: qsTr("Search")
+            placeholderText: chooser.games && chooser.games.libraries.length > 1 ? qsTr("Search all libraries") : qsTr("Search")
             text: chooser.games ? chooser.games.search : ""
             // Not onTextEdited, which screen readers and the like don't cause
             onTextChanged: {
@@ -153,6 +160,11 @@ NavigableDialog {
 
                 // The current row follows the model's library and category
                 function selectCurrent() {
+                    // A search isn't of any one of them
+                    if (chooser.searching) {
+                        currentIndex = -1
+                        return
+                    }
                     for (var i = 0; i < count; i++) {
                         if (model[i].library === chooser.games.libraryIndex && model[i].key === chooser.games.category) {
                             currentIndex = i
@@ -161,6 +173,12 @@ NavigableDialog {
                     }
                 }
                 onModelChanged: selectCurrent()
+                Connections {
+                    target: chooser
+                    function onSearchingChanged() {
+                        categoryList.selectCurrent()
+                    }
+                }
                 Connections {
                     target: chooser.games
                     ignoreUnknownSignals: true
@@ -234,6 +252,9 @@ NavigableDialog {
                     elide: Text.ElideRight
                     color: "skyblue"
                     text: {
+                        if (chooser.searching) {
+                            return qsTr("Search results")
+                        }
                         var category = categoryList.currentIndex >= 0 ? categoryList.model[categoryList.currentIndex] : undefined
                         if (chooser.library === null || category === undefined) {
                             return ""
@@ -251,6 +272,18 @@ NavigableDialog {
                     boundsBehavior: Flickable.StopAtBounds
                     model: chooser.games
                     ScrollBar.vertical: ScrollBar {}
+
+                    // Other games start at the chosen one or the top, once the model has them
+                    Connections {
+                        target: chooser.games
+                        ignoreUnknownSignals: true
+                        function onSearchChanged() {
+                            Qt.callLater(chooser.selectCurrentGame)
+                        }
+                        function onCategoryChanged() {
+                            Qt.callLater(chooser.selectCurrentGame)
+                        }
+                    }
 
                     Keys.onUpPressed: {
                         if (currentIndex > 0) {
@@ -288,11 +321,13 @@ NavigableDialog {
                                 Layout.fillWidth: true
                                 text: model.name
                                 elide: Text.ElideRight
-                                font.bold: gameId === chooser.currentGame
+                                font.bold: gameId === chooser.currentGame && model.plugin === chooser.currentPlugin
                             }
                             Label {
                                 Layout.maximumWidth: gameList.width * 0.4
-                                text: model.categoryNames
+                                // Which library a result is from, as the same game can be in more than one
+                                text: !chooser.searching ? model.categoryNames
+                                                         : model.libraryName + (model.categoryNames !== "" ? "  ·  " + model.categoryNames : "")
                                 elide: Text.ElideRight
                                 font.pointSize: 9
                                 opacity: 0.6

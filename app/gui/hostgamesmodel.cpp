@@ -332,36 +332,41 @@ void HostGamesModel::selectLibrary(const QString& plugin)
     }
 }
 
-void HostGamesModel::rememberLibrary() const
+void HostGamesModel::rememberLibrary(const QString& plugin) const
 {
-    if (library() != nullptr) {
-        QSettings().setValue(SER_GAME_LIBRARY, library()->plugin);
-    }
+    QSettings().setValue(SER_GAME_LIBRARY, plugin);
 }
 
-int HostGamesModel::rowOf(const QString& gameId) const
+int HostGamesModel::rowOf(const QString& plugin, const QString& gameId) const
 {
     for (int i = 0; i < m_Rows.size(); i++) {
-        if (library()->games[m_Rows[i]].id == gameId) {
+        if (m_Libraries[m_Rows[i].library].plugin == plugin && game(m_Rows[i]).id == gameId) {
             return i;
         }
     }
     return -1;
 }
 
-QString HostGamesModel::gameIdAt(int row) const
+QVariantMap HostGamesModel::gameAt(int row) const
 {
-    return row >= 0 && row < m_Rows.size() ? library()->games[m_Rows[row]].id : QString();
+    if (row < 0 || row >= m_Rows.size()) {
+        return {};
+    }
+    return find(m_Libraries[m_Rows[row].library].plugin, game(m_Rows[row]).id);
 }
 
 void HostGamesModel::selectCategory(int libraryIndex, const QString& category)
 {
     if (libraryIndex < 0 || libraryIndex >= m_Libraries.size() ||
-            (libraryIndex == m_LibraryIndex && category == m_Category)) {
+            (libraryIndex == m_LibraryIndex && category == m_Category && m_Search.isEmpty())) {
         return;
     }
     m_LibraryIndex = libraryIndex;
     m_Category = category;
+    if (!m_Search.isEmpty()) {
+        m_Search.clear();
+        emit searchChanged();
+    }
     emit libraryIndexChanged();
     emit categoryChanged();
     fillRows();
@@ -440,7 +445,24 @@ void HostGamesModel::fillRows()
 {
     beginResetModel();
     m_Rows.clear();
-    if (const HostGameLibrary* from = library()) {
+    const QString search = m_Search.trimmed();
+    if (!search.isEmpty()) {
+        for (int i = 0; i < m_Libraries.size(); i++) {
+            for (int j = 0; j < m_Libraries[i].games.size(); j++) {
+                if (m_Libraries[i].games[j].name.contains(search, Qt::CaseInsensitive)) {
+                    m_Rows.append({ i, j });
+                }
+            }
+        }
+        // Stable, so a game in more than one library has them in their order
+        QCollator collator;
+        collator.setNumericMode(true);
+        collator.setCaseSensitivity(Qt::CaseInsensitive);
+        std::stable_sort(m_Rows.begin(), m_Rows.end(), [this, &collator](const Row& a, const Row& b) {
+            return collator.compare(game(a).name, game(b).name) < 0;
+        });
+    }
+    else if (const HostGameLibrary* from = library()) {
         const QString name = m_Category.startsWith(CATEGORY_PREFIX) ? m_Category.mid(qstrlen(CATEGORY_PREFIX)) : QString();
         for (int i = 0; i < from->games.size(); i++) {
             const HostGame& game = from->games[i];
@@ -450,20 +472,13 @@ void HostGamesModel::fillRows()
                     (!name.isEmpty() && !game.categories.contains(name))) {
                 continue;
             }
-            m_Rows.append(i);
+            m_Rows.append({ m_LibraryIndex, i });
         }
         if (m_Category == CATEGORY_RECENT) {
-            std::stable_sort(m_Rows.begin(), m_Rows.end(), [from](int a, int b) {
-                return from->games[a].lastPlayed > from->games[b].lastPlayed;
+            std::stable_sort(m_Rows.begin(), m_Rows.end(), [this](const Row& a, const Row& b) {
+                return game(a).lastPlayed > game(b).lastPlayed;
             });
             m_Rows.resize(qMin(m_Rows.size(), MAX_RECENT_GAMES));
-        }
-
-        const QString search = m_Search.trimmed();
-        if (!search.isEmpty()) {
-            m_Rows.erase(std::remove_if(m_Rows.begin(), m_Rows.end(), [from, &search](int row) {
-                return !from->games[row].name.contains(search, Qt::CaseInsensitive);
-            }), m_Rows.end());
         }
     }
     endResetModel();
@@ -475,7 +490,8 @@ QVariant HostGamesModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    const HostGame& game = library()->games[m_Rows[index.row()]];
+    const Row& row = m_Rows[index.row()];
+    const HostGame& game = this->game(row);
     switch (role) {
     case NameRole:
         return game.name;
@@ -485,6 +501,10 @@ QVariant HostGamesModel::data(const QModelIndex& index, int role) const
         return game.categories.join(", ");
     case FavoriteRole:
         return game.favorite;
+    case PluginRole:
+        return m_Libraries[row.library].plugin;
+    case LibraryNameRole:
+        return m_Libraries[row.library].name;
     default:
         return {};
     }
@@ -502,5 +522,7 @@ QHash<int, QByteArray> HostGamesModel::roleNames() const
         { GameIdRole, "gameId" },
         { CategoriesRole, "categoryNames" },
         { FavoriteRole, "favorite" },
+        { PluginRole, "plugin" },
+        { LibraryNameRole, "libraryName" },
     };
 }

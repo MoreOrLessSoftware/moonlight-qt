@@ -41,7 +41,8 @@ struct HostGameLibrary
 };
 
 // The games a host's plugins can start in place of an app (Sunshine's /games), for the game
-// chooser: the ones of one library, in one category, that match a search
+// chooser: the ones of one library, in one category, or the ones of every library that match
+// a search
 class HostGamesModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -65,6 +66,8 @@ class HostGamesModel : public QAbstractListModel
         GameIdRole,
         CategoriesRole,
         FavoriteRole,
+        PluginRole,
+        LibraryNameRole,
     };
 
 public:
@@ -81,15 +84,16 @@ public:
     // What to call a game on the command line: its name if no other has it, or its ID
     Q_INVOKABLE QString commandName(const QString& plugin, const QString& gameId) const;
 
-    // The library whose game was chosen last, on any host
+    // The library whose game was chosen last, on any host, is the one to start with
     Q_INVOKABLE void selectLibrary(const QString& plugin);
+    // Also ends the search, which is of every library
     Q_INVOKABLE void selectCategory(int libraryIndex, const QString& category);
-    Q_INVOKABLE void rememberLibrary() const;
+    Q_INVOKABLE void rememberLibrary(const QString& plugin) const;
 
-    Q_INVOKABLE int rowOf(const QString& gameId) const;
+    Q_INVOKABLE int rowOf(const QString& plugin, const QString& gameId) const;
 
-    // The ID of the game shown in a row, or an empty string
-    Q_INVOKABLE QString gameIdAt(int row) const;
+    // The game shown in a row, as find() gives it
+    Q_INVOKABLE QVariantMap gameAt(int row) const;
 
     QString state() const { return m_State; }
     QVariantList libraries() const;
@@ -133,6 +137,8 @@ private:
     QVariantList m_Categories;
     QString m_Category;
     QString m_Search;
-    // The games shown, as indexes in the library's
-    QVector<int> m_Rows;
+    // The games shown, as the indexes of their library and in its games
+    struct Row { int library; int game; };
+    const HostGame& game(const Row& row) const { return m_Libraries[row.library].games[row.game]; }
+    QVector<Row> m_Rows;
 };
