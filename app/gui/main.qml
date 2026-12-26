@@ -401,6 +401,28 @@ ApplicationWindow {
             }
 
             NavigableToolButton {
+                id: splitScreenButton
+
+                // Split screens stream in the stream executable, on Windows
+                visible: StreamHandoff.splitAvailable &&
+                         !(stackView.currentItem instanceof SettingsView) &&
+                         !(stackView.currentItem instanceof SplitSetupView)
+
+                iconSource: "qrc:/res/split_screen.svg"
+
+                onClicked: navigateTo("qrc:/gui/SplitSetupView.qml", SplitSetupView)
+
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                }
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 3000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Split Screen")
+            }
+
+            NavigableToolButton {
                 id: addPcButton
                 visible: stackView.currentItem instanceof PcView
 
@@ -545,27 +567,6 @@ ApplicationWindow {
                 Keys.onDownPressed: {
                     stackView.currentItem.forceActiveFocus(Qt.TabFocus)
                 }
-            }
-
-            NavigableToolButton {
-                id: splitScreenButton
-
-                // Split screens stream in the stream executable, on Windows
-                visible: StreamHandoff.splitAvailable &&
-                         !(stackView.currentItem instanceof SettingsView)
-
-                iconSource: "qrc:/res/split_screen.svg"
-
-                onClicked: navigateTo("qrc:/gui/SplitSetupView.qml", SplitSetupView)
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Split Screen")
             }
 
             NavigableToolButton {
