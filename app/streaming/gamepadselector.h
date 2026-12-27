@@ -16,7 +16,7 @@
 // its player moves to the host on their side of the split (left or right, or top or bottom)
 // and confirms with Start or A (B takes it back). A card keeps its place along the split, so
 // cards don't move about when another one changes side. Once every gamepad has a side and
-// is confirmed, accepted() starts both streams together. Enter or the Start button starts
+// is confirmed, accepted() starts both streams together. X, Enter or the Start button starts
 // them whatever the gamepads say; Back, Escape or the Quit button cancels. Drawn with GDI like LaunchWindow.
 // Windows only.
 //

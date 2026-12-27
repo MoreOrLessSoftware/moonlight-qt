@@ -419,6 +419,10 @@ bool GamepadSelector::handleEvent(const SDL_Event& event)
         case SDL_CONTROLLER_BUTTON_B:
             setReady(*card, false);
             break;
+        case SDL_CONTROLLER_BUTTON_X:
+            // As Enter: both start without waiting for gamepads that aren't playing
+            emit accepted();
+            break;
         case SDL_CONTROLLER_BUTTON_BACK:
             emit canceled();
             break;
@@ -674,8 +678,8 @@ void GamepadSelector::render()
                                   tr("%1 of %2 gamepads ready. Both sides start once every gamepad is ready.")
                                       .arg(readyCount).arg(count);
     QString hint = m_Horizontal ?
-                tr("Up or down: pick a side    Start or A: ready    B: change    Back or Esc: quit") :
-                tr("Left or right: pick a side    Start or A: ready    B: change    Back or Esc: quit");
+                tr("Up or down: pick a side    Start or A: ready    B: change    X: start now    Back or Esc: quit") :
+                tr("Left or right: pick a side    Start or A: ready    B: change    X: start now    Back or Esc: quit");
 
     int hintHeight = qRound(HINT_SIZE * s * 2);
     int hintTop = height - qRound(HINT_MARGIN * s) - hintHeight;
