@@ -74,6 +74,18 @@ static QStringList cliValues(const QStringList& output, const QString& command)
     return values;
 }
 
+// Where this program really is. HidHide doesn't recognize it by a path through a junction or
+// symbolic link, which is what applicationFilePath() gives when it was started by one.
+static QString ownPath()
+{
+    wchar_t path[1024];
+    DWORD length = ARRAYSIZE(path);
+    if (QueryFullProcessImageNameW(GetCurrentProcess(), 0, path, &length)) {
+        return QString::fromWCharArray(path, length);
+    }
+    return QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+}
+
 // The HID devices that are gamepads and don't belong to one of these
 static QStringList gamepadDevicesExcept(const QStringList& visibleIds)
 {
@@ -165,7 +177,7 @@ bool HiddenGamepads::hideAllExcept(const QStringList& visibleIds)
     const QStringList wanted = gamepadDevicesExcept(visibleIds);
 
     QStringList arguments;
-    QString app = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+    QString app = ownPath();
     if (!cliValues(output, "--app-reg").contains(app, Qt::CaseInsensitive)) {
         arguments << "--app-reg" << app;
         changes["app"] = app;
