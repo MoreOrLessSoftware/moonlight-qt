@@ -1781,7 +1781,7 @@ Item {
                                         gamepadAdjustHeld = true
                                         break
                                     case Qt.Key_Menu:
-                                        // X, which otherwise opens the settings
+                                        // X
                                         gamepadCoarseHeld = true
                                         break
                                     case Qt.Key_Left:

@@ -213,6 +213,12 @@ Flickable {
         return parts.join(" ")
     }
 
+    // The gamepad's Start button
+    function gamepadStart()
+    {
+        startSplit()
+    }
+
     function startSplit()
     {
         startError = ""

@@ -184,15 +184,14 @@ ApplicationWindow {
             }
         }
 
-        Keys.onMenuPressed: {
-            settingsButton.clicked()
+        // These are keypresses we've reserved for the SdlGamepadKeyNavigation
+        // object to tell us that the gamepad's Select or Start was pressed.
+        Keys.onHangupPressed: {
+            toggleSettings()
         }
 
-        // This is a keypress we've reserved for letting the
-        // SdlGamepadKeyNavigation object tell us to show settings
-        // when Menu is consumed by a focused control.
-        Keys.onHangupPressed: {
-            settingsButton.clicked()
+        Keys.onCallPressed: {
+            startCurrentPage()
         }
     }
 
@@ -268,6 +267,25 @@ ApplicationWindow {
         SdlGamepadKeyNavigation.notifyWindowFocus(visible && active)
     }
 
+    // The gamepad's Select button: shows the settings, or goes back from them
+    function toggleSettings()
+    {
+        if (stackView.currentItem instanceof SettingsView) {
+            goBack()
+        }
+        else {
+            settingsButton.clicked()
+        }
+    }
+
+    // The gamepad's Start button, for the pages that use it
+    function startCurrentPage()
+    {
+        if (stackView.currentItem && typeof stackView.currentItem.gamepadStart === "function") {
+            stackView.currentItem.gamepadStart()
+        }
+    }
+
     function navigateTo(url, objectType)
     {
         var existingItem = stackView.find(function(item, index) {
@@ -286,6 +304,11 @@ ApplicationWindow {
 
     header: ToolBar {
         id: toolBar
+
+        // The gamepad's Select and Start, as on the pages
+        Keys.onHangupPressed: toggleSettings()
+        Keys.onCallPressed: startCurrentPage()
+
         height: 60
         anchors.topMargin: 5
         anchors.bottomMargin: 5

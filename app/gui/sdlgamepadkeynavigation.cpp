@@ -207,14 +207,18 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
                 sendKey(type, Qt::Key_Escape);
                 break;
             case SDL_CONTROLLER_BUTTON_X:
+                // For the control in focus, like a PC's menu
                 sendKey(type, Qt::Key_Menu);
                 break;
-            case SDL_CONTROLLER_BUTTON_Y:
-            case SDL_CONTROLLER_BUTTON_START:
+            case SDL_CONTROLLER_BUTTON_BACK:
                 // HACK: We use this keycode to inform main.qml
-                // to show the settings when Key_Menu is handled
-                // by the control in focus.
+                // to show the settings, from any page.
                 sendKey(type, Qt::Key_Hangup);
+                break;
+            case SDL_CONTROLLER_BUTTON_START:
+                // HACK: And this one to start what the page is for, on
+                // the pages that have something to start.
+                sendKey(type, Qt::Key_Call);
                 break;
             case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
             case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
