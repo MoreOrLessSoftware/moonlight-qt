@@ -77,6 +77,10 @@ The **Late frames** setting, beside the video codec when PyroWave is chosen (and
 
 Stream from two hosts at once on one display, side by side or one above the other, with each player's gamepad going to their own host. Each side streams at the resolution of its half of the display, so it suits hosts with a virtual display that follows the client's mode. A full-screen chooser lets each player push their gamepad to a side and confirm, and both hosts start together. Each side can have its own resolution, frame rate, codec and bitrate, and its own audio device, speakers and volume. One side can also be a game installed on this PC, from Steam, Playnite or anywhere else, instead of a stream. Windows only, started from the split-screen button in the top bar, a PC's or an app's menu, or the command line with `Moonlight.exe split <host1> <app1> <host2> <app2>`. See [Split-Screen Streaming](docs/split_screen.md).
 
+[![A split screen with a game on this PC on the left and a stream on the right](./screenshots/v1.8.0/split_screen_ingame.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_ingame.webp)
+
+[![Split screen setup page](./screenshots/v1.8.0/split_screen_setup.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_setup.webp)
+
 ### Input
 
 - GameInput support for Xbox controllers on Windows, for lower input latency, the Guide and Share buttons, Elite paddles and impulse trigger rumble.

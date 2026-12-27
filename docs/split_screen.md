@@ -2,6 +2,8 @@
 
 Stream from two hosts at once on one display, each in half of the screen, with each player's gamepad going to their own host. One half can also be [a game installed on this PC](#a-game-on-this-pc) instead of a stream. Windows only. Start one from Moonlight's split-screen page or from the command line.
 
+[![A split screen with a game on this PC on the left and a stream on the right](../screenshots/v1.8.0/split_screen_ingame.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_ingame.webp)
+
 ## Requirements
 
 - `MoonlightStream.exe` next to `Moonlight.exe`, as in every Windows install. The split screen runs in it, whichever of the two you start it from.
@@ -12,6 +14,8 @@ Stream from two hosts at once on one display, each in half of the screen, with e
 ## Starting from Moonlight
 
 The split-screen button in the top bar (left of Add PC) opens the setup page. **Split Screen...** in a PC's menu opens it with that PC on the left, and **Split Screen with This Game...** in an app's menu with that PC and app. The page has a column for each side:
+
+[![Split screen setup page](../screenshots/v1.8.0/split_screen_setup.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_setup.webp)
 
 - **Host:** a button for each paired host that's online, and **This PC** for [a game installed here](#a-game-on-this-pc). What the other side has can't be picked again.
 - **App:** what to stream from that host. Each host comes up with the app last chosen for it, or otherwise the one running there, which is marked "(running)". If another app is running, starting asks whether to quit it.
@@ -110,6 +114,8 @@ Pressing any button lights up that gamepad's card and gives it a short rumble, s
 Both hosts start together once every connected gamepad has a side and is confirmed. **X** on any gamepad, **Enter** or the green **Start** button above the instructions starts them straight away, for when a connected gamepad isn't playing. **Back** (View / Select), **Esc** or the **Quit** button in the top right corner leaves without streaming.
 
 The chooser remembers each gamepad's side for next time, so they're already where they were when it opens.
+
+[![Gamepad chooser](../screenshots/v1.8.0/split_screen_controllers.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_controllers.webp)
 
 ## Layout
 
