@@ -6,7 +6,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-// For the split screen setup page (SplitSetupView.qml): the last split it started, the
+// For the split screen setup page (SplitSetupView.qml): the last split chosen on it, the
 // stream heights each side can have, and the games on this PC a side can run instead
 class SplitSetup : public QObject
 {
@@ -15,7 +15,7 @@ class SplitSetup : public QObject
 public:
     explicit SplitSetup(QObject* parent = nullptr);
 
-    // The values the page started the last split with, or an empty map
+    // The values last chosen on the page, or an empty map
     Q_INVOKABLE QVariantMap loadLastSplit() const;
     Q_INVOKABLE void saveLastSplit(const QVariantMap& split) const;
 

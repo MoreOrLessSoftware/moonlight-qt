@@ -863,7 +863,8 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
                                              "As --launch-arg, for the second host only. Overrides a --launch-arg of the same name.",
                                              "plugin.name=value"));
     parser.addValueOption(QCommandLineOption("local-args",
-                                             "Command line arguments for the game on this PC, when a host is 'local'.",
+                                             "Command line arguments for the game on this PC, when a host is 'local'. "
+                                             "{width} and {height} become the size of its half in pixels.",
                                              "arguments"));
     parser.addOption(QCommandLineOption("restart-steam",
                                         "Restart Steam before the game on this PC, so games that use Steam Input don't get the other side's gamepads."));

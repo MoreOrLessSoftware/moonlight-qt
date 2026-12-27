@@ -50,6 +50,8 @@ class LocalGameWindow : public QObject
     Q_OBJECT
 
 public:
+    // {width} and {height} in the arguments become the size of the game's part of the display as
+    // it starts
     LocalGameWindow(const LocalGame& game, const QStringList& arguments, QObject* parent = nullptr);
     ~LocalGameWindow();
 

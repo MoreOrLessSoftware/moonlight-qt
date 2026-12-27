@@ -245,11 +245,16 @@ bool LocalGameWindow::launch()
     // Through Steam rather than its executable, for the launch options set there (which is how
     // mod loaders are started)
     QString program = m_Game.id;
-    QStringList arguments = m_Arguments;
+    QStringList gameArguments = m_Arguments;
+    for (QString& argument : gameArguments) {
+        argument.replace("{width}", QString::number(m_Rect.width()), Qt::CaseInsensitive);
+        argument.replace("{height}", QString::number(m_Rect.height()), Qt::CaseInsensitive);
+    }
+    QStringList arguments = gameArguments;
     QString workingDir = m_Game.installDir;
     if (m_Game.isSteamGame()) {
         program = steamExecutable();
-        arguments = QStringList { "-silent", "-applaunch", m_Game.id.mid(6) } + m_Arguments;
+        arguments = QStringList { "-silent", "-applaunch", m_Game.id.mid(6) } + gameArguments;
         workingDir = QFileInfo(program).absolutePath();
     }
     else if (m_Game.id.startsWith("playnite:")) {

@@ -19,13 +19,13 @@ The split-screen button in the top bar (left of Add PC) opens the setup page. **
 
 - **Host:** a button for each paired host that's online, and **This PC** for [a game installed here](#a-game-on-this-pc). What the other side has can't be picked again.
 - **App:** what to stream from that host. Each host comes up with the app last chosen for it, or otherwise the one running there, which is marked "(running)". If another app is running, starting asks whether to quit it.
-- **Game:** a game for the host to start in place of the app, from its Steam or Playnite library. The stream ends when the game does. This needs [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine) with its Steam or Playnite plugin on for that app.
+- **Game:** a game for the host to start in place of the app, from its Steam or Playnite library. The stream ends when the game does. This needs [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine) with its Steam or Playnite plugin on for that app, and isn't shown for hosts that can't start games.
 - **Resolution:** the stream's height. The width keeps its half's shape. The heights are the ones in the resolution list in the settings (720p, 1080p, 1440p, 4K, each display's own and any custom ones), plus the half's own, marked "(native)". Anything but native is scaled to fit.
 - **Frame rate**, **Codec** and **Bitrate:** for that side's stream alone.
 - **Match the left side's settings** (the top side's, one above the other), on the second side: it takes the first side's resolution, frame rate, codec and bitrate, and follows any change to them. It's on at first. Untick it to set them separately.
 - **Audio device** and **Speakers:** where that side plays. See [Audio](#audio).
 
-Under the columns, **Layout**, **Send rate**, **Error correction** and **Stats overlay** apply to both sides. Everything else, such as surround sound, input, and matching the display's exact refresh rate (see [Frame Rate](#frame-rate)), comes from the settings. The page keeps what it last started with, separately from the settings, so it opens with the same split next time.
+Under the columns, **Layout**, **Send rate**, **Error correction** and **Stats overlay** apply to both sides. Everything else, such as surround sound, input, and matching the display's exact refresh rate (see [Frame Rate](#frame-rate)), comes from the settings. The page keeps your choices when you leave it or start the split screen, separately from the settings, so it opens with the same split next time.
 
 Above **Start Split Screen**, **Show command line** shows the command line that starts the same split screen (with the hosts by name), with a **Copy** button, for a shortcut or a script. **Start Split Screen** hides Moonlight while the split screen runs, and the gamepad chooser comes up first, as below. Moonlight comes back when both sides have ended, and Ctrl+Alt+Shift+E in either side quits Moonlight too.
 
@@ -57,7 +57,7 @@ Moonlight.exe split local "Stardew Valley" nr200 "Virtual Display"
 | `--bitrate1 <Kbps>`, `--bitrate2 ...` | As `--bitrate`, for one host only |
 | `--audio-device1 <device>`, `--audio-device2 ...` | The [audio device](#audio) a side plays on, by its name in Windows. The default one otherwise. |
 | `--audio-output1 <speakers>`, `--audio-output2 ...` | The speakers a side plays on: `all` (the default), `left`, `right`, `front-left`, `front-right`, `center`, `side-left`, `side-right`, `rear-left` or `rear-right` |
-| `--local-args <arguments>` | Command line arguments for the game on this PC. Write it with an equals sign if they start with a dash: `--local-args="-windowed"`. |
+| `--local-args <arguments>` | Command line arguments for the game on this PC. Write it with an equals sign if they start with a dash: `--local-args="-windowed"`. `{width}` and `{height}` become the size of its half in pixels. |
 | `--restart-steam` | Restarts Steam before the game on this PC (see [Gamepads and the Local Game](#gamepads-and-the-local-game)) |
 | `--skip-gamepad-selector` | Starts without the chooser: the gamepads given, or every gamepad on the first host |
 | `--display-origin <x>,<y>` | The display to use, by its top left corner (the first display otherwise) |
@@ -84,7 +84,13 @@ One side can play a game installed on this PC while the other streams. Pick **Th
 - The ones that only Playnite has. They start through Playnite.
 - Any program you add with **Add a game...**.
 
-**Launch arguments** are command line arguments for the game, kept for each game. The ones set in Steam are used too.
+**Launch arguments** are command line arguments for the game, kept for each game. The ones set in Steam are used too. `{width}` and `{height}` become the size of the game's half in pixels, for games that take their window's size that way. For example, many Unity games take:
+
+```
+-screen-fullscreen 0 -screen-width {width} -screen-height {height}
+```
+
+They're filled in when the game starts, so a game started again after the split has moved gets its new size. Launch options set in Steam aren't changed.
 
 The game's window loses its frame and is moved to its half. A few games need help:
 

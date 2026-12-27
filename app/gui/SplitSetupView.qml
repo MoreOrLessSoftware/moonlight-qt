@@ -222,7 +222,8 @@ Flickable {
     // Quoted for a Windows command line
     function quoteArgument(arg)
     {
-        if (arg !== "" && !/[\s"]/.test(arg)) {
+        // Braces mean something to PowerShell
+        if (arg !== "" && !/[\s"{}]/.test(arg)) {
             return arg
         }
         return '"' + arg.replace(/"/g, '\\"') + '"'
@@ -247,22 +248,17 @@ Flickable {
         startSplit()
     }
 
-    function startSplit()
+    // What's chosen on the page, to save
+    function currentSplit()
     {
-        startError = ""
-        if (!ready) {
-            return
-        }
-
         var sides = [side0, side1]
-        var args = splitArguments(false)
         var savedSides = []
         for (var i = 0; i < 2; i++) {
             var panel = sides[i]
             savedSides.push({
                 uuid: panel.uuid,
                 // While it's a game on this PC, the app and settings are the last stream's
-                app: panel.local ? panel.wantedApp : panel.appName,
+                app: panel.wantedApp,
                 game: panel.gameId,
                 height: panel.streamHeight === halfSize.height ? 0 : panel.streamHeight,
                 fps: panel.fps,
@@ -273,22 +269,56 @@ Flickable {
                 hostGame: panel.hostGame !== null ? panel.hostGame : {},
                 match: panel.matchSettings
             })
-            if (panel.local) {
-                SplitSetup.saveGameOptions(panel.gameId, panel.gameArguments, panel.restartSteamChecked)
-            }
-            else {
-                hostApps[panel.uuid] = panel.appName
-            }
         }
-
-        SplitSetup.saveLastSplit({
+        return {
             sides: savedSides,
             hostApps: hostApps,
             layout: horizontal ? "horizontal" : "vertical",
             sendRate: sendRate(),
             fec: fecPercentage(),
             stats: statsMode()
-        })
+        }
+    }
+
+    // currentSplit() as it opened or was last saved, as text, or empty until it has opened
+    property string keptSplit: ""
+
+    // Saves what was changed. A page that was only opened, such as with another PC from its
+    // menu, leaves the last split as it was.
+    function saveChanges()
+    {
+        side0.saveGameOptions()
+        side1.saveGameOptions()
+
+        var split = currentSplit()
+        var text = JSON.stringify(split)
+        if (keptSplit !== "" && text !== keptSplit) {
+            SplitSetup.saveLastSplit(split)
+            keptSplit = text
+        }
+    }
+
+    function startSplit()
+    {
+        startError = ""
+        if (!ready) {
+            return
+        }
+
+        var args = splitArguments(false)
+
+        // An app that came up by itself counts as chosen now
+        var sides = [side0, side1]
+        for (var i = 0; i < 2; i++) {
+            if (!sides[i].local) {
+                sides[i].wantedApp = sides[i].appName
+                hostApps[sides[i].uuid] = sides[i].appName
+            }
+            sides[i].saveGameOptions()
+        }
+        var split = currentSplit()
+        SplitSetup.saveLastSplit(split)
+        keptSplit = JSON.stringify(split)
 
         // Let go of the gamepads for the gamepad chooser, as for a stream
         SdlGamepadKeyNavigation.disable()
@@ -337,10 +367,22 @@ Flickable {
         if (!splitPage.Window.activeFocusItem || !isDescendant(splitPage.Window.activeFocusItem)) {
             side0.focusFirst()
         }
+        if (keptSplit === "") {
+            keptSplit = JSON.stringify(currentSplit())
+        }
     }
 
     StackView.onDeactivating: {
         SdlGamepadKeyNavigation.setUiNavMode(false)
+        saveChanges()
+    }
+
+    // Quitting doesn't leave the page first
+    Connections {
+        target: Qt.application
+        function onAboutToQuit() {
+            splitPage.saveChanges()
+        }
     }
 
     function isDescendant(item)
@@ -615,7 +657,8 @@ Flickable {
                 hostGames.clear()
             }
         }
-        // Not once the host said it has no games to start, which the row then shows instead
+        // Not once the host said it has no games to start, which the row then shows instead (or
+        // isn't there at all, for a host that can't start any)
         readonly property bool hostHasGames: hostGames.state !== "unsupported" && !(hostGames.state === "ready" && hostGames.libraries.length === 0)
         readonly property bool sendsGame: hostGame !== null && hostHasGames
         readonly property bool hostGameMissing: {
@@ -699,6 +742,9 @@ Flickable {
             }
             return ""
         }
+
+        // Where the audio settings start
+        readonly property real audioTop: audioGrid.y
 
         spacing: 10
         Layout.fillWidth: true
@@ -795,9 +841,31 @@ Flickable {
             }
         }
 
-        function loadGames()
+        // The game's arguments and Steam option as they're saved, and whether that's newer than
+        // what games has
+        property string keptArguments: ""
+        property bool keptRestartSteam: false
+        property bool gamesOutdated: false
+
+        function saveGameOptions()
         {
+            if (game !== null && (gameArguments !== keptArguments || restartSteamChecked !== keptRestartSteam)) {
+                SplitSetup.saveGameOptions(gameId, gameArguments, restartSteamChecked)
+                keptArguments = gameArguments
+                keptRestartSteam = restartSteamChecked
+                gamesOutdated = true
+            }
+        }
+
+        // With this game chosen, or the one there is
+        function loadGames(id)
+        {
+            saveGameOptions()
+            if (id) {
+                gameId = id
+            }
             games = SplitSetup.getLocalGames()
+            gamesOutdated = false
             gameModel.clear()
             var selected = -1
             for (var i = 0; i < games.length; i++) {
@@ -817,6 +885,8 @@ Flickable {
             gameId = index >= 0 ? games[index].id : ""
             gameArgsField.text = index >= 0 ? games[index].arguments : ""
             restartSteamCheckBox.checked = index >= 0 && games[index].restartSteam
+            keptArguments = gameArguments
+            keptRestartSteam = restartSteamChecked
             gameComboBox.currentIndex = index
             gameComboBox.recalculateWidth()
         }
@@ -825,8 +895,7 @@ Flickable {
         {
             var id = SplitSetup.addLocalGame(file)
             if (id !== "") {
-                gameId = id
-                loadGames()
+                loadGames(id)
             }
         }
 
@@ -1077,7 +1146,13 @@ Flickable {
                 maximumWidth: panel.width * 0.6
                 onActivated: {
                     if (currentIndex < panel.games.length) {
-                        panel.selectGame(currentIndex)
+                        panel.saveGameOptions()
+                        if (panel.gamesOutdated) {
+                            panel.loadGames(panel.games[currentIndex].id)
+                        }
+                        else {
+                            panel.selectGame(currentIndex)
+                        }
                         return
                     }
 
@@ -1107,13 +1182,15 @@ Flickable {
                 onDisplayTextChanged: recalculateWidth()
             }
 
+            // Not for a host that can't start games: other Sunshine versions and GFE
             Label {
-                visible: !panel.local
+                visible: hostGameRow.visible
                 Layout.preferredWidth: panel.labelWidth
                 text: qsTr("Game")
             }
             RowLayout {
-                visible: !panel.local
+                id: hostGameRow
+                visible: !panel.local && panel.hostGames.state !== "unsupported"
                 spacing: 10
                 Layout.fillWidth: true
 
@@ -1143,9 +1220,7 @@ Flickable {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     opacity: 0.8
-                    text: panel.hostGames.state === "unsupported"
-                          ? qsTr("Update Sunshine on this host to choose a game.")
-                          : qsTr("No game plugin is on for this app. Turn on Steam or Playnite under Plugins in the host's Sunshine.")
+                    text: qsTr("No game plugin is on for this app. Turn on Steam or Playnite under Plugins in the host's Sunshine.")
                 }
             }
 
@@ -1155,7 +1230,7 @@ Flickable {
                 visible: !panel.local
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
-                Layout.bottomMargin: 10
+                Layout.bottomMargin: 5
 
                 label: Item {
                     x: streamGroup.leftPadding
@@ -1287,71 +1362,6 @@ Flickable {
             }
 
             Label {
-                Layout.preferredWidth: panel.labelWidth
-                text: qsTr("Audio device")
-            }
-            AutoResizingComboBox {
-                id: audioDeviceComboBox
-                model: ListModel { id: audioDeviceModel }
-                textRole: "text"
-                maximumWidth: panel.width * 0.6
-                onActivated: {
-                    var device = audioDeviceModel.get(currentIndex).value
-                    if (device !== panel.audioDevice) {
-                        panel.audioDevice = device
-                        // The speakers were the other device's
-                        panel.audioOutput = "all"
-                        // Only this list: the device's own is still closing
-                        panel.fillAudioOutputs()
-                    }
-                }
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 10000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Where this side's sound goes, such as headphones for one side. While the device isn't connected, the default one is used.")
-            }
-
-            Label {
-                Layout.preferredWidth: panel.labelWidth
-                text: qsTr("Speakers")
-            }
-            RowLayout {
-                spacing: 10
-                Layout.fillWidth: true
-
-                AutoResizingComboBox {
-                    id: audioComboBox
-                    model: ListModel { id: audioModel }
-                    textRole: "text"
-                    maximumWidth: panel.width * 0.6
-                    onActivated: panel.audioOutput = audioModel.get(currentIndex).value
-
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 10000
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("The speakers this side plays on. Anything but all of them gets the whole mix, left and right together. The volume is in the stream's menu.")
-                }
-
-                // A game's sound has to be captured to play anywhere but where the game plays it
-                // (see GameAudio)
-                Image {
-                    visible: audioDelayLabel.visible
-                    source: "qrc:/res/baseline-warning-24px.svg"
-                    sourceSize.width: 20
-                    sourceSize.height: 20
-                }
-                Label {
-                    id: audioDelayLabel
-                    visible: panel.local && (panel.audioDevice !== "" || panel.audioOutput !== "all")
-                    text: qsTr("Delays the game's sound by about 50 ms")
-                    color: "#ffb74d"
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                }
-            }
-
-            Label {
                 id: launchArgsLabel
                 visible: gameArgsField.visible
                 Layout.preferredWidth: panel.labelWidth
@@ -1376,7 +1386,7 @@ Flickable {
                 ToolTip.delay: 1000
                 ToolTip.timeout: 5000
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Command line arguments for the game, kept for each game. The ones set in Steam are used too.")
+                ToolTip.text: qsTr("Command line arguments for the game, kept for each game. {width} and {height} become the size of its half in pixels. The ones set in Steam are used too.")
             }
             CheckBox {
                 id: restartSteamCheckBox
@@ -1452,10 +1462,99 @@ Flickable {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
+            visible: panel.local && panel.game !== null
+            text: qsTr("If the game is full screen, set it to windowed in its own settings.")
+            font.pointSize: 9
+            opacity: 0.8
+        }
+
+        // A game has fewer settings than a stream, so this lines its audio up with the other
+        // side's
+        Item {
+            id: audioSpacer
+            visible: panel.local
+            Layout.preferredHeight: Math.max(0, panel.other.audioTop - y - panel.spacing)
+        }
+
+        GridLayout {
+            id: audioGrid
+            columns: 2
+            columnSpacing: 10
+            rowSpacing: 5
+            Layout.fillWidth: true
+
+            Label {
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Audio device")
+            }
+            AutoResizingComboBox {
+                id: audioDeviceComboBox
+                model: ListModel { id: audioDeviceModel }
+                textRole: "text"
+                maximumWidth: panel.width * 0.6
+                onActivated: {
+                    var device = audioDeviceModel.get(currentIndex).value
+                    if (device !== panel.audioDevice) {
+                        panel.audioDevice = device
+                        // The speakers were the other device's
+                        panel.audioOutput = "all"
+                        // Only this list: the device's own is still closing
+                        panel.fillAudioOutputs()
+                    }
+                }
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 10000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Where this side's sound goes, such as headphones for one side. While the device isn't connected, the default one is used.")
+            }
+
+            Label {
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Speakers")
+            }
+            RowLayout {
+                spacing: 10
+                Layout.fillWidth: true
+
+                AutoResizingComboBox {
+                    id: audioComboBox
+                    model: ListModel { id: audioModel }
+                    textRole: "text"
+                    maximumWidth: panel.width * 0.6
+                    onActivated: panel.audioOutput = audioModel.get(currentIndex).value
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 10000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("The speakers this side plays on. Anything but all of them gets the whole mix, left and right together. The volume is in the stream's menu.")
+                }
+
+                // A game's sound has to be captured to play anywhere but where the game plays it
+                // (see GameAudio)
+                Image {
+                    visible: audioDelayLabel.visible
+                    source: "qrc:/res/baseline-warning-24px.svg"
+                    sourceSize.width: 20
+                    sourceSize.height: 20
+                }
+                Label {
+                    id: audioDelayLabel
+                    visible: panel.local && (panel.audioDevice !== "" || panel.audioOutput !== "all")
+                    text: qsTr("Delays the game's sound by about 50 ms")
+                    color: "#ffb74d"
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
             visible: text !== ""
             text: panel.status !== "" ? panel.status
-                                      : panel.local ? qsTr("If the game is full screen, set it to windowed in its own settings.")
-                                      : (panel.runningApp !== "" && panel.runningApp !== panel.appName
+                                      : (!panel.local && panel.runningApp !== "" && panel.runningApp !== panel.appName
                                          ? qsTr("%1 is running there. Starting asks to quit it.").arg(panel.runningApp) : "")
             font.pointSize: 9
             opacity: 0.8
