@@ -63,6 +63,7 @@ signals:
 
 private:
     bool createWindow();
+    void updateTaskbarButton();
     void openGamepads();
     void closeGamepads();
     bool isOurGamepad(SDL_JoystickID instanceId) const;

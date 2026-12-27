@@ -32,6 +32,9 @@ namespace SplitScreen
 #ifdef Q_OS_WIN32
     // The same for any window (an HWND), or back again
     void markWindowFullScreen(void* window, bool fullScreen = true);
+
+    // Gives a visible window (an HWND) a taskbar button, or takes it away
+    void showTaskbarButton(void* window, bool show);
 #endif
 
     // Set from the command line before the stream starts

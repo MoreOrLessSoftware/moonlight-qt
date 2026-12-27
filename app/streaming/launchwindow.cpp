@@ -112,7 +112,8 @@ bool LaunchWindow::create(StreamingPreferences* preferences, const QPoint* displ
         y = rect.y();
         width = rect.width();
         height = rect.height();
-        flags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS;
+        // Shown once the taskbar knows it's full screen, or the taskbar comes up for a moment
+        flags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN;
     }
     else if (preferences->windowMode != StreamingPreferences::WM_WINDOWED) {
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -124,6 +125,7 @@ bool LaunchWindow::create(StreamingPreferences* preferences, const QPoint* displ
     }
     if (SplitScreen::isChild()) {
         SplitScreen::markFullScreen(m_Window);
+        SDL_ShowWindow(m_Window);
     }
 
     SDL_RaiseWindow(m_Window);

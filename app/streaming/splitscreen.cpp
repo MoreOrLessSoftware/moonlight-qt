@@ -75,6 +75,23 @@ void markWindowFullScreen(void* window, bool fullScreen)
     }
     taskbar->Release();
 }
+
+void showTaskbarButton(void* window, bool show)
+{
+    ITaskbarList* taskbar = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar));
+    if (FAILED(hr)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "CoCreateInstance(TaskbarList) failed: 0x%08lx", hr);
+        return;
+    }
+    if (SUCCEEDED(taskbar->HrInit())) {
+        hr = show ? taskbar->AddTab((HWND)window) : taskbar->DeleteTab((HWND)window);
+        if (FAILED(hr)) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Changing a taskbar button failed: 0x%08lx", hr);
+        }
+    }
+    taskbar->Release();
+}
 #endif
 
 void setChild(const QRect& windowRect, int side, const QString& pipeName, const QStringList& gamepads)

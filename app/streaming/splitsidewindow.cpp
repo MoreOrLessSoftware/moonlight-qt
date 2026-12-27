@@ -116,6 +116,22 @@ bool SplitSideWindow::createWindow()
     return true;
 }
 
+// Only in the taskbar while it's what its half shows. Behind a stream or a game, which has
+// its own button, one for this would only bring up a black window.
+void SplitSideWindow::updateTaskbarButton()
+{
+#ifdef Q_OS_WIN32
+    // Not WS_EX_TOOLWINDOW, since Windows would then pass over it for the focus when the
+    // stream's window goes, and the keyboard couldn't resume it
+    HWND hwnd = getHwnd(m_Window);
+    if (hwnd != nullptr) {
+        SplitScreen::showTaskbarButton(hwnd, m_Asking || !m_WaitingText.isEmpty());
+        // The taskbar forgets this with the button, and would come up over the window
+        SplitScreen::markFullScreen(m_Window);
+    }
+#endif
+}
+
 bool SplitSideWindow::placeBehindWindow(void* window)
 {
 #ifdef Q_OS_WIN32
@@ -128,6 +144,7 @@ bool SplitSideWindow::placeBehindWindow(void* window)
     }
     m_WaitingText.clear();
     SetWindowPos(hwnd, (HWND)window, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    updateTaskbarButton();
     render();
     return true;
 #else
@@ -148,6 +165,7 @@ bool SplitSideWindow::showWaiting(const QString& text)
     }
     m_WaitingText = text;
     SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    updateTaskbarButton();
     render();
     return true;
 #else
@@ -169,11 +187,14 @@ void SplitSideWindow::showEnded(const QStringList& gamepads)
     m_WaitingText.clear();
     m_GamepadIds = gamepads;
     openGamepads();
+    updateTaskbarButton();
     render();
 }
 
 void SplitSideWindow::showBlank()
 {
+    // It keeps its taskbar button until the stream is in front of it, since taking that away
+    // while it has the foreground brings up the taskbar
     m_Asking = false;
     closeGamepads();
     render();
