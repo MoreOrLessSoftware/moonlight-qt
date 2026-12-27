@@ -38,6 +38,8 @@ Flickable {
 
     // Whether HidHide is installed, looked for again when we get the focus back
     property bool canHideGamepads: SplitSetup.canHideGamepads()
+    // The same for GameInput
+    property bool hasGameInput: SplitSetup.hasGameInput()
 
     readonly property bool ready: side0.status === "" && side1.status === ""
 
@@ -314,6 +316,7 @@ Flickable {
         function onActiveChanged() {
             if (splitPage.Window.active) {
                 splitPage.canHideGamepads = SplitSetup.canHideGamepads()
+                splitPage.hasGameInput = SplitSetup.hasGameInput()
                 // The audio device may be another one now
                 side0.fillAudioDevices()
                 side0.fillAudioOutputs()
@@ -1230,6 +1233,33 @@ Flickable {
                 visible: SystemProperties.hasBrowser
                 text: qsTr("Get HidHide")
                 onClicked: Qt.openUrlExternally("https://github.com/nefarius/HidHide/releases/latest")
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+            }
+        }
+
+        // Without GameInput, Windows can drop a hidden Xbox controller for the stream too
+        RowLayout {
+            visible: panel.local && !splitPage.hasGameInput
+            spacing: 10
+            Layout.fillWidth: true
+
+            Image {
+                source: "qrc:/res/baseline-warning-24px.svg"
+                sourceSize.width: 24
+                sourceSize.height: 24
+                Layout.alignment: Qt.AlignVCenter
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: "#ffb74d"
+                text: qsTr("Microsoft GameInput isn't installed or is too old, so Xbox controllers may not work on the other side while this game runs.")
+            }
+            Button {
+                visible: SystemProperties.hasBrowser
+                text: qsTr("Get GameInput")
+                onClicked: Qt.openUrlExternally("https://github.com/microsoftconnect/GameInput/releases/latest")
                 Keys.onReturnPressed: clicked()
                 Keys.onEnterPressed: clicked()
             }

@@ -4,6 +4,7 @@
 #include "streaming/audio/audiooutput.h"
 #include "streaming/hiddengamepads.h"
 #include "streaming/localgame.h"
+#include "streaming/splitxboxgamepads.h"
 
 #include <QDir>
 #include <QGuiApplication>
@@ -94,6 +95,11 @@ void SplitSetup::saveGameOptions(const QString& gameId, const QString& arguments
 bool SplitSetup::canHideGamepads() const
 {
     return HiddenGamepads::isAvailable();
+}
+
+bool SplitSetup::hasGameInput() const
+{
+    return SplitXboxGamepads::isInstalled();
 }
 
 QVariantList SplitSetup::getAudioDevices(const QString& selected) const

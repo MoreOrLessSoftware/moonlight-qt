@@ -5,6 +5,8 @@
 #include "streaming/input/gameinput.h"
 #include "settings/gamepadsettings.h"
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 
 #include <atomic>
@@ -124,6 +126,38 @@ SplitXboxGamepads::SplitXboxGamepads()
         d->gameInput->Release();
         d->gameInput = nullptr;
     }
+}
+
+bool SplitXboxGamepads::isInstalled()
+{
+    // Where GameInputLoader.cpp looks for it. The GameInput.dll that comes with Windows counts
+    // if it's new enough, but so far those only have the first version's API.
+    QStringList paths;
+    wchar_t systemDir[MAX_PATH];
+    UINT length = GetSystemDirectoryW(systemDir, ARRAYSIZE(systemDir));
+    if (length > 0 && length < ARRAYSIZE(systemDir)) {
+        QString dir = QString::fromWCharArray(systemDir, length);
+        paths << dir + "\\GameInputRedist.dll" << dir + "\\GameInput.dll";
+    }
+    paths << QDir::toNativeSeparators(QCoreApplication::applicationDirPath()) + "\\GameInputRedist.dll";
+
+    for (const QString& path : std::as_const(paths)) {
+        const std::wstring file = path.toStdWString();
+        DWORD unused = 0;
+        DWORD size = GetFileVersionInfoSizeW(file.c_str(), &unused);
+        if (size == 0) {
+            continue;
+        }
+        std::vector<BYTE> info(size);
+        VS_FIXEDFILEINFO* version = nullptr;
+        UINT versionSize = 0;
+        if (GetFileVersionInfoW(file.c_str(), 0, size, info.data()) &&
+                VerQueryValueW(info.data(), L"\\", (void**)&version, &versionSize) &&
+                HIWORD(version->dwFileVersionMS) >= GAMEINPUT_API_VERSION) {
+            return true;
+        }
+    }
+    return false;
 }
 
 SplitXboxGamepads::~SplitXboxGamepads()
@@ -319,6 +353,7 @@ SplitXboxGamepads::SplitXboxGamepads() {}
 SplitXboxGamepads::~SplitXboxGamepads() {}
 bool SplitXboxGamepads::claimsSdlDevice(int) const { return false; }
 QVector<SplitXboxGamepads::Gamepad> SplitXboxGamepads::poll(QVector<SDL_Event>&) { return {}; }
+bool SplitXboxGamepads::isInstalled() { return false; }
 void SplitXboxGamepads::waitForConnected() {}
 QVector<SplitXboxGamepads::Gamepad> SplitXboxGamepads::gamepads() const { return {}; }
 QString SplitXboxGamepads::gamepadId(SDL_JoystickID) const { return QString(); }

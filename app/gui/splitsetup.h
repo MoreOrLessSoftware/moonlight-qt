@@ -43,6 +43,10 @@ public:
     // Whether the other side's gamepads can be hidden from a game on this PC
     Q_INVOKABLE bool canHideGamepads() const;
 
+    // Whether GameInput is installed. Without it, a hidden Xbox controller can be lost to the
+    // side it plays on too.
+    Q_INVOKABLE bool hasGameInput() const;
+
     // The audio devices a side can play on: maps with their value (the name, or empty for the
     // default device) and text. The selected one is always among them.
     Q_INVOKABLE QVariantList getAudioDevices(const QString& selected) const;

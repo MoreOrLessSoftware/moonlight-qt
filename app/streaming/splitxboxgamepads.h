@@ -32,6 +32,10 @@ public:
 
     // Catches up with GameInput: returns the gamepads that arrived since the last call, and
     // adds the button, left stick and removal events since then to events
+    // Whether the GameInput runtime is installed, in a version we can use. Looks at its files
+    // rather than loading it, so installing it shows without a restart.
+    static bool isInstalled();
+
     QVector<Gamepad> poll(QVector<SDL_Event>& events);
 
     // Gives GameInput time to report the gamepads that are already connected, which it does
