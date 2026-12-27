@@ -171,6 +171,10 @@ bool SplitScreenController::start()
     // For the chooser, and to hand out gamepads that connect later. The chooser keeps
     // reading gamepads while a stream's window has the foreground.
     SplitScreen::prepareSdlJoysticks();
+
+    // The click that focuses our window counts too, or the first one on Resume does nothing
+    // while the other side has the focus
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
