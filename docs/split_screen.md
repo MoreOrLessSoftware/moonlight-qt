@@ -18,7 +18,7 @@ The split-screen button in the top bar (beside Settings) opens the setup page. *
 - **Match the left side's settings** (the top side's, one above the other), on the second side: it takes the first side's resolution, frame rate, codec and bitrate, and follows any change to them. It's on at first. Untick it to set them separately.
 - **Launch arguments:** the host's [launch arguments](../README.md#launch-arguments), as `plugin.name=value` with a space between them, such as `playnite.game=Hades`.
 
-Under the columns, **Layout**, **Send rate** and **Error correction** apply to both sides. Everything else, such as audio, input, and matching the display's exact refresh rate (see [Frame Rate](#frame-rate)), comes from the settings. The page keeps what it last started with, separately from the settings, so it opens with the same split next time.
+Under the columns, **Layout**, **Send rate**, **Error correction** and **Stats overlay** apply to both sides. Everything else, such as audio, input, and matching the display's exact refresh rate (see [Frame Rate](#frame-rate)), comes from the settings. The page keeps what it last started with, separately from the settings, so it opens with the same split next time.
 
 Above **Start Split Screen**, **Show command line** shows the command line that starts the same split screen (with the hosts by name), with a **Copy** button, for a shortcut or a script. **Start Split Screen** hides Moonlight while the split screen runs, and the gamepad chooser comes up first, as below. Moonlight comes back when both sides have ended, and Ctrl+Alt+Shift+E in either side quits Moonlight too.
 
@@ -43,7 +43,7 @@ The first host goes on the left (or the top), the second on the right (or the bo
 | `--skip-gamepad-selector` | Starts without the chooser: the gamepads given, or every gamepad on the first host |
 | `--display-origin <x>,<y>` | The display to use, by its top left corner (the first display otherwise) |
 
-Every other `stream` option applies to both streams, unless a side has its own as above: `--bitrate`, `--fps`, `--video-codec`, `--video-send-rate`, `--video-fec`, `--preset` and so on. The resolution and display mode options are ignored, since each side's resolution comes from its half of the display.
+Every other `stream` option applies to both streams, unless a side has its own as above: `--bitrate`, `--fps`, `--video-codec`, `--video-send-rate`, `--video-fec`, `--stats-overlay`, `--preset` and so on. The resolution and display mode options are ignored, since each side's resolution comes from its half of the display.
 
 For example, two hosts on a 1 Gbps client network:
 

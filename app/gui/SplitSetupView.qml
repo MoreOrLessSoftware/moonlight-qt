@@ -62,6 +62,18 @@ Flickable {
         { text: qsTr("PyroWave"), name: "PyroWave", val: StreamingPreferences.VCC_FORCE_PYROWAVE },
     ]
 
+    // The same for the stats overlay's layouts, in the settings page's order
+    readonly property var statsModes: [
+        { text: qsTr("Off"), name: "off", val: StreamingPreferences.POM_OFF },
+        { text: qsTr("Minimal"), name: "minimal", val: StreamingPreferences.POM_MINIMAL },
+        { text: qsTr("Minimal (with total latency)"), name: "minimal-latency", val: StreamingPreferences.POM_MINIMAL_LATENCY },
+        { text: qsTr("Compact"), name: "compact", val: StreamingPreferences.POM_COMPACT },
+        { text: qsTr("Compact (with total latency)"), name: "compact-latency", val: StreamingPreferences.POM_COMPACT_LATENCY },
+        { text: qsTr("Basic"), name: "basic", val: StreamingPreferences.POM_BASIC },
+        { text: qsTr("Detailed"), name: "detailed", val: StreamingPreferences.POM_DETAILED },
+        { text: qsTr("Detailed (offset from top)"), name: "detailed-offset", val: StreamingPreferences.POM_DETAILED_OFFSET },
+    ]
+
     clip: true
     contentWidth: width
     contentHeight: pageColumn.implicitHeight + 40
@@ -187,7 +199,8 @@ Flickable {
             }
         }
         // As options, so they win over the settings the streams read
-        args.push("--video-send-rate=" + sendRate(), "--video-fec=" + fecPercentage())
+        args.push("--video-send-rate=" + sendRate(), "--video-fec=" + fecPercentage(),
+                  "--stats-overlay", statsMode())
         return args
     }
 
@@ -254,7 +267,8 @@ Flickable {
             sides: savedSides,
             layout: horizontal ? "horizontal" : "vertical",
             sendRate: sendRate(),
-            fec: fecPercentage()
+            fec: fecPercentage(),
+            stats: statsMode()
         })
 
         // Let go of the gamepads for the gamepad chooser, as for a stream
@@ -292,6 +306,11 @@ Flickable {
     function fecPercentage()
     {
         return fecComboBox.currentIndex === 0 ? -1 : (fecComboBox.currentIndex === 1 ? 0 : Math.round(fecSlider.value))
+    }
+
+    function statsMode()
+    {
+        return statsModes[Math.max(0, statsComboBox.currentIndex)].name
     }
 
     StackView.onActivated: {
@@ -1553,6 +1572,30 @@ Flickable {
                             visible: fecSlider.visible
                             text: qsTr("%1%").arg(Math.round(fecSlider.value))
                         }
+                    }
+
+                    Label {
+                        text: qsTr("Stats overlay")
+                    }
+                    AutoResizingComboBox {
+                        id: statsComboBox
+                        // Not the grid's width, which comes from ours
+                        maximumWidth: 400
+                        textRole: "text"
+                        model: splitPage.statsModes
+                        Component.onCompleted: {
+                            var saved = splitPage.lastSplit.stats
+                            currentIndex = Math.max(0, splitPage.statsModes.findIndex(function(mode) {
+                                return saved !== undefined ? mode.name === saved
+                                                           : mode.val === StreamingPreferences.perfOverlayMode
+                            }))
+                            recalculateWidth()
+                        }
+
+                        ToolTip.delay: 1000
+                        ToolTip.timeout: 5000
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Each stream's performance stats. The in-stream menu can change them for one side.")
                     }
                 }
             }

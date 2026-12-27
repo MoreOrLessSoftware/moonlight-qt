@@ -25,9 +25,11 @@ public:
     void reload();
 
     // The settings the in-stream menu saves when overlayMenuSessionOnly is off: saves only
-    // those, as the session can have changed others for itself, and reads them again in the
-    // GUI once the stream process has exited
-    void saveOverlayMenuChoices();
+    // the one, as the session can have changed others for itself, and reads them all again in
+    // the GUI once the stream process has exited
+    void savePacingArrivalPercentile();
+    void savePerfOverlayMode();
+    void savePyrowaveLateFrames();
     void reloadOverlayMenuChoices();
 
     enum AudioConfig

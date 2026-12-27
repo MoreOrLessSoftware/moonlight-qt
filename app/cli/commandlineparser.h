@@ -116,6 +116,7 @@ private:
     QMap<QString, StreamingPreferences::VideoCodecConfig> m_VideoCodecMap;
     QMap<QString, StreamingPreferences::VideoDecoderSelection> m_VideoDecoderMap;
     QMap<QString, StreamingPreferences::CaptureSysKeysMode> m_CaptureSysKeysModeMap;
+    QMap<QString, StreamingPreferences::PerfOverlayMode> m_PerfOverlayModeMap;
 };
 
 // "split <host1> <app1> <host2> <app2>": two streams at once, each in half the display

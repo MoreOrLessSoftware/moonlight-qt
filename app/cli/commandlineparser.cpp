@@ -371,6 +371,16 @@ StreamCommandLineParser::StreamCommandLineParser()
         {"fullscreen", StreamingPreferences::CSK_FULLSCREEN},
         {"always",     StreamingPreferences::CSK_ALWAYS},
     };
+    m_PerfOverlayModeMap = {
+        {"off",             StreamingPreferences::POM_OFF},
+        {"minimal",         StreamingPreferences::POM_MINIMAL},
+        {"minimal-latency", StreamingPreferences::POM_MINIMAL_LATENCY},
+        {"compact",         StreamingPreferences::POM_COMPACT},
+        {"compact-latency", StreamingPreferences::POM_COMPACT_LATENCY},
+        {"basic",           StreamingPreferences::POM_BASIC},
+        {"detailed",        StreamingPreferences::POM_DETAILED},
+        {"detailed-offset", StreamingPreferences::POM_DETAILED_OFFSET},
+    };
 }
 
 StreamCommandLineParser::~StreamCommandLineParser()
@@ -501,6 +511,7 @@ void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
     parser.addToggleOption("swap-gamepad-buttons", "swap A/B and X/Y gamepad buttons (Nintendo-style) on every gamepad, instead of each gamepad's own setting");
     parser.addToggleOption("keep-awake", "prevent display sleep while streaming");
     parser.addToggleOption("performance-overlay", "show performance overlay");
+    parser.addChoiceOption("stats-overlay", "performance overlay layout", m_PerfOverlayModeMap.keys());
     parser.addToggleOption("session-tracing", "session performance tracing, on hosts that offer it");
     parser.addToggleOption("hdr", "HDR streaming");
     parser.addToggleOption("yuv444", "YUV 4:4:4 sampling, if supported");
@@ -675,6 +686,11 @@ void StreamCommandLineParser::applyOptions(CommandLineParser& parser, StreamingP
     }
     else if (preferences->perfOverlayMode == StreamingPreferences::POM_OFF) {
         preferences->perfOverlayMode = StreamingPreferences::POM_DETAILED;
+    }
+
+    // Resolve --stats-overlay option, which wins over the one above
+    if (parser.isSet("stats-overlay")) {
+        preferences->perfOverlayMode = mapValue(m_PerfOverlayModeMap, parser.getChoiceOptionValue("stats-overlay"));
     }
 
     // Resolve --hdr and --no-hdr options

@@ -721,7 +721,8 @@ void Session::showOverlayMenuMessage(int action, const QString& message)
 }
 
 // With "Video settings changes apply to current session only" off, a choice from the menu
-// is saved as the setting too, for the sessions after this one
+// is saved as the setting too, for the sessions after this one. Only that one is saved, since
+// the others can be from the command line.
 static void saveOverlayMenuChoice(void (*apply)(StreamingPreferences*, int), int value)
 {
     StreamingPreferences* prefs = StreamingPreferences::get();
@@ -730,7 +731,6 @@ static void saveOverlayMenuChoice(void (*apply)(StreamingPreferences*, int), int
     }
 
     apply(prefs, value);
-    prefs->saveOverlayMenuChoices();
 }
 
 void Session::pickOverlayMenuOption(int option)
@@ -747,6 +747,7 @@ void Session::pickOverlayMenuOption(int option)
         if (option >= StreamingPreferences::POM_OFF && option <= StreamingPreferences::POM_DETAILED_OFFSET) {
             saveOverlayMenuChoice([](StreamingPreferences* prefs, int value) {
                 prefs->perfOverlayMode = (StreamingPreferences::PerfOverlayMode)value;
+                prefs->savePerfOverlayMode();
             }, option);
         }
         break;
@@ -770,6 +771,7 @@ void Session::pickOverlayMenuOption(int option)
 
             saveOverlayMenuChoice([](StreamingPreferences* prefs, int value) {
                 prefs->pacingArrivalPercentile = value;
+                prefs->savePacingArrivalPercentile();
             }, m_PacingArrivalPercentileOverride);
         }
         break;
@@ -804,6 +806,7 @@ void Session::pickOverlayMenuOption(int option)
 
             saveOverlayMenuChoice([](StreamingPreferences* prefs, int value) {
                 prefs->pyrowaveLateFrames = (StreamingPreferences::PyrowaveLateFrames)value;
+                prefs->savePyrowaveLateFrames();
             }, m_PyrowaveLateFramesOverride);
         }
         break;

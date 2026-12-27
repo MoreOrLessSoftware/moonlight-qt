@@ -389,14 +389,22 @@ QString StreamingPreferences::getSuffixFromLanguage(StreamingPreferences::Langua
     }
 }
 
-void StreamingPreferences::saveOverlayMenuChoices()
+void StreamingPreferences::savePacingArrivalPercentile()
+{
+    QSettings().setValue(SER_PACINGPERCENTILE, pacingArrivalPercentile);
+}
+
+void StreamingPreferences::savePerfOverlayMode()
 {
     QSettings settings;
 
-    settings.setValue(SER_PACINGPERCENTILE, pacingArrivalPercentile);
     settings.setValue(SER_PERFOVERLAYMODE, static_cast<int>(perfOverlayMode));
     settings.remove(SER_SHOWPERFOVERLAY);
-    settings.setValue(SER_PYROWAVELATEFRAMES, static_cast<int>(pyrowaveLateFrames));
+}
+
+void StreamingPreferences::savePyrowaveLateFrames()
+{
+    QSettings().setValue(SER_PYROWAVELATEFRAMES, static_cast<int>(pyrowaveLateFrames));
 }
 
 void StreamingPreferences::reloadOverlayMenuChoices()
