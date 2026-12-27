@@ -29,6 +29,8 @@ QString s_AudioDevice;
 QString s_AudioOutput;
 std::atomic<int> s_Volume { 100 };     // read for every audio packet
 void (*s_VolumeChangeHandler)(int) = nullptr;
+std::atomic<int> s_GameVolume { -1 };
+void (*s_GameVolumeChangeHandler)(int) = nullptr;
 void (*s_ChooserRequestHandler)() = nullptr;
 void (*s_SplitRequestHandler)(int) = nullptr;
 }
@@ -153,6 +155,29 @@ void changeVolume(int percent)
     setVolume(percent);
     if (s_VolumeChangeHandler != nullptr) {
         s_VolumeChangeHandler(volume());
+    }
+}
+
+int gameVolume()
+{
+    return s_GameVolume;
+}
+
+void setGameVolume(int percent)
+{
+    s_GameVolume = qBound(0, percent, 100);
+}
+
+void setGameVolumeChangeHandler(void (*handler)(int percent))
+{
+    s_GameVolumeChangeHandler = handler;
+}
+
+void changeGameVolume(int percent)
+{
+    setGameVolume(percent);
+    if (s_GameVolumeChangeHandler != nullptr) {
+        s_GameVolumeChangeHandler(gameVolume());
     }
 }
 

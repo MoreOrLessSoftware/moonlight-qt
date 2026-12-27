@@ -62,6 +62,7 @@ void Session::openOverlayMenu(int slot)
     // Guide and Mouse need a gamepad to act for
     m_OverlayMenu.setShowGamepadButtons(m_InputHandler->getFirstGamepadSlot() >= 0);
     m_OverlayMenu.setShowScreenSplit(SplitScreen::canRequestSplit());
+    m_OverlayMenu.setShowGameVolume(SplitScreen::gameVolume() >= 0);
     if (!m_OverlayMenu.open(m_Window)) {
         return;
     }
@@ -352,6 +353,10 @@ void Session::activateOverlayMenuAction(int action)
         m_OverlayMenu.showSlider(action, SplitScreen::volume());
         break;
 
+    case OverlayMenu::ActionGameVolume:
+        m_OverlayMenu.showSlider(action, SplitScreen::gameVolume());
+        break;
+
     case OverlayMenu::ActionSlider:
         // It's already set, so this is done with it
         m_OverlayMenu.showMainButtons();
@@ -461,19 +466,24 @@ void Session::activateOverlayMenuAction(int action)
 
 void Session::setVolumeFromMenu(int percent)
 {
-    if (percent < 0 || percent == SplitScreen::volume()) {
+    if (percent < 0 || percent == m_OverlayMenu.getSliderValue()) {
         return;
     }
 
-    // The audio thread takes it with its next packet
-    SplitScreen::changeVolume(percent);
-    m_OverlayMenu.setSliderValue(SplitScreen::volume());
+    if (m_OverlayMenu.getSliderAction() == OverlayMenu::ActionGameVolume) {
+        SplitScreen::changeGameVolume(percent);
+    }
+    else {
+        // The audio thread takes it with its next packet
+        SplitScreen::changeVolume(percent);
+    }
+    m_OverlayMenu.setSliderValue(percent);
 }
 
 void Session::stepVolume(int direction)
 {
     // To the next multiple of the step, as the mouse can leave it between two
-    int volume = SplitScreen::volume();
+    int volume = m_OverlayMenu.getSliderValue();
     setVolumeFromMenu(direction == RIGHT_FLAG ? qMin(100, (volume / VOLUME_STEP + 1) * VOLUME_STEP) :
                                                 qMax(0, (volume - 1) / VOLUME_STEP * VOLUME_STEP));
 
@@ -506,7 +516,7 @@ void Session::handleVolumeRepeat(const SDL_UserEvent& event)
         return;
     }
 
-    int volume = SplitScreen::volume();
+    int volume = m_OverlayMenu.getSliderValue();
     setVolumeFromMenu(qBound(0, volume + (m_VolumeDirection == RIGHT_FLAG ? VOLUME_STEP : -VOLUME_STEP), 100));
     scheduleVolumeRepeat(VOLUME_REPEAT_MS);
 }

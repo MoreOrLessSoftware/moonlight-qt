@@ -385,6 +385,7 @@ void StreamProcessController::connectToSplitScreen()
     SplitScreen::setChooserRequestHandler(&StreamProcessController::requestSplitScreenChooser);
     SplitScreen::setSplitRequestHandler(&StreamProcessController::requestSplitScreenSplit);
     SplitScreen::setVolumeChangeHandler(&StreamProcessController::sendSplitScreenVolume);
+    SplitScreen::setGameVolumeChangeHandler(&StreamProcessController::sendSplitScreenGameVolume);
 }
 
 void StreamProcessController::sendSplitScreenVolume(int percent)
@@ -395,6 +396,16 @@ void StreamProcessController::sendSplitScreenVolume(int percent)
     }
 
     SplitScreenController::sendMessage(s_Instance->m_SplitSocket, QJsonObject { { "volume", percent } });
+}
+
+void StreamProcessController::sendSplitScreenGameVolume(int percent)
+{
+    if (s_Instance == nullptr || s_Instance->m_SplitSocket == nullptr ||
+            s_Instance->m_SplitSocket->state() != QLocalSocket::ConnectedState) {
+        return;
+    }
+
+    SplitScreenController::sendMessage(s_Instance->m_SplitSocket, QJsonObject { { "game-volume", percent } });
 }
 
 void StreamProcessController::requestSplitScreenSplit(int percent)
@@ -437,6 +448,12 @@ void StreamProcessController::onSplitScreenMessage(const QJsonObject& message)
         return;
     }
 #endif
+
+    // The local game's on the other side, for the stream menu
+    if (message.contains("game-volume")) {
+        SplitScreen::setGameVolume(message.value("game-volume").toInt(100));
+        return;
+    }
 
     if (message.contains("gamepads")) {
         QStringList gamepads;

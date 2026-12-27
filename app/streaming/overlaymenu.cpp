@@ -37,6 +37,7 @@ OverlayMenu::OverlayMenu(Overlay::OverlayManager& overlays) :
     m_ShowLateFrames(false),
     m_ShowScreenSplit(false),
     m_ShowVolume(false),
+    m_ShowGameVolume(false),
     m_QuitIsDefault(false),
     m_ShowGamepadButtons(true),
     m_DisconnectPage(false),
@@ -90,6 +91,11 @@ void OverlayMenu::setShowScreenSplit(bool show)
 void OverlayMenu::setShowVolume(bool show)
 {
     m_ShowVolume = show;
+}
+
+void OverlayMenu::setShowGameVolume(bool show)
+{
+    m_ShowGameVolume = show;
 }
 
 void OverlayMenu::setShowLateFrames(bool show)
@@ -471,6 +477,9 @@ void OverlayMenu::buildItems()
     }
     if (m_ShowVolume) {
         m_Column.append({ ActionVolume, "volume_up", QCoreApplication::translate("OverlayMenu", "Volume") });
+    }
+    if (m_ShowGameVolume) {
+        m_Column.append({ ActionGameVolume, "volume_up", QCoreApplication::translate("OverlayMenu", "Game Volume") });
     }
     if (m_QuitIsDefault) {
         m_Column.append({ ActionDisconnectPage, "power_settings_new", QCoreApplication::translate("OverlayMenu", "Quit Session") });

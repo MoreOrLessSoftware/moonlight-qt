@@ -158,6 +158,12 @@ Flickable {
         for (var j = 0; j < 2; j++) {
             var panel = sides[j]
             var n = j + 1
+            if (panel.audioDevice !== "") {
+                args.push("--audio-device" + n, panel.audioDevice)
+            }
+            if (panel.audioOutput !== "all") {
+                args.push("--audio-output" + n, panel.audioOutput)
+            }
             if (panel.local) {
                 if (panel.gameArguments !== "") {
                     args.push("--local-args=" + panel.gameArguments)
@@ -173,12 +179,6 @@ Flickable {
             args.push("--fps" + n, "" + panel.fps,
                       "--video-codec" + n, panel.codecName,
                       "--bitrate" + n, "" + panel.bitrateKbps)
-            if (panel.audioDevice !== "") {
-                args.push("--audio-device" + n, panel.audioDevice)
-            }
-            if (panel.audioOutput !== "all") {
-                args.push("--audio-output" + n, panel.audioOutput)
-            }
             if (panel.sendsGame) {
                 args.push("--launch-arg" + n, panel.hostGame.plugin + ".game=" +
                                               (byName ? panel.hostGameCommandName : panel.hostGame.id))
@@ -1110,13 +1110,11 @@ Flickable {
             }
 
             Label {
-                visible: !panel.local
                 Layout.preferredWidth: panel.labelWidth
                 text: qsTr("Audio device")
             }
             AutoResizingComboBox {
                 id: audioDeviceComboBox
-                visible: !panel.local
                 model: ListModel { id: audioDeviceModel }
                 textRole: "text"
                 maximumWidth: panel.width * 0.6
@@ -1138,22 +1136,42 @@ Flickable {
             }
 
             Label {
-                visible: !panel.local
                 Layout.preferredWidth: panel.labelWidth
                 text: qsTr("Speakers")
             }
-            AutoResizingComboBox {
-                id: audioComboBox
-                visible: !panel.local
-                model: ListModel { id: audioModel }
-                textRole: "text"
-                maximumWidth: panel.width * 0.6
-                onActivated: panel.audioOutput = audioModel.get(currentIndex).value
+            RowLayout {
+                spacing: 10
+                Layout.fillWidth: true
 
-                ToolTip.delay: 1000
-                ToolTip.timeout: 10000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("The speakers this side plays on. Anything but all of them gets the whole mix, left and right together. The volume is in the stream's menu.")
+                AutoResizingComboBox {
+                    id: audioComboBox
+                    model: ListModel { id: audioModel }
+                    textRole: "text"
+                    maximumWidth: panel.width * 0.6
+                    onActivated: panel.audioOutput = audioModel.get(currentIndex).value
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 10000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("The speakers this side plays on. Anything but all of them gets the whole mix, left and right together. The volume is in the stream's menu.")
+                }
+
+                // A game's sound has to be captured to play anywhere but where the game plays it
+                // (see GameAudio)
+                Image {
+                    visible: audioDelayLabel.visible
+                    source: "qrc:/res/baseline-warning-24px.svg"
+                    sourceSize.width: 20
+                    sourceSize.height: 20
+                }
+                Label {
+                    id: audioDelayLabel
+                    visible: panel.local && (panel.audioDevice !== "" || panel.audioOutput !== "all")
+                    text: qsTr("Delays the game's sound by about 50 ms")
+                    color: "#ffb74d"
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
             }
 
             Label {

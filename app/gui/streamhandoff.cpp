@@ -2,6 +2,7 @@
 
 #include "settings/streamingpreferences.h"
 #include "streaming/hiddengamepads.h"
+#include "streaming/audio/gameaudio.h"
 #include "streaming/session.h"
 #include "streaming/streamprocess.h"
 #include "streaming/sessiontrace.h"
@@ -168,6 +169,7 @@ void StreamHandoff::onProcessExited()
 
     // If it was a split screen that crashed, before we read the gamepads again
     HiddenGamepads::restoreAfterCrash();
+    GameAudio::restoreAfterCrash();
 
     // A traced session left its trace for us to send
     SessionTrace::uploadPending();

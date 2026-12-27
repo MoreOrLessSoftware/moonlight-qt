@@ -44,6 +44,8 @@ public:
         ActionScreenSplit,
         // This side of a split screen's volume: opens a page with a slider
         ActionVolume,
+        // The same for the local game on the other side
+        ActionGameVolume,
         // The slider on its page
         ActionSlider,
         // Custom command n is ActionCustomBase + n
@@ -105,6 +107,10 @@ public:
     // next time the menu opens.
     void setShowVolume(bool show);
 
+    // Whether the Game Volume button is shown (only with a local game on the other side). Takes
+    // effect the next time the menu opens.
+    void setShowGameVolume(bool show);
+
     // Whether ending the stream quits the app on the host anyway (the quit app after the
     // stream setting, or --quit-after). Quit Session then takes Disconnect's place: it's the
     // main button, and the last on the page it opens, where the selection starts. Takes effect
@@ -146,6 +152,8 @@ public:
     void showSlider(int action, int percent);
     void setSliderValue(int percent);
     int getSliderValue() const { return m_SliderValue; }
+    // The main button whose slider is showing, or ActionNone
+    int getSliderAction() const { return m_SliderAction; }
     bool isOnSlider() const { return m_SliderAction != ActionNone && selectedAction() == ActionSlider; }
     // The value at a point in the window, as far as the slider's ends however far the point is
     // beyond them, or -1 with no slider drawn
@@ -223,6 +231,7 @@ private:
     bool m_ShowLateFrames;
     bool m_ShowScreenSplit;
     bool m_ShowVolume;
+    bool m_ShowGameVolume;
     bool m_QuitIsDefault;
     bool m_ShowGamepadButtons;
     // Quit Session and Disconnect are showing in place of the main buttons. Quitting closes the

@@ -27,15 +27,20 @@ public:
                     std::min(1.0f, std::sqrt(2.0f / speakers.size())) / inputChannels;
     }
 
+    // Hearing is closer to logarithmic: squared, the slider's steps sound about even
+    static float gainFor(int percent)
+    {
+        float level = std::clamp(percent, 0, 100) / 100.0f;
+        return level * level;
+    }
+
     int outputChannels() const { return m_OutputChannels; }
 
     // In percent. The first one applies at once, and a change over the next packet, so it
     // doesn't click.
     void setVolume(int percent)
     {
-        // Hearing is closer to logarithmic: squared, the slider's steps sound about even
-        float level = std::clamp(percent, 0, 100) / 100.0f;
-        m_TargetGain = level * level;
+        m_TargetGain = gainFor(percent);
         if (m_Gain < 0) {
             m_Gain = m_TargetGain;
         }

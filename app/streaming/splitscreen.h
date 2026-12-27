@@ -62,6 +62,13 @@ namespace SplitScreen
     void setVolumeChangeHandler(void (*handler)(int percent));
     void changeVolume(int percent);
 
+    // The same for the local game on the other side, or -1 without one: the coordinator tells
+    // us its volume, and takes changes to it
+    int gameVolume();
+    void setGameVolume(int percent);
+    void setGameVolumeChangeHandler(void (*handler)(int percent));
+    void changeGameVolume(int percent);
+
     // 0 for the left (or top) side, 1 for the right (or bottom)
     int side();
 

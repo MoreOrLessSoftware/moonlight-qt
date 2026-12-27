@@ -1,5 +1,6 @@
 #include "splitscreenmain.h"
 
+#include "audio/gameaudio.h"
 #include "gamepadselector.h"
 #include "hiddengamepads.h"
 #include "session.h"
@@ -139,6 +140,7 @@ SplitScreenController::~SplitScreenController()
 
     // The game plays on with every gamepad
     if (localSide() >= 0) {
+        delete m_Streams[localSide()].gameAudio;
         if (m_Streams[localSide()].gameWindow != nullptr) {
             m_Streams[localSide()].gameWindow->release();
         }
@@ -153,6 +155,7 @@ bool SplitScreenController::start()
         return false;
     }
     HiddenGamepads::restoreAfterCrash();
+    GameAudio::restoreAfterCrash();
 
     if (!layOut(m_DisplayIndex)) {
         return false;
@@ -543,6 +546,10 @@ void SplitScreenController::startLocalGame(int side)
     }
     stream.backdrop->showWaiting(tr("Starting %1...").arg(stream.appName));
 
+    delete stream.gameAudio;
+    stream.gameAudio = new GameAudio(stream.audioDevice, stream.audioOutput, this);
+    stream.gameAudio->setVolume(stream.volume);
+
     delete stream.gameWindow;
     stream.gameWindow = new LocalGameWindow(stream.localGame, stream.localArguments, this);
     stream.gameWindow->setRestartSteam(stream.restartSteam);
@@ -553,6 +560,7 @@ void SplitScreenController::startLocalGame(int side)
         Stream& stream = m_Streams[side];
         stream.backdrop->placeBehindWindow(stream.gameWindow->window());
         stream.gameWindow->focus();
+        stream.gameAudio->start(stream.gameWindow->window());
         const Stream& other = m_Streams[1 - side];
         if (other.process != nullptr && !other.finished) {
             stream.gameWindow->keepFocusFrom(other.process->processId(), GAME_FOCUS_MS);
@@ -591,6 +599,8 @@ void SplitScreenController::onLocalGameEnded(int side, bool started)
     qInfo() << "Split screen side" << side << (started ? "closed its game" : "couldn't start its game");
     stream.finished = true;
     HiddenGamepads::restore();
+    delete stream.gameAudio;
+    stream.gameAudio = nullptr;
 
     const Stream& other = m_Streams[1 - side];
     if (!other.started || !other.finished) {
@@ -859,6 +869,10 @@ void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& m
             // started before the move
             sendRect(side);
             checkResolution(side);
+
+            if (m_Streams[1 - side].local) {
+                sendMessage(socket, QJsonObject { { "game-volume", m_Streams[1 - side].volume } });
+            }
         }
         return;
     }
@@ -890,6 +904,19 @@ void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& m
             if (m_Streams[side].socket == socket) {
                 m_Streams[side].volume = qBound(0, message.value("volume").toInt(100), 100);
                 saveVolume(side);
+            }
+        }
+        return;
+    }
+
+    // Or the local game's
+    if (message.contains("game-volume")) {
+        int side = localSide();
+        if (side >= 0) {
+            m_Streams[side].volume = qBound(0, message.value("game-volume").toInt(100), 100);
+            saveVolume(side);
+            if (m_Streams[side].gameAudio != nullptr) {
+                m_Streams[side].gameAudio->setVolume(m_Streams[side].volume);
             }
         }
         return;
@@ -1048,18 +1075,24 @@ void SplitScreenController::saveSides()
     settings.setValue(SER_GAMEPAD_SIDES, sides);
 }
 
+// Each host and local game keeps its volume, whichever side it's on
+QString SplitScreenController::volumeKey(int side) const
+{
+    const Stream& stream = m_Streams[side];
+    return stream.local ? "game:" + stream.localGame.id : stream.hostName.toLower();
+}
+
 void SplitScreenController::loadVolume(int side)
 {
-    // Each host keeps its volume, whichever side it's on
     QVariantMap volumes = QSettings().value(SER_VOLUMES).toMap();
-    m_Streams[side].volume = qBound(0, volumes.value(m_Streams[side].hostName.toLower(), 100).toInt(), 100);
+    m_Streams[side].volume = qBound(0, volumes.value(volumeKey(side), 100).toInt(), 100);
 }
 
 void SplitScreenController::saveVolume(int side)
 {
     QSettings settings;
     QVariantMap volumes = settings.value(SER_VOLUMES).toMap();
-    volumes[m_Streams[side].hostName.toLower()] = m_Streams[side].volume;
+    volumes[volumeKey(side)] = m_Streams[side].volume;
     settings.setValue(SER_VOLUMES, volumes);
 }
 

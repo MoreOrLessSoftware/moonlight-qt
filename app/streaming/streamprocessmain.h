@@ -55,6 +55,7 @@ private:
     static void requestSplitScreenChooser();
     static void requestSplitScreenSplit(int percent);
     static void sendSplitScreenVolume(int percent);
+    static void sendSplitScreenGameVolume(int percent);
 
     // Shows the error, if there was one, and then finishes
     void finishWithError(const QString& text);

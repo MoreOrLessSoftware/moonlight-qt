@@ -15,6 +15,7 @@
 
 #include <memory>
 
+class GameAudio;
 class GamepadSelector;
 class SplitSideWindow;
 class SplitXboxGamepads;
@@ -88,6 +89,7 @@ private:
     void saveSides();
     void loadVolume(int side);
     void saveVolume(int side);
+    QString volumeKey(int side) const;
 
     struct Stream {
         bool local = false;         // a game on this PC, not a stream
@@ -95,6 +97,7 @@ private:
         QStringList localArguments;
         bool restartSteam = false;  // before starting the local game
         LocalGameWindow* gameWindow = nullptr;
+        GameAudio* gameAudio = nullptr;
         int minShare = 0;           // the smallest share of the display its window fits in
         QString host;
         QString hostName;           // what to show for it: its saved name, when given by UUID

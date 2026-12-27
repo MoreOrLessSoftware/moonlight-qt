@@ -35,6 +35,7 @@
 #include "backend/computermanager.h"
 #include "backend/systemproperties.h"
 #include "streaming/hiddengamepads.h"
+#include "streaming/audio/gameaudio.h"
 #include "streaming/session.h"
 #include "streaming/sessiontrace.h"
 #include "streaming/streamprocess.h"
@@ -162,8 +163,10 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
     // Only a normal start hands streams to the stream process, not a command line stream
     bool allowStreamHandoff = commandLineParserResult == GlobalCommandLineParser::NormalStartRequested;
     if (allowStreamHandoff) {
-        // A split screen that crashed can have left gamepads hidden from every program
+        // A split screen that crashed can have left gamepads hidden from every program, and its
+        // local game silent
         HiddenGamepads::restoreAfterCrash();
+        GameAudio::restoreAfterCrash();
     }
     qmlRegisterSingletonType<StreamHandoff>("StreamHandoff", 1, 0,
                                             "StreamHandoff",
