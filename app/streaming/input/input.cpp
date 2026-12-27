@@ -1,4 +1,5 @@
 #include <Limelight.h>
+#include "settings/gamepadsettings.h"
 #include "SDL_compat.h"
 #include "streaming/session.h"
 #include "settings/mappingmanager.h"
@@ -14,6 +15,29 @@
 #endif
 
 std::atomic<bool> SdlInputHandler::s_OverlayMenuOpen { false };
+
+static int overlayMenuTriggerButtons(int trigger)
+{
+    switch (trigger) {
+    case StreamingPreferences::OMT_SELECT:
+        return BACK_FLAG;
+    case StreamingPreferences::OMT_START:
+        return PLAY_FLAG;
+    case StreamingPreferences::OMT_GUIDE:
+        return SPECIAL_FLAG;
+    case StreamingPreferences::OMT_LB_RB:
+        return LB_FLAG | RB_FLAG;
+    default:
+        // Only the keyboard shortcut opens it
+        return 0;
+    }
+}
+
+int SdlInputHandler::overlayMenuTriggerButtonsFor(const QString& deviceKey) const
+{
+    int trigger = GamepadSettings::loadOverlayMenuTrigger(deviceKey);
+    return trigger >= 0 ? overlayMenuTriggerButtons(trigger) : m_OverlayMenuTriggerButtons;
+}
 
 SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight)
     : m_MultiController(prefs.multiController),
@@ -42,27 +66,9 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_BatteryPollTimer(0),
       m_DragButton(0),
       m_NumFingersDown(0),
-      m_OverlayMenuTriggerButtons(0),
+      m_OverlayMenuTriggerButtons(overlayMenuTriggerButtons(prefs.overlayMenuTrigger)),
       m_OverlayMenuHoldMs((Uint32)qBound(100, prefs.overlayMenuHoldMs, 10000))
 {
-    switch (prefs.overlayMenuTrigger) {
-    case StreamingPreferences::OMT_SELECT:
-        m_OverlayMenuTriggerButtons = BACK_FLAG;
-        break;
-    case StreamingPreferences::OMT_START:
-        m_OverlayMenuTriggerButtons = PLAY_FLAG;
-        break;
-    case StreamingPreferences::OMT_GUIDE:
-        m_OverlayMenuTriggerButtons = SPECIAL_FLAG;
-        break;
-    case StreamingPreferences::OMT_LB_RB:
-        m_OverlayMenuTriggerButtons = LB_FLAG | RB_FLAG;
-        break;
-    case StreamingPreferences::OMT_OFF:
-        // Only the keyboard shortcut opens it
-        break;
-    }
-
     // A session that ended with the menu open mustn't leave the next one's input going to it
     s_OverlayMenuOpen = false;
 

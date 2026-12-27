@@ -361,6 +361,11 @@ void SdlGamepadKeyNavigation::setUiNavMode(bool uiNavMode)
     m_UiNavMode = uiNavMode;
 }
 
+bool SdlGamepadKeyNavigation::hasOverlayMenuTriggers() const
+{
+    return GamepadSettings::hasOverlayMenuTriggers();
+}
+
 int SdlGamepadKeyNavigation::getConnectedGamepads()
 {
     Q_ASSERT(m_Enabled);

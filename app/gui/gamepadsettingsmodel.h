@@ -1,6 +1,7 @@
 #pragma once
 
 #include "settings/gamepadsettings.h"
+#include "streaming/splitxboxgamepads.h"
 
 #include <QObject>
 #include <QStringList>
@@ -26,6 +27,10 @@ class GamepadSettingsModel : public QObject
     Q_PROPERTY(QVariantList savedGamepads READ savedGamepads NOTIFY savedGamepadsChanged)
 
     Q_PROPERTY(bool swapFaceButtons READ swapFaceButtons WRITE setSwapFaceButtons NOTIFY swapFaceButtonsChanged)
+
+    // The buttons that open the in-stream menu (a StreamingPreferences.OMT_*), or -1 for the
+    // ones set for all gamepads
+    Q_PROPERTY(int overlayMenuTrigger READ overlayMenuTrigger WRITE setOverlayMenuTrigger NOTIFY overlayMenuTriggerChanged)
 
     Q_PROPERTY(bool gyroFilterEnabled READ gyroFilterEnabled WRITE setGyroFilterEnabled NOTIFY gyroSettingsChanged)
     Q_PROPERTY(bool gyroRemoveOffset READ gyroRemoveOffset WRITE setGyroRemoveOffset NOTIFY gyroSettingsChanged)
@@ -67,6 +72,9 @@ public:
     bool swapFaceButtons() const { return m_SwapFaceButtons; }
     void setSwapFaceButtons(bool value);
 
+    int overlayMenuTrigger() const { return m_OverlayMenuTrigger; }
+    void setOverlayMenuTrigger(int value);
+
     bool gyroFilterEnabled() const { return m_Gyro.enabled; }
     bool gyroRemoveOffset() const { return m_Gyro.removeOffset; }
     int gyroSmoothSamples() const { return m_Gyro.smoothSamples; }
@@ -86,6 +94,7 @@ signals:
     void gamepadsChanged();
     void currentChanged();
     void swapFaceButtonsChanged();
+    void overlayMenuTriggerChanged();
     void gyroSettingsChanged();
     void savedGamepadsChanged();
 
@@ -101,14 +110,19 @@ private:
         }
     };
 
-    static QVector<Gamepad> connectedGamepads();
+    QVector<Gamepad> connectedGamepads();
     void loadCurrent();
     void loadSaved();
     void saveGyro();
 
+    // Xbox controllers, as the streams see them: SDL can't tell apart two with the same
+    // hardware ID, so their names and settings would get mixed up
+    SplitXboxGamepads m_XboxGamepads;
+
     QVector<Gamepad> m_Gamepads;
     int m_CurrentIndex;
     bool m_SwapFaceButtons;
+    int m_OverlayMenuTrigger;
     GyroFilterSettings m_Gyro;
     QVariantList m_SavedGamepads;
     QTimer m_RefreshTimer;

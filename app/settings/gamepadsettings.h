@@ -59,6 +59,14 @@ namespace GamepadSettings
     bool loadSwapFaceButtons(const QString& deviceKey);
     void saveSwapFaceButtons(const QString& deviceKey, const QString& name, bool swap);
 
+    // The buttons that open the in-stream menu on this gamepad (a
+    // StreamingPreferences::OverlayMenuTrigger), or -1 for the ones set for all gamepads
+    int loadOverlayMenuTrigger(const QString& deviceKey);
+    void saveOverlayMenuTrigger(const QString& deviceKey, const QString& name, int trigger);
+
+    // Whether any saved gamepad has its own
+    bool hasOverlayMenuTriggers();
+
     GyroFilterSettings loadGyro(const QString& deviceKey);
 
     // The name is stored with the settings so they can be recognized without the gamepad

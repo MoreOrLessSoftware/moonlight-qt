@@ -913,6 +913,7 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
         QString deviceKey = GamepadSettings::deviceKey(controller);
         state->swapFaceButtons = m_SwapFaceButtonsOverride >= 0 ?
                     m_SwapFaceButtonsOverride != 0 : GamepadSettings::loadSwapFaceButtons(deviceKey);
+        state->overlayMenuTriggerButtons = overlayMenuTriggerButtonsFor(deviceKey);
 
 #if SDL_VERSION_ATLEAST(2, 0, 14)
         if (SDL_GameControllerHasSensor(controller, SDL_SENSOR_GYRO)) {
@@ -1399,7 +1400,8 @@ bool SdlInputHandler::handleUserEvent(const SDL_UserEvent& event)
         if (slot >= 0 && slot < MAX_GAMEPADS) {
             GamepadState* state = &m_GamepadState[slot];
             if ((state->controller != nullptr || state->gameInputDevice != nullptr) &&
-                    (state->buttons & ~state->overlayMenuSuppressedButtons) == m_OverlayMenuTriggerButtons) {
+                    state->overlayMenuTriggerButtons != 0 &&
+                    (state->buttons & ~state->overlayMenuSuppressedButtons) == state->overlayMenuTriggerButtons) {
                 SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                             "Opening the overlay menu from gamepad %d",
                             state->index);
@@ -1454,8 +1456,8 @@ void SdlInputHandler::updateOverlayMenuTrigger(GamepadState* state)
 {
     // Buttons held as the menu closed don't count until they're released and pressed again,
     // so holding Select on after closing it doesn't open it again
-    bool armed = !s_OverlayMenuOpen && m_OverlayMenuTriggerButtons != 0 &&
-            (state->buttons & ~state->overlayMenuSuppressedButtons) == m_OverlayMenuTriggerButtons;
+    bool armed = !s_OverlayMenuOpen && state->overlayMenuTriggerButtons != 0 &&
+            (state->buttons & ~state->overlayMenuSuppressedButtons) == state->overlayMenuTriggerButtons;
 
     if (armed && state->overlayMenuTimer == 0) {
         state->overlayMenuTimer = SDL_AddTimer(m_OverlayMenuHoldMs, overlayMenuTriggerCallback,
@@ -1469,7 +1471,7 @@ void SdlInputHandler::updateOverlayMenuTrigger(GamepadState* state)
 
     // With Guide as the trigger, the host only gets Guide once it's clear the press isn't for
     // the menu. The caller sends the gamepad's state after this.
-    if (m_OverlayMenuTriggerButtons == SPECIAL_FLAG) {
+    if (state->overlayMenuTriggerButtons == SPECIAL_FLAG) {
         bool guideHeld = (state->buttons & ~state->overlayMenuSuppressedButtons & SPECIAL_FLAG) != 0;
 
         if (s_OverlayMenuOpen) {

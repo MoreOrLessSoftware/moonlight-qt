@@ -7,6 +7,7 @@
 #include "backend/computermanager.h"
 #include "cli/commandlineparser.h"
 #include "cli/startstream.h"
+#include "settings/gamepadsettings.h"
 #include "settings/streamingpreferences.h"
 
 #include "splitscreenmain.h"
@@ -529,6 +530,10 @@ QString StreamProcessController::streamHint() const
 
     // Unlike the GUI, we don't know whether there's a gamepad until the stream starts
     QString hint;
+    if (GamepadSettings::hasOverlayMenuTriggers()) {
+        // Nor which one it will be, and it may have its own
+        trigger = tr("your gamepad's menu button");
+    }
     if (!trigger.isEmpty()) {
         QString seconds = QLocale().toString(m_Preferences->overlayMenuHoldMs / 1000.0, 'f', 1);
         hint = tr("Hold %1 for %2 seconds or press %3 to open the in-stream menu").arg(trigger, seconds, tr("Ctrl+Alt+Shift+O"));

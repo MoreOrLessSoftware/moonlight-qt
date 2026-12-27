@@ -5,15 +5,24 @@
 // How often to look for gamepads that came or went
 #define REFRESH_INTERVAL_MS 1000
 
+// Sooner at first, since GameInput takes a moment to report the ones already connected
+#define FIRST_REFRESH_INTERVAL_MS 100
+#define FIRST_REFRESHES 10
+
 GamepadSettingsModel::GamepadSettingsModel(QObject* parent)
     : QObject(parent),
       m_CurrentIndex(-1),
       m_SwapFaceButtons(false),
+      m_OverlayMenuTrigger(-1),
       m_Gyro(GyroFilterSettings::defaults())
 {
     connect(&m_RefreshTimer, &QTimer::timeout, this, &GamepadSettingsModel::refresh);
     m_RefreshTimer.start(REFRESH_INTERVAL_MS);
     refresh();
+
+    for (int i = 1; i < FIRST_REFRESHES; i++) {
+        QTimer::singleShot(i * FIRST_REFRESH_INTERVAL_MS, this, &GamepadSettingsModel::refresh);
+    }
 }
 
 QVector<GamepadSettingsModel::Gamepad> GamepadSettingsModel::connectedGamepads()
@@ -25,9 +34,19 @@ QVector<GamepadSettingsModel::Gamepad> GamepadSettingsModel::connectedGamepads()
         return gamepads;
     }
 
+    auto add = [&gamepads](const Gamepad& entry) {
+        // The same gamepad can show up twice (say, over USB and Bluetooth at once)
+        for (const Gamepad& existing : std::as_const(gamepads)) {
+            if (existing.key == entry.key) {
+                return;
+            }
+        }
+        gamepads.append(entry);
+    };
+
     int numJoysticks = SDL_NumJoysticks();
     for (int i = 0; i < numJoysticks; i++) {
-        if (!SDL_IsGameController(i)) {
+        if (!SDL_IsGameController(i) || m_XboxGamepads.claimsSdlDevice(i)) {
             continue;
         }
 
@@ -48,17 +67,20 @@ QVector<GamepadSettingsModel::Gamepad> GamepadSettingsModel::connectedGamepads()
 #endif
         SDL_GameControllerClose(gamepad);
 
-        // The same gamepad can show up twice (say, over USB and Bluetooth at once)
-        bool duplicate = false;
-        for (const Gamepad& existing : std::as_const(gamepads)) {
-            if (existing.key == entry.key) {
-                duplicate = true;
-                break;
-            }
-        }
-        if (!duplicate) {
-            gamepads.append(entry);
-        }
+        add(entry);
+    }
+
+    // Only their arrivals and departures matter here
+    QVector<SDL_Event> events;
+    m_XboxGamepads.poll(events);
+    const QVector<SplitXboxGamepads::Gamepad> xboxGamepads = m_XboxGamepads.gamepads();
+    for (const SplitXboxGamepads::Gamepad& gamepad : xboxGamepads) {
+        Gamepad entry;
+        entry.key = gamepad.settingsKey;
+        entry.sdlName = gamepad.modelName;
+        entry.name = GamepadSettings::displayName(entry.key, entry.sdlName);
+        entry.hasGyro = false;
+        add(entry);
     }
 
     return gamepads;
@@ -129,6 +151,12 @@ void GamepadSettingsModel::loadCurrent()
     if (swap != m_SwapFaceButtons) {
         m_SwapFaceButtons = swap;
         emit swapFaceButtonsChanged();
+    }
+
+    int trigger = m_CurrentIndex >= 0 ? GamepadSettings::loadOverlayMenuTrigger(m_Gamepads[m_CurrentIndex].key) : -1;
+    if (trigger != m_OverlayMenuTrigger) {
+        m_OverlayMenuTrigger = trigger;
+        emit overlayMenuTriggerChanged();
     }
 
     GyroFilterSettings settings = m_CurrentIndex >= 0 ?
@@ -226,6 +254,17 @@ void GamepadSettingsModel::setSwapFaceButtons(bool value)
             GamepadSettings::saveSwapFaceButtons(m_Gamepads[m_CurrentIndex].key, m_Gamepads[m_CurrentIndex].sdlName, value);
         }
         emit swapFaceButtonsChanged();
+    }
+}
+
+void GamepadSettingsModel::setOverlayMenuTrigger(int value)
+{
+    if (m_OverlayMenuTrigger != value) {
+        m_OverlayMenuTrigger = value;
+        if (m_CurrentIndex >= 0) {
+            GamepadSettings::saveOverlayMenuTrigger(m_Gamepads[m_CurrentIndex].key, m_Gamepads[m_CurrentIndex].sdlName, value);
+        }
+        emit overlayMenuTriggerChanged();
     }
 }
 

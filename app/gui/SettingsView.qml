@@ -3958,6 +3958,69 @@ Item {
                             ToolTip.text: qsTr("This switches the gamepad into a Nintendo-style button layout")
                         }
 
+                        Label {
+                            width: parent.width
+                            text: qsTr("Open the in-stream menu by holding")
+                            font.pointSize: 12
+                            wrapMode: Text.Wrap
+                            visible: perGamepadModel.gamepadNames.length > 0
+                        }
+
+                        AutoResizingComboBox {
+                            // The gamepad's own buttons for it, or -1 for the In-Stream Menu setting's
+                            function createModel() {
+                                var model = Qt.createQmlObject('import QtQuick 2.0; ListModel {}', parent, '')
+
+                                model.append({ text: qsTr("Same as other gamepads"), val: -1 })
+                                model.append({ text: qsTr("Select / Back / View"), val: StreamingPreferences.OMT_SELECT })
+                                model.append({ text: qsTr("Start / Menu"), val: StreamingPreferences.OMT_START })
+                                model.append({ text: qsTr("Guide / Home"), val: StreamingPreferences.OMT_GUIDE })
+                                model.append({ text: qsTr("LB + RB"), val: StreamingPreferences.OMT_LB_RB })
+                                model.append({ text: qsTr("Nothing (keyboard only)"), val: StreamingPreferences.OMT_OFF })
+
+                                return model
+                            }
+
+                            function selectSaved() {
+                                for (var i = 0; i < model.count; i++) {
+                                    if (model.get(i).val === perGamepadModel.overlayMenuTrigger) {
+                                        currentIndex = i
+                                        return
+                                    }
+                                }
+                                currentIndex = 0
+                            }
+
+                            function reinitialize() {
+                                model = createModel()
+                                selectSaved()
+                                recalculateWidth()
+                            }
+
+                            Component.onCompleted: {
+                                reinitialize()
+                                languageChanged.connect(reinitialize)
+                            }
+
+                            Connections {
+                                target: perGamepadModel
+                                function onOverlayMenuTriggerChanged() {
+                                    perGamepadTriggerComboBox.selectSaved()
+                                }
+                            }
+
+                            id: perGamepadTriggerComboBox
+                            hoverEnabled: true
+                            textRole: "text"
+                            visible: perGamepadModel.gamepadNames.length > 0
+                            onActivated: perGamepadModel.overlayMenuTrigger = model.get(currentIndex).val
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("The buttons for this gamepad only, in place of the ones set under In-Stream Menu. They're held for the time set there.")
+                        }
+
                         // Gyro: only whether it's filtered here; how is set while calibrating
                         Label {
                             width: parent.width

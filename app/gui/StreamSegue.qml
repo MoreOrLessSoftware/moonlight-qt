@@ -210,6 +210,11 @@ Item {
         case StreamingPreferences.OMT_LB_RB: trigger = qsTr("LB+RB"); break
         }
 
+        // A gamepad may have its own
+        if (SdlGamepadKeyNavigation.hasOverlayMenuTriggers()) {
+            trigger = qsTr("your gamepad's menu button")
+        }
+
         if (hasGamepad && trigger !== "") {
             var seconds = (StreamingPreferences.overlayMenuHoldMs / 1000).toLocaleString(Qt.locale(), 'f', 1)
             return qsTr("Hold %1 for %2 seconds or press %3 to open the in-stream menu").arg(trigger).arg(seconds).arg(qsTr("Ctrl+Alt+Shift+O"))

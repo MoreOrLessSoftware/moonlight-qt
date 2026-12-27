@@ -77,6 +77,7 @@ struct GamepadState {
     // The overlay menu: the timer for holding its trigger, buttons held as it closed (kept from
     // the host until they're released), and which way the left stick last moved the selection
     SDL_TimerID overlayMenuTimer;
+    int overlayMenuTriggerButtons;      // held alone to open it, or 0 for none
     int overlayMenuSuppressedButtons;
     int overlayMenuStickDirection;
 
@@ -325,6 +326,9 @@ private:
     // gamepad's buttons. Main thread, or the GameInput thread for its gamepads.
     void updateOverlayMenuTrigger(GamepadState* state);
 
+    // The buttons that open the overlay menu on the gamepad with this device key
+    int overlayMenuTriggerButtonsFor(const QString& deviceKey) const;
+
 
     static
     Uint32 overlayMenuTriggerCallback(Uint32 interval, void* param);
@@ -398,7 +402,8 @@ private:
 
     // Whether the overlay menu is open, read from the timer and GameInput threads too
     static std::atomic<bool> s_OverlayMenuOpen;
-    // The gamepad buttons held alone to open the overlay menu, and for how long
+    // The gamepad buttons held alone to open the overlay menu, for gamepads without their own,
+    // and for how long
     int m_OverlayMenuTriggerButtons;
     Uint32 m_OverlayMenuHoldMs;
 

@@ -216,6 +216,8 @@ QVector<SplitXboxGamepads::Gamepad> SplitXboxGamepads::poll(QVector<SDL_Event>& 
             pad.gamepad.instanceId = d->nextInstanceId++;
             pad.gamepad.id = GameInputGamepads::gamepadId(change.device);
             pad.gamepad.name = GameInputGamepads::displayName(change.device);
+            pad.gamepad.settingsKey = GameInputGamepads::settingsKey(change.device);
+            pad.gamepad.modelName = GameInputGamepads::modelName(change.device);
             d->pads.append(pad);
             arrived.append(pad.gamepad);
         }
@@ -351,9 +353,9 @@ struct SplitXboxGamepads::Private {};
 
 SplitXboxGamepads::SplitXboxGamepads() {}
 SplitXboxGamepads::~SplitXboxGamepads() {}
+bool SplitXboxGamepads::isInstalled() { return false; }
 bool SplitXboxGamepads::claimsSdlDevice(int) const { return false; }
 QVector<SplitXboxGamepads::Gamepad> SplitXboxGamepads::poll(QVector<SDL_Event>&) { return {}; }
-bool SplitXboxGamepads::isInstalled() { return false; }
 void SplitXboxGamepads::waitForConnected() {}
 QVector<SplitXboxGamepads::Gamepad> SplitXboxGamepads::gamepads() const { return {}; }
 QString SplitXboxGamepads::gamepadId(SDL_JoystickID) const { return QString(); }

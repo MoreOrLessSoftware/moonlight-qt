@@ -247,7 +247,7 @@ QString GameInputGamepads::containerSettingsKey(IGameInputDevice* device)
                             GamepadSettings::deviceKeyForModel(device->GetVendorId(), device->GetProductId(), name);
 }
 
-QString GameInputGamepads::displayName(IGameInputDevice* device)
+QString GameInputGamepads::modelName(IGameInputDevice* device)
 {
     QString name = GamepadSettings::modelNameForContainer(gamepadId(device));
     if (name.isEmpty()) {
@@ -255,32 +255,34 @@ QString GameInputGamepads::displayName(IGameInputDevice* device)
         device->GetDisplayName(sizeof(deviceName), deviceName);
         name = QString::fromUtf8(deviceName);
     }
+    return name;
+}
+
+QString GameInputGamepads::displayName(IGameInputDevice* device)
+{
+    QString name = modelName(device);
     return GamepadSettings::displayName(
                 GamepadSettings::deviceKeyForModel(device->GetVendorId(), device->GetProductId(), name), name);
 }
 
 QString GameInputGamepads::settingsKey(IGameInputDevice* device)
 {
-    // In a split screen, two pads with the same VID/PID are often different models (clones of
-    // an Xbox controller), and SDL may not see one that was hidden from another program (see
-    // SplitXboxGamepads). SDL's key has the same name in it, when Windows has one.
-    if (SplitScreen::isChild()) {
-        QString key = containerSettingsKey(device);
-        if (!key.isEmpty()) {
-            return key;
-        }
+    // Two pads with the same VID/PID are often different models (clones of an Xbox controller),
+    // which SDL can't tell apart, and SDL may not see one that was hidden from another program
+    // (see SplitXboxGamepads). SDL's key has the same name in it when it finds the name.
+    QString key = containerSettingsKey(device);
+    if (!key.isEmpty()) {
+        return key;
     }
 
-    // Per-gamepad settings are set up against SDL's view of the gamepad (the settings page only
-    // has SDL), so use the key of the SDL device this one keeps SDL from using. Two identical
-    // pads can't be told apart this way, but SDL gives Xbox controllers no serial on Windows,
-    // so they share a key anyway.
+    // Windows has no name for it, so use the key of the SDL device this one keeps SDL from
+    // using, which is what the settings had before they were set up through GameInput
     int numJoysticks = SDL_NumJoysticks();
     for (int i = 0; i < numJoysticks; i++) {
         if (claimsSdlDevice(i) &&
                 SDL_JoystickGetDeviceVendor(i) == device->GetVendorId() &&
                 SDL_JoystickGetDeviceProduct(i) == device->GetProductId()) {
-            QString key = GamepadSettings::deviceKeyForIndex(i);
+            key = GamepadSettings::deviceKeyForIndex(i);
             if (!key.isEmpty()) {
                 return key;
             }
@@ -288,15 +290,7 @@ QString GameInputGamepads::settingsKey(IGameInputDevice* device)
     }
 
     // No SDL device to match
-    QString key = containerSettingsKey(device);
-    if (!key.isEmpty()) {
-        return key;
-    }
-
-    // This key won't match any the settings page saved, so the gamepad gets the defaults
-    char name[256] = {};
-    device->GetDisplayName(sizeof(name), name);
-    return GamepadSettings::deviceKeyForModel(device->GetVendorId(), device->GetProductId(), QString::fromUtf8(name));
+    return GamepadSettings::deviceKeyForModel(device->GetVendorId(), device->GetProductId(), modelName(device));
 }
 
 bool GameInputGamepads::claimsSdlDevice(int deviceIndex)
@@ -452,10 +446,12 @@ void GameInputGamepads::connectDevice(IGameInputDevice* device)
                 "Gamepad %d (player %d) is: %s via GameInput (VID/PID: 0x%.4x/0x%.4x) (rumble motors: 0x%x) (system buttons: 0x%x)",
                 i, state->index, name, device->GetVendorId(), device->GetProductId(), motors, systemButtons);
 
+    const QString deviceKey = settingsKey(device);
     pad.swapFaceButtons = m_Handler.m_SwapFaceButtonsOverride >= 0 ?
                 m_Handler.m_SwapFaceButtonsOverride != 0 :
-                GamepadSettings::loadSwapFaceButtons(settingsKey(device));
+                GamepadSettings::loadSwapFaceButtons(deviceKey);
     state->swapFaceButtons = pad.swapFaceButtons;
+    state->overlayMenuTriggerButtons = m_Handler.overlayMenuTriggerButtonsFor(deviceKey);
 
     {
         std::lock_guard<std::mutex> lock(m_Mutex);

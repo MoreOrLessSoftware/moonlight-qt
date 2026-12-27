@@ -1,4 +1,5 @@
 #include "gamepadsettings.h"
+#include "streamingpreferences.h"
 
 #include <QHash>
 #include <QMutex>
@@ -21,6 +22,7 @@
 #define SER_SWAPFACEBUTTONS "swapFaceButtons"
 // The setting for all gamepads that swapping A/B and X/Y used to be (in StreamingPreferences)
 #define SER_LEGACY_SWAPFACEBUTTONS "swapfacebuttons"
+#define SER_OVERLAYMENUTRIGGER "overlayMenuTrigger"
 #define SER_GYRO            "gyro"
 #define SER_ENABLED         "enabled"
 #define SER_REMOVEOFFSET    "removeOffset"
@@ -364,6 +366,38 @@ void GamepadSettings::saveSwapFaceButtons(const QString& deviceKey, const QStrin
     store.setValue(SER_NAME, name);
     store.setValue(SER_SWAPFACEBUTTONS, swap);
     store.endGroup();
+}
+
+int GamepadSettings::loadOverlayMenuTrigger(const QString& deviceKey)
+{
+    bool ok;
+    int trigger = QSettings().value(deviceGroup(deviceKey) + "/" SER_OVERLAYMENUTRIGGER).toInt(&ok);
+    return ok && trigger >= StreamingPreferences::OMT_SELECT && trigger <= StreamingPreferences::OMT_OFF ? trigger : -1;
+}
+
+void GamepadSettings::saveOverlayMenuTrigger(const QString& deviceKey, const QString& name, int trigger)
+{
+    QSettings store;
+    store.beginGroup(deviceGroup(deviceKey));
+    store.setValue(SER_NAME, name);
+    if (trigger < 0) {
+        store.remove(SER_OVERLAYMENUTRIGGER);
+    }
+    else {
+        store.setValue(SER_OVERLAYMENUTRIGGER, trigger);
+    }
+    store.endGroup();
+}
+
+bool GamepadSettings::hasOverlayMenuTriggers()
+{
+    const QStringList keys = savedDeviceKeys();
+    for (const QString& key : keys) {
+        if (loadOverlayMenuTrigger(key) >= 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 GyroFilterSettings GamepadSettings::loadGyro(const QString& deviceKey)

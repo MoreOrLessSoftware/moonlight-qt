@@ -81,6 +81,12 @@ public:
     // settings, or else its model's
     static QString displayName(GameInput::v4::IGameInputDevice* device);
 
+    // The name of the gamepad's model: Windows' name for it, or else GameInput's
+    static QString modelName(GameInput::v4::IGameInputDevice* device);
+
+    // The key for the gamepad's settings (see GamepadSettings). Main thread.
+    static QString settingsKey(GameInput::v4::IGameInputDevice* device);
+
     // Whether we read this device (a Microsoft Xbox controller) rather than SDL. Any thread.
     static bool isClaimedDevice(GameInput::v4::IGameInputDevice* device);
 
@@ -129,10 +135,7 @@ private:
     static void CALLBACK onSystemButtonReading(GameInput::v4::GameInputCallbackToken token, void* context,
                                                GameInput::v4::IGameInputReading* reading);
 
-    // The GamepadSettings key for a GameInput device: that of the SDL gamepad it stands in for
-    static QString settingsKey(GameInput::v4::IGameInputDevice* device);
-
-    // The same from the device's own name in Windows, or empty if it has none
+    // settingsKey() from the device's own name in Windows, or empty if it has none
     static QString containerSettingsKey(GameInput::v4::IGameInputDevice* device);
 
     // Main thread
