@@ -75,7 +75,7 @@ The **Late frames** setting, beside the video codec when PyroWave is chosen (and
 
 ### Split-Screen Streaming
 
-Stream from two hosts at once on one display, side by side or one above the other, with each player's gamepad going to their own host. Each side streams at the resolution of its half of the display, so it suits hosts with a virtual display that follows the client's mode. A full-screen chooser lets each player push their gamepad to a side and confirm, and both hosts start together. Each side can have its own resolution, frame rate, codec and bitrate. Windows only, started from the split-screen button in the top bar, a PC's or an app's menu, or the command line with `Moonlight.exe split <host1> <app1> <host2> <app2>`. See [Split-Screen Streaming](docs/split_screen.md).
+Stream from two hosts at once on one display, side by side or one above the other, with each player's gamepad going to their own host. Each side streams at the resolution of its half of the display, so it suits hosts with a virtual display that follows the client's mode. A full-screen chooser lets each player push their gamepad to a side and confirm, and both hosts start together. Each side can have its own resolution, frame rate, codec and bitrate, and its own audio device, speakers and volume. One side can also be a game installed on this PC, from Steam, Playnite or anywhere else, instead of a stream. Windows only, started from the split-screen button in the top bar, a PC's or an app's menu, or the command line with `Moonlight.exe split <host1> <app1> <host2> <app2>`. See [Split-Screen Streaming](docs/split_screen.md).
 
 ### Input
 
