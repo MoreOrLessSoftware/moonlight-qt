@@ -29,6 +29,8 @@ Flickable {
     readonly property size halfSize: SplitSetup.getHalfSize(Screen.virtualX, Screen.virtualY, horizontal)
     readonly property var heights: SplitSetup.getHeights(Screen.virtualX, Screen.virtualY, horizontal)
     readonly property var lastSplit: SplitSetup.loadLastSplit()
+    // The app last chosen for each host, by the host's UUID
+    property var hostApps: savedHostApps()
     property ComputerModel computerModel: createComputerModel()
     property string startError: ""
 
@@ -123,6 +125,19 @@ Flickable {
         return rates.filter(function(rate, index) { return index === 0 || rate !== rates[index - 1] })
     }
 
+    function savedHostApps()
+    {
+        var apps = {}
+        // From before they were saved for each host: the last split's
+        var sides = lastSplit.sides || []
+        for (var i = 0; i < sides.length; i++) {
+            if (sides[i].uuid && sides[i].uuid !== localHost && sides[i].app) {
+                apps[sides[i].uuid] = sides[i].app
+            }
+        }
+        return Object.assign(apps, lastSplit.hostApps || {})
+    }
+
     // A side's saved values: the last split's, with the context menu's host on the first side
     function savedSide(side)
     {
@@ -140,7 +155,7 @@ Flickable {
             if (saved0.uuid !== initialUuid) {
                 saved0 = Object.assign({}, saved0)
                 saved0.uuid = initialUuid
-                saved0.app = ""
+                saved0.app = hostApps[initialUuid] || ""
                 saved0.hostGame = {}
             }
             if (initialAppName !== "") {
@@ -261,10 +276,14 @@ Flickable {
             if (panel.local) {
                 SplitSetup.saveGameOptions(panel.gameId, panel.gameArguments, panel.restartSteamChecked)
             }
+            else {
+                hostApps[panel.uuid] = panel.appName
+            }
         }
 
         SplitSetup.saveLastSplit({
             sides: savedSides,
+            hostApps: hostApps,
             layout: horizontal ? "horizontal" : "vertical",
             sendRate: sendRate(),
             fec: fecPercentage(),
@@ -1027,7 +1046,7 @@ Flickable {
                         onClicked: {
                             if (panel.uuid !== hostUuid) {
                                 panel.uuid = hostUuid
-                                panel.wantedApp = ""
+                                panel.wantedApp = splitPage.hostApps[hostUuid] || ""
                                 panel.hostGame = null
                                 panel.loadApps(index)
                             }
@@ -1081,7 +1100,10 @@ Flickable {
                 displayText: currentIndex >= 0 ? (currentText === panel.runningApp ? qsTr("%1 (running)").arg(currentText) : currentText)
                                                : qsTr("No apps")
                 maximumWidth: panel.width * 0.6
-                onActivated: panel.wantedApp = currentText
+                onActivated: {
+                    panel.wantedApp = currentText
+                    splitPage.hostApps[panel.uuid] = currentText
+                }
                 onDisplayTextChanged: recalculateWidth()
             }
 

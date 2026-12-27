@@ -12,7 +12,7 @@ Stream from two hosts at once on one display, each in half of the screen, with e
 
 The split-screen button in the top bar (beside Settings) opens the setup page. **Split Screen...** in a PC's menu opens it with that PC on the left, and **Split Screen with This Game...** in an app's menu with that PC and app. The page has a column for each side:
 
-- **Host** and **App:** each side's host, from a button for each paired host that's online, and its app. The other side's host can't be picked again. An app that's already running on that host is picked and marked "(running)". If another app is running, starting asks whether to quit it.
+- **Host** and **App:** each side's host, from a button for each paired host that's online, and its app. The other side's host can't be picked again. Each host comes up with the app last chosen for it, or otherwise the one running there, which is marked "(running)". If another app is running, starting asks whether to quit it.
 - **Resolution:** the stream's height. The width keeps its half's shape. The heights are the ones in the resolution list in the settings (720p, 1080p, 1440p, 4K, each display's own and any custom ones), plus the half's own, marked "(native)". Anything but native is scaled to fit.
 - **Frame rate**, **Codec** and **Bitrate:** for that side's stream alone.
 - **Match the left side's settings** (the top side's, one above the other), on the second side: it takes the first side's resolution, frame rate, codec and bitrate, and follows any change to them. It's on at first. Untick it to set them separately.
