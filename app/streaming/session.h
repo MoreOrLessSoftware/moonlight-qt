@@ -26,6 +26,8 @@
 // Time to turn the spinner on a busy overlay menu button (data1: the session's token, data2:
 // which run of a host command)
 #define SDL_CODE_OVERLAY_MENU_SPINNER 114
+// Moves the overlay menu's volume slider on while left or right is held (data1: which hold)
+#define SDL_CODE_OVERLAY_MENU_VOLUME_REPEAT 116
 
 class SupportedVideoFormatList : public QList<int>
 {
@@ -277,6 +279,12 @@ private:
 
     void pickOverlayMenuOption(int option);
 
+    // The volume slider: one step left or right, which goes on while that's held
+    void stepVolume(int direction);
+    void scheduleVolumeRepeat(int delayMs);
+    void handleVolumeRepeat(const SDL_UserEvent& event);
+    void setVolumeFromMenu(int percent);
+
     void finishOverlayMenuCommand(const SDL_UserEvent& event);
 
     // The host's commands for the overlay menu (see HostCommandsClient)
@@ -431,6 +439,11 @@ private:
     bool m_OverlayMenuReleasedMouse = false;
     // Whether the left mouse button went down on one of the menu's buttons
     bool m_OverlayMenuPressedButton = false;
+    // The mouse is dragging the volume slider
+    bool m_OverlayMenuDraggingSlider = false;
+    // The direction held on the volume slider (or 0), and which hold it is
+    int m_VolumeDirection = 0;
+    int m_VolumeHold = 0;
     // Quit Session from the menu quits the host app whatever the settings say
     bool m_QuitHostApp = false;
     // Network jitter tolerance picked from the menu for this session, or 0 for the setting

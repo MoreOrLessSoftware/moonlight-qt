@@ -792,6 +792,18 @@ void GameInputGamepads::notifyOverlayMenuClosed()
     }
 }
 
+bool GameInputGamepads::isOverlayMenuDirectionHeld(int direction)
+{
+    std::lock_guard<std::mutex> lock(m_Mutex);
+    for (auto& [slot, pad] : m_Pads) {
+        const GamepadState* state = &m_Handler.m_GamepadState[slot];
+        if ((state->buttons | state->overlayMenuStickDirection) & direction) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void GameInputGamepads::endOverlayMenuGuideTap(int slot)
 {
     std::lock_guard<std::mutex> lock(m_Mutex);

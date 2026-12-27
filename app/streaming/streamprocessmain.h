@@ -54,6 +54,7 @@ private:
     void onSplitScreenMessage(const QJsonObject& message);
     static void requestSplitScreenChooser();
     static void requestSplitScreenSplit(int percent);
+    static void sendSplitScreenVolume(int percent);
 
     // Shows the error, if there was one, and then finishes
     void finishWithError(const QString& text);

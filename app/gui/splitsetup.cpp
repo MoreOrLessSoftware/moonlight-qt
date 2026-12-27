@@ -1,6 +1,7 @@
 #include "splitsetup.h"
 
 #include "settings/streamingpreferences.h"
+#include "streaming/audio/audiooutput.h"
 #include "streaming/hiddengamepads.h"
 #include "streaming/localgame.h"
 
@@ -93,6 +94,53 @@ void SplitSetup::saveGameOptions(const QString& gameId, const QString& arguments
 bool SplitSetup::canHideGamepads() const
 {
     return HiddenGamepads::isAvailable();
+}
+
+QVariantList SplitSetup::getAudioDevices(const QString& selected) const
+{
+    QVariantList list = { QVariantMap { { "value", "" }, { "text", tr("Default device") } } };
+    const QStringList devices = AudioOutput::devices();
+    for (const QString& device : devices) {
+        list.append(QVariantMap { { "value", device }, { "text", device } });
+    }
+    if (!selected.isEmpty() && !devices.contains(selected)) {
+        list.append(QVariantMap { { "value", selected }, { "text", tr("%1 (not connected)").arg(selected) } });
+    }
+    return list;
+}
+
+QVariantList SplitSetup::getAudioOutputs(const QString& device, const QString& selected) const
+{
+    const int channels = AudioOutput::deviceChannels(device);
+
+    auto text = [channels](const QString& name) {
+        if (name == "left") return channels == 2 ? tr("Left speaker") : tr("Left speakers");
+        if (name == "right") return channels == 2 ? tr("Right speaker") : tr("Right speakers");
+        if (name == "front-left") return tr("Front left");
+        if (name == "front-right") return tr("Front right");
+        if (name == "center") return tr("Center");
+        if (name == "side-left") return tr("Side left");
+        if (name == "side-right") return tr("Side right");
+        // 5.1 has one pair behind the front, which are called surrounds
+        if (name == "rear-left") return channels == 6 ? tr("Surround left") : tr("Rear left");
+        if (name == "rear-right") return channels == 6 ? tr("Surround right") : tr("Rear right");
+        return tr("All speakers");
+    };
+
+    QVariantList list;
+    for (const QString& name : AudioOutput::names()) {
+        bool available = AudioOutput::isAll(name) || !AudioOutput::channelsFor(name, channels).empty();
+        // On stereo, the left and right speakers are the front ones
+        bool offered = available && !(channels == 2 && name.startsWith("front-"));
+        if (!offered && name != selected) {
+            continue;
+        }
+        list.append(QVariantMap {
+            { "value", name },
+            { "text", available || channels == 0 ? text(name) : tr("%1 (not on this audio device)").arg(text(name)) },
+        });
+    }
+    return list;
 }
 
 QString SplitSetup::getProgramPath() const

@@ -1611,6 +1611,24 @@ void SdlInputHandler::notifyOverlayMenuClosed()
     s_OverlayMenuOpen = false;
 }
 
+bool SdlInputHandler::isOverlayMenuDirectionHeld(int direction)
+{
+#ifdef HAVE_GAMEINPUT
+    if (m_GameInput && m_GameInput->isOverlayMenuDirectionHeld(direction)) {
+        return true;
+    }
+#endif
+    for (const GamepadState& state : m_GamepadState) {
+        if (state.controller != nullptr && ((state.buttons | state.overlayMenuStickDirection) & direction)) {
+            return true;
+        }
+    }
+
+    const Uint8* keys = SDL_GetKeyboardState(nullptr);
+    return (direction == LEFT_FLAG && keys[SDL_SCANCODE_LEFT]) ||
+           (direction == RIGHT_FLAG && keys[SDL_SCANCODE_RIGHT]);
+}
+
 int SdlInputHandler::getFirstGamepadSlot()
 {
     for (int i = 0; i < MAX_GAMEPADS; i++) {

@@ -20,6 +20,10 @@
 #define MENU_SPACING 8
 #define MENU_MARGIN 20
 #define MENU_STROKE 2
+// The slider, with its icon and value, and the least it's squeezed to in a narrow window
+#define MENU_SLIDER_WIDTH 280
+#define MENU_SLIDER_MIN_WIDTH 160
+#define MENU_SLIDER_VALUE_WIDTH 34
 
 // A window this many pixels tall draws the menu at a scale of 1. Taller windows scale it up,
 // so it takes the same share of the screen at any resolution.
@@ -31,12 +35,17 @@ OverlayMenu::OverlayMenu(Overlay::OverlayManager& overlays) :
     m_Open(false),
     m_ShowJitterTolerance(false),
     m_ShowLateFrames(false),
-      m_ShowScreenSplit(false),
+    m_ShowScreenSplit(false),
+    m_ShowVolume(false),
     m_QuitIsDefault(false),
     m_ShowGamepadButtons(true),
     m_DisconnectPage(false),
     m_OptionsAction(ActionNone),
     m_OptionChecked(-1),
+    m_SliderAction(ActionNone),
+    m_SliderValue(0),
+    m_SliderLeft(0),
+    m_SliderRight(0),
     m_Group(-1),
     m_MessageAction(ActionNone),
     m_BusyAction(ActionNone),
@@ -76,6 +85,11 @@ void OverlayMenu::setShowJitterTolerance(bool show)
 void OverlayMenu::setShowScreenSplit(bool show)
 {
     m_ShowScreenSplit = show;
+}
+
+void OverlayMenu::setShowVolume(bool show)
+{
+    m_ShowVolume = show;
 }
 
 void OverlayMenu::setShowLateFrames(bool show)
@@ -133,6 +147,7 @@ void OverlayMenu::showGroup(int group)
 
     m_Group = group;
     m_OptionsAction = ActionNone;
+    m_SliderAction = ActionNone;
     m_DisconnectPage = false;
     m_MessageAction = ActionNone;
     buildItems();
@@ -202,6 +217,7 @@ bool OverlayMenu::open(SDL_Window* window)
     m_Window = window;
     m_IconCache.clear();
     m_OptionsAction = ActionNone;
+    m_SliderAction = ActionNone;
     m_Group = -1;
     m_MessageAction = ActionNone;
     m_DisconnectPage = false;
@@ -254,6 +270,7 @@ void OverlayMenu::showOptions(int action, const QStringList& labels, int checked
     m_OptionsAction = action;
     m_OptionLabels = labels;
     m_OptionChecked = checked;
+    m_SliderAction = ActionNone;
     m_Group = -1;
     m_MessageAction = ActionNone;
     m_DisconnectPage = false;
@@ -267,6 +284,49 @@ void OverlayMenu::showOptions(int action, const QStringList& labels, int checked
     draw();
 }
 
+void OverlayMenu::showSlider(int action, int percent)
+{
+    if (!m_Open) {
+        return;
+    }
+
+    m_SliderAction = action;
+    m_SliderValue = qBound(0, percent, 100);
+    m_OptionsAction = ActionNone;
+    m_Group = -1;
+    m_MessageAction = ActionNone;
+    m_DisconnectPage = false;
+    buildItems();
+
+    m_Region = RegionColumn;
+    m_ColumnIndex = 0;
+    m_RowIndex = 0;
+    m_RowScroll = 0;
+    m_ColumnScroll = 0;
+    draw();
+}
+
+void OverlayMenu::setSliderValue(int percent)
+{
+    percent = qBound(0, percent, 100);
+    if (!m_Open || m_SliderAction == ActionNone || percent == m_SliderValue) {
+        return;
+    }
+
+    m_SliderValue = percent;
+    buildItems();
+    draw();
+}
+
+int OverlayMenu::sliderValueAt(int x) const
+{
+    QPointF point;
+    if (!m_Open || m_SliderAction == ActionNone || m_SliderRight <= m_SliderLeft || !toPixels(x, 0, &point)) {
+        return -1;
+    }
+    return qBound(0, qRound((point.x() - m_SliderLeft) * 100 / (m_SliderRight - m_SliderLeft)), 100);
+}
+
 void OverlayMenu::showMainButtons()
 {
     if (!m_Open) {
@@ -275,8 +335,10 @@ void OverlayMenu::showMainButtons()
 
     // Back on the button the page was for
     int action = m_DisconnectPage ? (int)ActionDisconnectPage :
-                 m_Group >= 0 ? ActionHostGroupBase + m_Group : m_OptionsAction;
+                 m_Group >= 0 ? ActionHostGroupBase + m_Group :
+                 m_SliderAction != ActionNone ? m_SliderAction : m_OptionsAction;
     m_OptionsAction = ActionNone;
+    m_SliderAction = ActionNone;
     m_Group = -1;
     m_DisconnectPage = false;
     m_MessageAction = ActionNone;
@@ -310,6 +372,7 @@ void OverlayMenu::showDisconnectPage()
 
     m_DisconnectPage = true;
     m_OptionsAction = ActionNone;
+    m_SliderAction = ActionNone;
     m_Group = -1;
     m_MessageAction = ActionNone;
     buildItems();
@@ -357,6 +420,15 @@ void OverlayMenu::buildItems()
         return;
     }
 
+    if (m_SliderAction != ActionNone) {
+        // The slider (see drawSlider()), and Back
+        m_Column.append({ ActionSlider, m_SliderValue == 0 ? "volume_off" : m_SliderValue < 50 ? "volume_down" : "volume_up",
+                          QString() });
+        m_Row.append({ ActionBack, "arrow_back", QCoreApplication::translate("OverlayMenu", "Back (B)") });
+        applyMessage();
+        return;
+    }
+
     if (m_Group >= 0 && m_Group < m_HostGroups.size()) {
         // The group's commands, and Back
         const HostGroup& group = m_HostGroups[m_Group];
@@ -396,6 +468,9 @@ void OverlayMenu::buildItems()
     }
     if (m_ShowScreenSplit) {
         m_Column.append({ ActionScreenSplit, "vertical_split", QCoreApplication::translate("OverlayMenu", "Screen Split") });
+    }
+    if (m_ShowVolume) {
+        m_Column.append({ ActionVolume, "volume_up", QCoreApplication::translate("OverlayMenu", "Volume") });
     }
     if (m_QuitIsDefault) {
         m_Column.append({ ActionDisconnectPage, "power_settings_new", QCoreApplication::translate("OverlayMenu", "Quit Session") });
@@ -444,6 +519,19 @@ void OverlayMenu::navigate(Direction direction)
     if (m_MessageAction != ActionNone) {
         m_MessageAction = ActionNone;
         buildItems();
+    }
+
+    // Left and right change the slider (see Session::handleOverlayMenuInput()), so up and down
+    // go between it and Back
+    if (m_SliderAction != ActionNone && (direction == DirectionUp || direction == DirectionDown)) {
+        if (m_Region == RegionColumn) {
+            setRowIndex(0);
+        }
+        else {
+            setColumnIndex(0);
+        }
+        draw();
+        return;
     }
 
     // The same moves as the Android client's OverlayMenuView
@@ -506,13 +594,12 @@ void OverlayMenu::navigate(Direction direction)
     draw();
 }
 
-bool OverlayMenu::selectAt(int x, int y)
+bool OverlayMenu::toPixels(int x, int y, QPointF* point) const
 {
-    if (!m_Open || m_Window == nullptr) {
+    if (m_Window == nullptr) {
         return false;
     }
 
-    // From window coordinates to the pixels the menu is drawn in
     int windowWidth, windowHeight, pixelWidth, pixelHeight;
     SDL_GetWindowSize(m_Window, &windowWidth, &windowHeight);
 #if SDL_VERSION_ATLEAST(2, 26, 0)
@@ -524,7 +611,16 @@ bool OverlayMenu::selectAt(int x, int y)
     if (windowWidth <= 0 || windowHeight <= 0) {
         return false;
     }
-    QPointF point(x * (qreal)pixelWidth / windowWidth, y * (qreal)pixelHeight / windowHeight);
+    *point = QPointF(x * (qreal)pixelWidth / windowWidth, y * (qreal)pixelHeight / windowHeight);
+    return true;
+}
+
+bool OverlayMenu::selectAt(int x, int y)
+{
+    QPointF point;
+    if (!m_Open || !toPixels(x, y, &point)) {
+        return false;
+    }
 
     for (const HitTarget& target : std::as_const(m_HitTargets)) {
         if (!target.rect.contains(point)) {
@@ -631,6 +727,11 @@ void OverlayMenu::draw()
     qreal columnWidth = 0;
     for (const Item& item : m_Column) {
         columnWidth = qMax(columnWidth, (qreal)buttonWidth(item));
+    }
+    if (m_SliderAction != ActionNone) {
+        // Narrower where the window has no room for it and Back
+        qreal available = windowWidth - 2 * margin - spacing - (m_Row.isEmpty() ? 0 : buttonWidth(m_Row.first()));
+        columnWidth = qMax(scale * MENU_SLIDER_MIN_WIDTH, qMin(scale * MENU_SLIDER_WIDTH, available));
     }
     qreal columnTotalHeight = count * buttonHeight + (count - 1) * columnSpacing;
 
@@ -747,6 +848,40 @@ void OverlayMenu::draw()
     }
 }
 
+void OverlayMenu::drawSlider(QPainter& painter, const QRectF& contentRect, const QColor& color, qreal scale)
+{
+    // The track, filled up to a knob at the value, and the value after it
+    const qreal valueWidth = scale * MENU_SLIDER_VALUE_WIDTH;
+    const qreal knob = scale * 7;
+    const qreal thickness = scale * 4;
+    const qreal left = contentRect.left() + knob;
+    const qreal right = contentRect.right() - valueWidth - scale * MENU_LABEL_GAP - knob;
+    const qreal middle = contentRect.center().y();
+    const qreal x = left + (right - left) * m_SliderValue / 100;
+
+    // The menu is drawn from the window's left edge, so these are the window's pixels too
+    m_SliderLeft = left;
+    m_SliderRight = right;
+
+    QColor rest = color;
+    rest.setAlphaF(0.35f);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(rest);
+    painter.drawRoundedRect(QRectF(left, middle - thickness / 2, right - left, thickness), thickness / 2, thickness / 2);
+    painter.setBrush(color);
+    painter.drawRoundedRect(QRectF(left, middle - thickness / 2, x - left, thickness), thickness / 2, thickness / 2);
+    painter.drawEllipse(QPointF(x, middle), knob, knob);
+
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(color);
+    QFont font = QGuiApplication::font();
+    font.setPixelSize(qMax(1, qRound(scale * MENU_TEXT_SIZE)));
+    painter.setFont(font);
+    painter.drawText(QRectF(contentRect.right() - valueWidth, contentRect.top(), valueWidth, contentRect.height()),
+                     Qt::AlignRight | Qt::AlignVCenter,
+                     QCoreApplication::translate("OverlayMenu", "%1%").arg(m_SliderValue));
+}
+
 void OverlayMenu::drawButton(QPainter& painter, const QRectF& rect, const Item& item, bool selected,
                              qreal scale, qreal verticalPadding)
 {
@@ -800,6 +935,11 @@ void OverlayMenu::drawButton(QPainter& painter, const QRectF& rect, const Item& 
         if (!item.label.isEmpty()) {
             x += scale * MENU_LABEL_GAP;
         }
+    }
+
+    if (item.action == ActionSlider) {
+        x += scale * MENU_LABEL_GAP;
+        drawSlider(painter, QRectF(x, contentRect.top(), rect.right() - scale * MENU_PADDING - x, iconSize), contentColor, scale);
     }
 
     if (!item.label.isEmpty()) {

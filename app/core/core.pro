@@ -53,6 +53,7 @@ CORE_SOURCES += \
     streaming/playnitelibrary.cpp \
     streaming/hiddengamepads.cpp \
     streaming/audio/audio.cpp \
+    streaming/audio/audiooutput.cpp \
     streaming/audio/renderers/sdlaud.cpp \
     streaming/bandwidth.cpp \
     streaming/streamutils.cpp \
@@ -107,6 +108,8 @@ CORE_HEADERS += \
     streaming/playnitelibrary.h \
     streaming/hiddengamepads.h \
     streaming/audio/audiocatchup.h \
+    streaming/audio/audiomixer.h \
+    streaming/audio/audiooutput.h \
     streaming/audio/renderers/renderer.h \
     streaming/audio/renderers/sdl.h \
     streaming/video/decoder.h \

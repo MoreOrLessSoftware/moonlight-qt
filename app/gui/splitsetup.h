@@ -43,6 +43,14 @@ public:
     // Whether the other side's gamepads can be hidden from a game on this PC
     Q_INVOKABLE bool canHideGamepads() const;
 
+    // The audio devices a side can play on: maps with their value (the name, or empty for the
+    // default device) and text. The selected one is always among them.
+    Q_INVOKABLE QVariantList getAudioDevices(const QString& selected) const;
+
+    // The speakers a side can play on, of the ones that device has: maps with their value (see
+    // AudioOutput::names()) and text. The selected one is always among them.
+    Q_INVOKABLE QVariantList getAudioOutputs(const QString& device, const QString& selected) const;
+
     // This executable, which takes the split command, as a native path
     Q_INVOKABLE QString getProgramPath() const;
 };

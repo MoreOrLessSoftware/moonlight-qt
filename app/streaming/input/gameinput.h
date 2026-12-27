@@ -61,6 +61,7 @@ public:
     // Main thread: the overlay menu opened or closed (see SdlInputHandler::notifyOverlayMenuOpened())
     void notifyOverlayMenuOpened();
     void notifyOverlayMenuClosed();
+    bool isOverlayMenuDirectionHeld(int direction);
 
     // Main thread: a Guide tap's time is up (see SdlInputHandler::endOverlayMenuGuideTap())
     void endOverlayMenuGuideTap(int slot);

@@ -25,6 +25,9 @@ public:
         // 5 - Surround Right
     }
 
+    // In percent, before each submitAudio(). Only the SDL renderer has one.
+    virtual void setVolume(int) {}
+
     enum class AudioFormat {
         Sint16NE,  // 16-bit signed integer (native endian)
         Float32NE, // 32-bit floating point (native endian)

@@ -1,12 +1,21 @@
 #include "sdl.h"
+#include "../audiooutput.h"
 
 #include <Limelight.h>
 
-SdlAudioRenderer::SdlAudioRenderer(bool catchUpEnabled)
+// How often to look whether the device chosen has gone or come back
+#define DEVICE_CHECK_INTERVAL_MS 1000
+
+SdlAudioRenderer::SdlAudioRenderer(bool catchUpEnabled, const QString& device, const QString& output)
     : m_AudioDevice(0),
       m_AudioBuffer(nullptr),
       m_CatchUpEnabled(catchUpEnabled),
       m_ShortenedAudioBuffer(nullptr),
+      m_Device(device),
+      m_DeviceMissing(false),
+      m_LastDeviceCheck(0),
+      m_Output(output),
+      m_MixedAudioBuffer(nullptr),
       m_QueuedAfterLastSubmitMs(0),
       m_LastSubmitTime(0),
       m_LoggedEvents(0),
@@ -26,10 +35,35 @@ bool SdlAudioRenderer::prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* 
 {
     SDL_AudioSpec want, have;
 
+    // The default device stands in for the one chosen while that isn't there (like headphones
+    // that are off), with all of its speakers: the ones chosen were for the other device
+    QByteArray deviceName;
+    if (!m_Device.isEmpty()) {
+        deviceName = AudioOutput::findDevice(m_Device);
+        m_DeviceMissing = deviceName.isEmpty();
+        m_LastDeviceCheck = SDL_GetTicks();
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Audio device: %s%s",
+                    qPrintable(m_Device), m_DeviceMissing ? " isn't there, using the default one" : "");
+    }
+
+    // To play on some of the speakers, the device is opened with all of its channels. Where it
+    // doesn't have them (any more), the stream plays as usual.
+    int deviceChannels = 0;
+    std::vector<int> speakers;
+    if (!AudioOutput::isAll(m_Output) && !m_DeviceMissing) {
+        deviceChannels = AudioOutput::deviceChannels(m_Device);
+        speakers = AudioOutput::channelsFor(m_Output, deviceChannels);
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Audio output: %s, %d of the device's %d channels",
+                    qPrintable(m_Output), (int)speakers.size(), deviceChannels);
+    }
+    m_Mixer.configure(opusConfig->channelCount, deviceChannels, speakers);
+
     SDL_zero(want);
     want.freq = opusConfig->sampleRate;
     want.format = AUDIO_F32SYS;
-    want.channels = opusConfig->channelCount;
+    want.channels = m_Mixer.outputChannels();
 
     // On PulseAudio systems, setting a value too small can cause underruns for other
     // applications sharing this output device. We impose a floor of 480 samples (10 ms)
@@ -42,8 +76,11 @@ bool SdlAudioRenderer::prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* 
     m_FrameSize = opusConfig->samplesPerFrame *
                   opusConfig->channelCount *
                   getAudioBufferSampleSize();
+    m_DeviceFrameSize = opusConfig->samplesPerFrame *
+                        m_Mixer.outputChannels() *
+                        getAudioBufferSampleSize();
 
-    m_AudioDevice = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    m_AudioDevice = SDL_OpenAudioDevice(deviceName.isEmpty() ? NULL : deviceName.constData(), 0, &want, &have, 0);
     if (m_AudioDevice == 0) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Failed to open audio device: %s",
@@ -53,7 +90,8 @@ bool SdlAudioRenderer::prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* 
 
     m_AudioBuffer = SDL_malloc(m_FrameSize);
     m_ShortenedAudioBuffer = SDL_malloc(m_FrameSize);
-    if (m_AudioBuffer == nullptr || m_ShortenedAudioBuffer == nullptr) {
+    m_MixedAudioBuffer = SDL_malloc(m_DeviceFrameSize);
+    if (m_AudioBuffer == nullptr || m_ShortenedAudioBuffer == nullptr || m_MixedAudioBuffer == nullptr) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Failed to allocate audio buffer");
         return false;
@@ -102,6 +140,10 @@ SdlAudioRenderer::~SdlAudioRenderer()
         SDL_free(m_ShortenedAudioBuffer);
     }
 
+    if (m_MixedAudioBuffer != nullptr) {
+        SDL_free(m_MixedAudioBuffer);
+    }
+
     if (m_CatchUp && m_CatchUp->hasStats()) {
         logDiscardedPackets();
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -142,7 +184,7 @@ void SdlAudioRenderer::logDiscardedPackets()
 // Returns how many frames to leave out of the next packet
 int SdlAudioRenderer::updateCatchUp()
 {
-    double queuedMs = SDL_GetQueuedAudioSize(m_AudioDevice) * (double)m_FrameDurationMs / m_FrameSize;
+    double queuedMs = SDL_GetQueuedAudioSize(m_AudioDevice) * (double)m_FrameDurationMs / m_DeviceFrameSize;
 
     // SDL doesn't tell when it ran out of audio, and an empty queue can just mean that the device
     // took the last of it a moment ago. It takes at most a buffer ahead of time, so it did run out
@@ -176,8 +218,30 @@ int SdlAudioRenderer::updateCatchUp()
     return framesToRemove;
 }
 
+// Whether the device chosen has gone, or is back, so the audio belongs on another one
+bool SdlAudioRenderer::deviceChanged()
+{
+    if (m_Device.isEmpty() || !SDL_TICKS_PASSED(SDL_GetTicks(), m_LastDeviceCheck + DEVICE_CHECK_INTERVAL_MS)) {
+        return false;
+    }
+
+    m_LastDeviceCheck = SDL_GetTicks();
+    if (AudioOutput::findDevice(m_Device).isEmpty() == m_DeviceMissing) {
+        return false;
+    }
+
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "Audio device: %s %s",
+                qPrintable(m_Device), m_DeviceMissing ? "is back" : "has gone");
+    return true;
+}
+
 bool SdlAudioRenderer::submitAudio(int bytesWritten)
 {
+    if (deviceChanged()) {
+        return false;
+    }
+
     if (bytesWritten == 0) {
         // Nothing to do
         return true;
@@ -205,7 +269,7 @@ bool SdlAudioRenderer::submitAudio(int bytesWritten)
         }
 
         // Only queue more samples where there is 50 ms or less in SDL's queue
-        if (SDL_GetQueuedAudioSize(m_AudioDevice) / m_FrameSize * m_FrameDurationMs <= 50) {
+        if (SDL_GetQueuedAudioSize(m_AudioDevice) / m_DeviceFrameSize * m_FrameDurationMs <= 50) {
             break;
         }
 
@@ -221,16 +285,28 @@ bool SdlAudioRenderer::submitAudio(int bytesWritten)
         audio = m_ShortenedAudioBuffer;
     }
 
+    if (m_Mixer.isNeeded()) {
+        int frames = bytesWritten / channelSize;
+        m_Mixer.process((const float*)audio, frames, (float*)m_MixedAudioBuffer);
+        audio = m_MixedAudioBuffer;
+        bytesWritten = frames * m_Mixer.outputChannels() * getAudioBufferSampleSize();
+    }
+
     if (SDL_QueueAudio(m_AudioDevice, audio, bytesWritten) < 0) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Failed to queue audio sample: %s",
                      SDL_GetError());
     }
 
-    m_QueuedAfterLastSubmitMs = SDL_GetQueuedAudioSize(m_AudioDevice) * (double)m_FrameDurationMs / m_FrameSize;
+    m_QueuedAfterLastSubmitMs = SDL_GetQueuedAudioSize(m_AudioDevice) * (double)m_FrameDurationMs / m_DeviceFrameSize;
     m_LastSubmitTime = SDL_GetPerformanceCounter();
 
     return true;
+}
+
+void SdlAudioRenderer::setVolume(int percent)
+{
+    m_Mixer.setVolume(percent);
 }
 
 IAudioRenderer::AudioFormat SdlAudioRenderer::getAudioBufferFormat()

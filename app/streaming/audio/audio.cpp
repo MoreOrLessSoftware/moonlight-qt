@@ -6,6 +6,7 @@
 #endif
 
 #include "renderers/sdl.h"
+#include "../splitscreen.h"
 
 #include <Limelight.h>
 
@@ -22,7 +23,7 @@ IAudioRenderer* Session::createAudioRenderer(const POPUS_MULTISTREAM_CONFIGURATI
     // Handle explicit ML_AUDIO setting and fail if the requested backend fails
     QString mlAudio = qgetenv("ML_AUDIO").toLower();
     if (mlAudio == "sdl") {
-        TRY_INIT_RENDERER(new SdlAudioRenderer(m_Preferences->audioCatchUp), opusConfig)
+        TRY_INIT_RENDERER(new SdlAudioRenderer(m_Preferences->audioCatchUp, SplitScreen::audioDevice(), SplitScreen::audioOutput()), opusConfig)
         return nullptr;
     }
 #if defined(HAVE_SLAUDIO)
@@ -46,7 +47,7 @@ IAudioRenderer* Session::createAudioRenderer(const POPUS_MULTISTREAM_CONFIGURATI
 #endif
 
     // Default to SDL
-    TRY_INIT_RENDERER(new SdlAudioRenderer(m_Preferences->audioCatchUp), opusConfig)
+    TRY_INIT_RENDERER(new SdlAudioRenderer(m_Preferences->audioCatchUp, SplitScreen::audioDevice(), SplitScreen::audioOutput()), opusConfig)
 
     return nullptr;
 }
@@ -222,6 +223,7 @@ void Session::arDecodeAndPlaySample(char* sampleData, int sampleLength)
             desiredBufferSize = 0;
         }
 
+        s_ActiveSession->m_AudioRenderer->setVolume(SplitScreen::volume());
         if (!s_ActiveSession->m_AudioRenderer->submitAudio(desiredBufferSize)) {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         "Reinitializing audio renderer after failure");

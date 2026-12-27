@@ -8,6 +8,7 @@
 #include "utils.h"
 #include "sessiontrace.h"
 #include "splitscreen.h"
+#include "audio/audiooutput.h"
 
 #ifdef HAVE_FFMPEG
 #include "video/ffmpeg.h"
@@ -1352,6 +1353,26 @@ bool Session::validateLaunch(SDL_Window* testWindow)
         }
     }
 
+    // A side of a split screen that plays on some of the speakers mixes everything into them, so
+    // it needs no more than stereo from the host. Nor does one on a stereo device of its own,
+    // like headphones.
+    if (!SplitScreen::audioDevice().isEmpty() || !AudioOutput::isAll(SplitScreen::audioOutput())) {
+        const int channels = AudioOutput::deviceChannels(SplitScreen::audioDevice());
+        const bool all = AudioOutput::isAll(SplitScreen::audioOutput());
+        const bool hasSpeakers = !AudioOutput::channelsFor(SplitScreen::audioOutput(), channels).empty();
+        if (channels <= 2 || hasSpeakers) {
+            m_StreamConfig.audioConfiguration = AUDIO_CONFIGURATION_STEREO;
+        }
+
+        if (channels == 0 && !SplitScreen::audioDevice().isEmpty()) {
+            emitLaunchWarning(tr("%1 isn't connected, so this side plays on the default audio device until it is.")
+                                  .arg(SplitScreen::audioDevice()));
+        }
+        else if (!all && !hasSpeakers) {
+            emitLaunchWarning(tr("The audio device doesn't have the speakers chosen for this side, so it plays on all of them."));
+        }
+    }
+
     // Test if audio works at the specified audio configuration
     bool audioTestPassed = testAudio(m_StreamConfig.audioConfiguration);
 
@@ -2289,6 +2310,9 @@ void Session::exec()
     // The PyroWave late frames setting only applies to PyroWave
     m_OverlayMenu.setShowLateFrames(m_Preferences->videoCodecConfig == StreamingPreferences::VCC_FORCE_PYROWAVE);
 
+    // Each side of a split screen has its own volume
+    m_OverlayMenu.setShowVolume(SplitScreen::isChild());
+
     // With the quit app after the stream setting (or --quit-after), Quit Session is the
     // main button and Disconnect is on the page it opens
     m_OverlayMenu.setQuitIsDefault(m_Preferences->quitAppAfter);
@@ -2472,6 +2496,9 @@ void Session::exec()
                 break;
             case SDL_CODE_OVERLAY_MENU_SPINNER:
                 handleHostCommandSpinner(event.user);
+                break;
+            case SDL_CODE_OVERLAY_MENU_VOLUME_REPEAT:
+                handleVolumeRepeat(event.user);
                 break;
             case SDL_CODE_OVERLAY_MENU_TEST_MOVE:
                 switch ((char)(intptr_t)event.user.data1) {

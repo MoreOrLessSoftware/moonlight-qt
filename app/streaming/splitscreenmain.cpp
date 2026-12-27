@@ -24,6 +24,7 @@
 #endif
 
 #define SER_GAMEPAD_SIDES "splitscreen/gamepadsides"
+#define SER_VOLUMES "splitscreen/volumes"
 
 // How long the chooser waits for the streams' windows to cover it before it goes anyway
 #define COVER_TIMEOUT_MS 10000
@@ -104,6 +105,9 @@ SplitScreenController::SplitScreenController(StreamingPreferences* preferences, 
         m_Streams[side].gamepads = SplitScreen::parseGamepadList(parser.getGamepads(side));
         m_Streams[side].height = parser.getHeight(side);
         m_Streams[side].bitrateKbps = parser.getBitrate(side);
+        m_Streams[side].audioDevice = parser.getAudioDevice(side);
+        m_Streams[side].audioOutput = parser.getAudioOutput(side);
+        loadVolume(side);
     }
 
     QPoint origin;
@@ -400,7 +404,14 @@ QStringList SplitScreenController::streamArguments(int side) const
          << "--split-rect" << QString("%1,%2,%3,%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height())
          << "--split-side" << QString::number(side)
          << "--split-pipe" << m_Server.serverName()
-         << "--split-gamepads" << SplitScreen::formatGamepadList(stream.gamepads);
+         << "--split-gamepads" << SplitScreen::formatGamepadList(stream.gamepads)
+         << "--split-volume" << QString::number(stream.volume);
+    if (!stream.audioDevice.isEmpty()) {
+        args << "--split-audio-device" << stream.audioDevice;
+    }
+    if (!stream.audioOutput.isEmpty()) {
+        args << "--split-audio-output" << stream.audioOutput;
+    }
     return args;
 }
 
@@ -873,6 +884,17 @@ void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& m
         return;
     }
 
+    // A stream's menu changed its volume, for when we start that side again
+    if (message.contains("volume")) {
+        for (int side = 0; side < 2; side++) {
+            if (m_Streams[side].socket == socket) {
+                m_Streams[side].volume = qBound(0, message.value("volume").toInt(100), 100);
+                saveVolume(side);
+            }
+        }
+        return;
+    }
+
     // A stream's menu asks to choose gamepads again
     if (message.value("choose-gamepads").toBool()) {
         for (int side = 0; side < 2; side++) {
@@ -1024,6 +1046,21 @@ void SplitScreenController::saveSides()
     }
     QSettings settings;
     settings.setValue(SER_GAMEPAD_SIDES, sides);
+}
+
+void SplitScreenController::loadVolume(int side)
+{
+    // Each host keeps its volume, whichever side it's on
+    QVariantMap volumes = QSettings().value(SER_VOLUMES).toMap();
+    m_Streams[side].volume = qBound(0, volumes.value(m_Streams[side].hostName.toLower(), 100).toInt(), 100);
+}
+
+void SplitScreenController::saveVolume(int side)
+{
+    QSettings settings;
+    QVariantMap volumes = settings.value(SER_VOLUMES).toMap();
+    volumes[m_Streams[side].hostName.toLower()] = m_Streams[side].volume;
+    settings.setValue(SER_VOLUMES, volumes);
 }
 
 void SplitScreenController::sendMessage(QLocalSocket* socket, const QJsonObject& message)

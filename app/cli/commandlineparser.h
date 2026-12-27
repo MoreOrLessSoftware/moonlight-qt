@@ -83,6 +83,11 @@ public:
 
     // Set when we're one side of a split screen (see SplitScreen)
     bool getSplit(QRect* rect, int* side, QString* pipe, QString* gamepads) const;
+    // Its audio device (empty for the default one), speakers (see AudioOutput::names()) and
+    // volume in percent
+    QString getAudioDevice() const;
+    QString getAudioOutput() const;
+    int getAudioVolume() const;
 
 private:
     friend class SplitCommandLineParser;
@@ -103,6 +108,9 @@ private:
     int m_SplitSide = 0;
     QString m_SplitPipe;
     QString m_SplitGamepads;
+    QString m_AudioDevice;
+    QString m_AudioOutput;
+    int m_AudioVolume = 100;
     QMap<QString, StreamingPreferences::WindowMode> m_WindowModeMap;
     QMap<QString, StreamingPreferences::AudioConfig> m_AudioConfigMap;
     QMap<QString, StreamingPreferences::VideoCodecConfig> m_VideoCodecMap;
@@ -150,6 +158,12 @@ public:
     // A side's bitrate in Kbps from --bitrate1/2, or 0 for the one for both
     int getBitrate(int side) const;
 
+    // The audio device a side plays on, from --audio-device1/2, or empty for the default one
+    QString getAudioDevice(int side) const;
+
+    // The speakers a side plays on, from --audio-output1/2 (see AudioOutput::names())
+    QString getAudioOutput(int side) const;
+
 private:
     QString m_Hosts[2];
     QString m_AppNames[2];
@@ -163,6 +177,8 @@ private:
     QStringList m_SideOptions[2];
     int m_Heights[2] = { 0, 0 };
     int m_Bitrates[2] = { 0, 0 };
+    QString m_AudioDevices[2];
+    QString m_AudioOutputs[2];
     QStringList m_LocalArguments;
     bool m_RestartSteam = false;
 };

@@ -173,6 +173,12 @@ Flickable {
             args.push("--fps" + n, "" + panel.fps,
                       "--video-codec" + n, panel.codecName,
                       "--bitrate" + n, "" + panel.bitrateKbps)
+            if (panel.audioDevice !== "") {
+                args.push("--audio-device" + n, panel.audioDevice)
+            }
+            if (panel.audioOutput !== "all") {
+                args.push("--audio-output" + n, panel.audioOutput)
+            }
             if (panel.sendsGame) {
                 args.push("--launch-arg" + n, panel.hostGame.plugin + ".game=" +
                                               (byName ? panel.hostGameCommandName : panel.hostGame.id))
@@ -226,6 +232,8 @@ Flickable {
                 fps: panel.fps,
                 codec: panel.codecName,
                 bitrate: panel.bitrateKbps,
+                audioDevice: panel.audioDevice,
+                audioOutput: panel.audioOutput,
                 hostGame: panel.hostGame !== null ? panel.hostGame : {},
                 match: panel.matchSettings
             })
@@ -306,6 +314,11 @@ Flickable {
         function onActiveChanged() {
             if (splitPage.Window.active) {
                 splitPage.canHideGamepads = SplitSetup.canHideGamepads()
+                // The audio device may be another one now
+                side0.fillAudioDevices()
+                side0.fillAudioOutputs()
+                side1.fillAudioDevices()
+                side1.fillAudioOutputs()
             }
         }
         function onActiveFocusItemChanged() {
@@ -406,6 +419,10 @@ Flickable {
         property int fps: StreamingPreferences.fps
         property string codecName: "auto"
         property int bitrateKbps: StreamingPreferences.bitrateKbps
+        // The audio device this side plays on, or empty for the default one, and the speakers of
+        // it (see SplitSetup.getAudioDevices() and getAudioOutputs())
+        property string audioDevice: ""
+        property string audioOutput: "all"
 
         // The game the host starts in place of the app, as a map with its plugin, id, name and
         // library, or null for none
@@ -567,11 +584,15 @@ Flickable {
             }
             codecName = codec
             bitrateKbps = saved.bitrate || StreamingPreferences.bitrateKbps
+            audioDevice = saved.audioDevice || ""
+            audioOutput = saved.audioOutput || "all"
             hostGame = savedHostGame(saved)
             matchSettings = side === 1 && (saved.match === undefined || saved.match)
 
             fillHeights()
             fillFrameRates()
+            fillAudioDevices()
+            fillAudioOutputs()
             codecComboBox.select()
             bitrateSlider.value = bitrateKbps
             if (following) {
@@ -705,6 +726,34 @@ Flickable {
             heightComboBox.currentIndex = selected
             streamHeight = selected >= 0 ? heightModel.get(selected).value : 0
             heightComboBox.recalculateWidth()
+        }
+
+        function fillAudioDevices()
+        {
+            if (!audioDeviceComboBox.popup.visible) {
+                fillAudioList(audioDeviceComboBox, audioDeviceModel, SplitSetup.getAudioDevices(audioDevice), audioDevice)
+            }
+        }
+
+        function fillAudioOutputs()
+        {
+            if (!audioComboBox.popup.visible) {
+                fillAudioList(audioComboBox, audioModel, SplitSetup.getAudioOutputs(audioDevice, audioOutput), audioOutput)
+            }
+        }
+
+        function fillAudioList(comboBox, model, items, value)
+        {
+            var selected = 0
+            model.clear()
+            for (var i = 0; i < items.length; i++) {
+                model.append(items[i])
+                if (items[i].value === value) {
+                    selected = i
+                }
+            }
+            comboBox.currentIndex = selected
+            comboBox.recalculateWidth()
         }
 
         function fillFrameRates()
@@ -1061,6 +1110,53 @@ Flickable {
             }
 
             Label {
+                visible: !panel.local
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Audio device")
+            }
+            AutoResizingComboBox {
+                id: audioDeviceComboBox
+                visible: !panel.local
+                model: ListModel { id: audioDeviceModel }
+                textRole: "text"
+                maximumWidth: panel.width * 0.6
+                onActivated: {
+                    var device = audioDeviceModel.get(currentIndex).value
+                    if (device !== panel.audioDevice) {
+                        panel.audioDevice = device
+                        // The speakers were the other device's
+                        panel.audioOutput = "all"
+                        // Only this list: the device's own is still closing
+                        panel.fillAudioOutputs()
+                    }
+                }
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 10000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Where this side's sound goes, such as headphones for one side. While the device isn't connected, the default one is used.")
+            }
+
+            Label {
+                visible: !panel.local
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Speakers")
+            }
+            AutoResizingComboBox {
+                id: audioComboBox
+                visible: !panel.local
+                model: ListModel { id: audioModel }
+                textRole: "text"
+                maximumWidth: panel.width * 0.6
+                onActivated: panel.audioOutput = audioModel.get(currentIndex).value
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 10000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("The speakers this side plays on. Anything but all of them gets the whole mix, left and right together. The volume is in the stream's menu.")
+            }
+
+            Label {
                 id: launchArgsLabel
                 visible: gameArgsField.visible
                 Layout.preferredWidth: panel.labelWidth
@@ -1387,7 +1483,7 @@ Flickable {
             wrapMode: Text.Wrap
             font.pointSize: 9
             opacity: 0.8
-            text: qsTr("Everything else, such as audio, input and matching the display's exact refresh rate, comes from the settings. The gamepads are chosen once it starts.")
+            text: qsTr("Everything else, such as surround sound, input and matching the display's exact refresh rate, comes from the settings. The gamepads are chosen once it starts.")
         }
     }
 }

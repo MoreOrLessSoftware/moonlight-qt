@@ -47,6 +47,12 @@ static const int k_JitterTolerancePercentiles[] = { 90, 97, 99 };
 // Screen Split's choices: this side's share of the display, in percent
 static const int k_ScreenSplitShares[] = { 30, 40, 50, 60, 70 };
 
+// The volume slider's step in percent, how long left or right is held before it goes on by
+// itself, and how often it steps then
+#define VOLUME_STEP 5
+#define VOLUME_REPEAT_DELAY_MS 400
+#define VOLUME_REPEAT_MS 70
+
 void Session::openOverlayMenu(int slot)
 {
     if (m_OverlayMenu.isOpen()) {
@@ -61,6 +67,7 @@ void Session::openOverlayMenu(int slot)
     }
 
     m_OverlayMenuSlot = slot;
+    m_VolumeDirection = 0;
     m_InputHandler->notifyOverlayMenuOpened();
 
     // The host's gamepads work the menu too while it's open, rather than the game
@@ -71,6 +78,7 @@ void Session::openOverlayMenu(int slot)
 
     // The pointer is shown for clicking the menu's buttons, and captured again as it closes
     m_OverlayMenuPressedButton = false;
+    m_OverlayMenuDraggingSlider = false;
     m_OverlayMenuReleasedMouse = m_InputHandler->isCaptureActive();
     if (m_OverlayMenuReleasedMouse) {
         m_InputHandler->setCaptureActive(false);
@@ -84,7 +92,19 @@ void Session::handleOverlayMenuMouseButton(int x, int y, int button, bool presse
     }
 
     if (button == SDL_BUTTON_LEFT) {
+        // The slider follows the mouse from the press, until it's released anywhere
+        if (!pressed && m_OverlayMenuDraggingSlider) {
+            m_OverlayMenuDraggingSlider = false;
+            return;
+        }
+
         bool onButton = m_OverlayMenu.selectAt(x, y);
+        if (pressed && onButton && m_OverlayMenu.isOnSlider()) {
+            m_OverlayMenuDraggingSlider = true;
+            m_VolumeDirection = 0;
+            setVolumeFromMenu(m_OverlayMenu.sliderValueAt(x));
+            return;
+        }
 
         // Acting on the release, as Moonlight captures the mouse on a release, so the host
         // doesn't get a release without a press once the mouse is captured again
@@ -107,7 +127,14 @@ void Session::handleOverlayMenuMouseButton(int x, int y, int button, bool presse
 
 void Session::handleOverlayMenuMouseMotion(int x, int y)
 {
-    if (m_OverlayMenu.isOpen()) {
+    if (!m_OverlayMenu.isOpen()) {
+        return;
+    }
+
+    if (m_OverlayMenuDraggingSlider) {
+        setVolumeFromMenu(m_OverlayMenu.sliderValueAt(x));
+    }
+    else {
         m_OverlayMenu.selectAt(x, y);
     }
 }
@@ -147,10 +174,20 @@ void Session::handleOverlayMenuInput(int buttons, int slot)
             m_OverlayMenu.navigate(OverlayMenu::DirectionDown);
             break;
         case LEFT_FLAG:
-            m_OverlayMenu.navigate(OverlayMenu::DirectionLeft);
+            if (m_OverlayMenu.isOnSlider()) {
+                stepVolume(LEFT_FLAG);
+            }
+            else {
+                m_OverlayMenu.navigate(OverlayMenu::DirectionLeft);
+            }
             break;
         case RIGHT_FLAG:
-            m_OverlayMenu.navigate(OverlayMenu::DirectionRight);
+            if (m_OverlayMenu.isOnSlider()) {
+                stepVolume(RIGHT_FLAG);
+            }
+            else {
+                m_OverlayMenu.navigate(OverlayMenu::DirectionRight);
+            }
             break;
 
         case A_FLAG:
@@ -311,6 +348,15 @@ void Session::activateOverlayMenuAction(int action)
         break;
     }
 
+    case OverlayMenu::ActionVolume:
+        m_OverlayMenu.showSlider(action, SplitScreen::volume());
+        break;
+
+    case OverlayMenu::ActionSlider:
+        // It's already set, so this is done with it
+        m_OverlayMenu.showMainButtons();
+        break;
+
     case OverlayMenu::ActionDisconnectPage:
         m_OverlayMenu.showDisconnectPage();
         break;
@@ -411,6 +457,58 @@ void Session::activateOverlayMenuAction(int action)
         }
         break;
     }
+}
+
+void Session::setVolumeFromMenu(int percent)
+{
+    if (percent < 0 || percent == SplitScreen::volume()) {
+        return;
+    }
+
+    // The audio thread takes it with its next packet
+    SplitScreen::changeVolume(percent);
+    m_OverlayMenu.setSliderValue(SplitScreen::volume());
+}
+
+void Session::stepVolume(int direction)
+{
+    // To the next multiple of the step, as the mouse can leave it between two
+    int volume = SplitScreen::volume();
+    setVolumeFromMenu(direction == RIGHT_FLAG ? qMin(100, (volume / VOLUME_STEP + 1) * VOLUME_STEP) :
+                                                qMax(0, (volume - 1) / VOLUME_STEP * VOLUME_STEP));
+
+    m_VolumeDirection = direction;
+    m_VolumeHold++;
+    scheduleVolumeRepeat(VOLUME_REPEAT_DELAY_MS);
+}
+
+void Session::scheduleVolumeRepeat(int delayMs)
+{
+    SDL_AddTimer(delayMs, [](Uint32, void* param) -> Uint32 {
+        SDL_Event event = {};
+        event.type = SDL_USEREVENT;
+        event.user.code = SDL_CODE_OVERLAY_MENU_VOLUME_REPEAT;
+        event.user.data1 = param;
+        SDL_PushEvent(&event);
+        return 0;
+    }, (void*)(intptr_t)m_VolumeHold);
+}
+
+void Session::handleVolumeRepeat(const SDL_UserEvent& event)
+{
+    // Only for the last press, while it's still held on this PC or a gamepad on the host
+    if ((int)(intptr_t)event.data1 != m_VolumeHold || m_VolumeDirection == 0 || !m_OverlayMenu.isOnSlider()) {
+        return;
+    }
+    if (!((m_RemoteMenuButtons | m_RemoteMenuStickDirection) & m_VolumeDirection) &&
+            !m_InputHandler->isOverlayMenuDirectionHeld(m_VolumeDirection)) {
+        m_VolumeDirection = 0;
+        return;
+    }
+
+    int volume = SplitScreen::volume();
+    setVolumeFromMenu(qBound(0, volume + (m_VolumeDirection == RIGHT_FLAG ? VOLUME_STEP : -VOLUME_STEP), 100));
+    scheduleVolumeRepeat(VOLUME_REPEAT_MS);
 }
 
 void Session::finishOverlayMenuCommand(const SDL_UserEvent& event)

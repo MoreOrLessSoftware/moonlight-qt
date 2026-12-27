@@ -86,6 +86,8 @@ private:
     void sendGamepads(int side);
     void loadSides();
     void saveSides();
+    void loadVolume(int side);
+    void saveVolume(int side);
 
     struct Stream {
         bool local = false;         // a game on this PC, not a stream
@@ -104,6 +106,9 @@ private:
         int height = 0;             // the stream height asked for (--height1/2), or 0 for its window's
         bool supersampled = false;  // that height is above its window's at the even split
         int bitrateKbps = 0;        // its own (--bitrate1/2), or 0 for the one for both
+        QString audioDevice;        // the audio device it plays on, or empty for the default one
+        QString audioOutput;        // the speakers it plays on (see AudioOutput::names())
+        int volume = 100;           // in percent, as last set in its menu
         QStringList gamepads;
         QProcess* process = nullptr;
         QLocalSocket* socket = nullptr;

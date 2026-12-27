@@ -1,4 +1,5 @@
 #include "commandlineparser.h"
+#include "streaming/audio/audiooutput.h"
 
 #include <QCommandLineParser>
 #include <QJsonDocument>
@@ -397,6 +398,9 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
     parser.addHiddenValueOption("split-side");
     parser.addHiddenValueOption("split-pipe");
     parser.addHiddenValueOption("split-gamepads");
+    parser.addHiddenValueOption("split-audio-device");
+    parser.addHiddenValueOption("split-audio-output");
+    parser.addHiddenValueOption("split-volume");
 
     if (!parser.parse(args)) {
         parser.showError(parser.errorText());
@@ -459,6 +463,11 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
         m_SplitSide = parser.value("split-side").toInt();
         m_SplitPipe = parser.value("split-pipe");
         m_SplitGamepads = parser.value("split-gamepads");
+        m_AudioDevice = parser.value("split-audio-device");
+        m_AudioOutput = parser.value("split-audio-output");
+        if (parser.isSet("split-volume")) {
+            m_AudioVolume = parser.getIntOption("split-volume");
+        }
     }
 }
 
@@ -764,6 +773,21 @@ bool StreamCommandLineParser::getSplit(QRect* rect, int* side, QString* pipe, QS
     return !m_SplitRect.isEmpty();
 }
 
+QString StreamCommandLineParser::getAudioDevice() const
+{
+    return m_AudioDevice;
+}
+
+QString StreamCommandLineParser::getAudioOutput() const
+{
+    return m_AudioOutput;
+}
+
+int StreamCommandLineParser::getAudioVolume() const
+{
+    return m_AudioVolume;
+}
+
 QString StreamCommandLineParser::getHost() const
 {
     return m_Host;
@@ -809,6 +833,8 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     static const QStringList k_SplitOptions = { "layout", "gamepads1", "gamepads2", "launch-arg1", "launch-arg2",
                                                 "skip-gamepad-selector", "height1", "height2", "fps1", "fps2",
                                                 "video-codec1", "video-codec2", "bitrate1", "bitrate2",
+                                                "audio-output1", "audio-output2",
+                                                "audio-device1", "audio-device2",
                                                 "local-args", "restart-steam" };
     parser.addChoiceOption("layout", "the split: vertical (side by side) or horizontal (one above the other)",
                            { "vertical", "horizontal" });
@@ -842,6 +868,14 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
         parser.addValueOption(QCommandLineOption(QString("bitrate%1").arg(side),
                                                  QString("As --bitrate, for the %1 host only.").arg(which),
                                                  "bitrate"));
+        parser.addValueOption(QCommandLineOption(QString("audio-device%1").arg(side),
+                                                 QString("The audio device the %1 host plays on, by its name in Windows. "
+                                                         "The default one otherwise, and while it isn't connected.").arg(which),
+                                                 "device"));
+        parser.addValueOption(QCommandLineOption(QString("audio-output%1").arg(side),
+                                                 QString("The speakers the %1 host plays on, with everything mixed into them: %2.")
+                                                     .arg(which, AudioOutput::names().join('/')),
+                                                 "speakers"));
     }
 
     if (!parser.parse(args)) {
@@ -909,6 +943,13 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
             m_Bitrates[side] = parser.getIntOption("bitrate" + suffix);
             if (m_Bitrates[side] <= 0) {
                 parser.showError(QString("Invalid bitrate%1 value: %2").arg(suffix).arg(m_Bitrates[side]));
+            }
+        }
+        m_AudioDevices[side] = parser.value("audio-device" + suffix);
+        if (parser.isSet("audio-output" + suffix)) {
+            m_AudioOutputs[side] = parser.value("audio-output" + suffix).toLower();
+            if (!AudioOutput::names().contains(m_AudioOutputs[side])) {
+                parser.showError(QString("Invalid audio-output%1 choice: %2").arg(suffix, m_AudioOutputs[side]));
             }
         }
     }
@@ -1030,6 +1071,16 @@ int SplitCommandLineParser::getHeight(int side) const
 int SplitCommandLineParser::getBitrate(int side) const
 {
     return m_Bitrates[side];
+}
+
+QString SplitCommandLineParser::getAudioDevice(int side) const
+{
+    return m_AudioDevices[side];
+}
+
+QString SplitCommandLineParser::getAudioOutput(int side) const
+{
+    return m_AudioOutputs[side];
 }
 
 ListCommandLineParser::ListCommandLineParser()

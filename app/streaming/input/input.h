@@ -232,6 +232,10 @@ public:
     // goes to it rather than the host.
     void notifyOverlayMenuOpened();
     void notifyOverlayMenuClosed();
+
+    // Whether a direction (like LEFT_FLAG) is held on any gamepad or the keyboard, for
+    // repeating it while the menu is open
+    bool isOverlayMenuDirectionHeld(int direction);
     // A gamepad slot, or -1 for the first gamepad there is
     void toggleMouseEmulation(int slot);
     void sendGuideButton(int slot);

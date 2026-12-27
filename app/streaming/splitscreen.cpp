@@ -5,6 +5,8 @@
 #include <QMutex>
 #include <QMutexLocker>
 
+#include <atomic>
+
 #ifdef Q_OS_WIN32
 #include <Windows.h>
 #include <cfgmgr32.h>
@@ -23,6 +25,10 @@ int s_Side = 0;
 QString s_PipeName;
 QStringList s_Gamepads;
 int s_Share = 50;
+QString s_AudioDevice;
+QString s_AudioOutput;
+std::atomic<int> s_Volume { 100 };     // read for every audio packet
+void (*s_VolumeChangeHandler)(int) = nullptr;
 void (*s_ChooserRequestHandler)() = nullptr;
 void (*s_SplitRequestHandler)(int) = nullptr;
 }
@@ -106,6 +112,48 @@ void setShare(int percent)
 {
     QMutexLocker lock(&s_Lock);
     s_Share = percent;
+}
+
+QString audioDevice()
+{
+    QMutexLocker lock(&s_Lock);
+    return s_AudioDevice;
+}
+
+QString audioOutput()
+{
+    QMutexLocker lock(&s_Lock);
+    return s_AudioOutput;
+}
+
+void setAudioOutput(const QString& device, const QString& output)
+{
+    QMutexLocker lock(&s_Lock);
+    s_AudioDevice = device;
+    s_AudioOutput = output;
+}
+
+int volume()
+{
+    return s_Volume;
+}
+
+void setVolume(int percent)
+{
+    s_Volume = qBound(0, percent, 100);
+}
+
+void setVolumeChangeHandler(void (*handler)(int percent))
+{
+    s_VolumeChangeHandler = handler;
+}
+
+void changeVolume(int percent)
+{
+    setVolume(percent);
+    if (s_VolumeChangeHandler != nullptr) {
+        s_VolumeChangeHandler(volume());
+    }
 }
 
 int side()

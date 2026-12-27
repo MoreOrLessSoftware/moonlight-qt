@@ -46,6 +46,8 @@ int StreamProcessController::run(QGuiApplication& app)
     QString splitPipe, splitGamepads;
     if (streamParser.getSplit(&splitRect, &splitSide, &splitPipe, &splitGamepads)) {
         SplitScreen::setChild(splitRect, splitSide, splitPipe, SplitScreen::parseGamepadList(splitGamepads));
+        SplitScreen::setAudioOutput(streamParser.getAudioDevice(), streamParser.getAudioOutput());
+        SplitScreen::setVolume(streamParser.getAudioVolume());
         SplitScreen::prepareSdlJoysticks();
         qInfo() << "Streaming split-screen side" << splitSide << "at" << splitRect
                 << "with gamepads" << SplitScreen::gamepads();
@@ -382,6 +384,17 @@ void StreamProcessController::connectToSplitScreen()
 
     SplitScreen::setChooserRequestHandler(&StreamProcessController::requestSplitScreenChooser);
     SplitScreen::setSplitRequestHandler(&StreamProcessController::requestSplitScreenSplit);
+    SplitScreen::setVolumeChangeHandler(&StreamProcessController::sendSplitScreenVolume);
+}
+
+void StreamProcessController::sendSplitScreenVolume(int percent)
+{
+    if (s_Instance == nullptr || s_Instance->m_SplitSocket == nullptr ||
+            s_Instance->m_SplitSocket->state() != QLocalSocket::ConnectedState) {
+        return;
+    }
+
+    SplitScreenController::sendMessage(s_Instance->m_SplitSocket, QJsonObject { { "volume", percent } });
 }
 
 void StreamProcessController::requestSplitScreenSplit(int percent)

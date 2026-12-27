@@ -42,6 +42,10 @@ public:
         ActionDisconnectPage,
         // The split screen's divider: options for this side's share of the display
         ActionScreenSplit,
+        // This side of a split screen's volume: opens a page with a slider
+        ActionVolume,
+        // The slider on its page
+        ActionSlider,
         // Custom command n is ActionCustomBase + n
         ActionCustomBase = 100,
         // Option n of the options showing is ActionOptionBase + n
@@ -97,6 +101,10 @@ public:
     // effect the next time the menu opens.
     void setShowScreenSplit(bool show);
 
+    // Whether the Volume button is shown (only on a side of a split screen). Takes effect the
+    // next time the menu opens.
+    void setShowVolume(bool show);
+
     // Whether ending the stream quits the app on the host anyway (the quit app after the
     // stream setting, or --quit-after). Quit Session then takes Disconnect's place: it's the
     // main button, and the last on the page it opens, where the selection starts. Takes effect
@@ -130,6 +138,19 @@ public:
     // ActionOptionBase plus its index, and Back returns to the main buttons.
     void showOptions(int action, const QStringList& labels, int checked);
     void showMainButtons();
+
+    // Shows a slider in place of the main buttons, for the main button with the given action,
+    // at a value in percent. Back returns to the main buttons. While it's selected (see
+    // isOnSlider()), left and right are for changing its value, and up and down go between it
+    // and Back.
+    void showSlider(int action, int percent);
+    void setSliderValue(int percent);
+    int getSliderValue() const { return m_SliderValue; }
+    bool isOnSlider() const { return m_SliderAction != ActionNone && selectedAction() == ActionSlider; }
+    // The value at a point in the window, as far as the slider's ends however far the point is
+    // beyond them, or -1 with no slider drawn
+    int sliderValueAt(int x) const;
+
     // The main button whose options are showing, or ActionNone
     int getOptionsAction() const { return m_OptionsAction; }
 
@@ -144,9 +165,12 @@ public:
     // Back returns to the main buttons.
     void showDisconnectPage();
 
-    // Whether the main buttons are showing (not options, a group's commands or the disconnect
-    // page)
-    bool isOnMainButtons() const { return m_OptionsAction == ActionNone && m_Group < 0 && !m_DisconnectPage; }
+    // Whether the main buttons are showing (not options, a slider, a group's commands or the
+    // disconnect page)
+    bool isOnMainButtons() const
+    {
+        return m_OptionsAction == ActionNone && m_SliderAction == ActionNone && m_Group < 0 && !m_DisconnectPage;
+    }
 
     // Shows a short message in place of a button's label, as for a command that failed, until
     // it's cleared (with an empty message) or the selection moves
@@ -184,6 +208,9 @@ private:
     void setColumnIndex(int index);
     void setRowIndex(int index);
     void draw();
+    void drawSlider(QPainter& painter, const QRectF& contentRect, const QColor& color, qreal scale);
+    // From window coordinates to the pixels the menu is drawn in, or false without a window
+    bool toPixels(int x, int y, QPointF* point) const;
     void drawButton(QPainter& painter, const QRectF& rect, const Item& item, bool selected,
                     qreal scale, qreal verticalPadding);
 
@@ -195,6 +222,7 @@ private:
     bool m_ShowJitterTolerance;
     bool m_ShowLateFrames;
     bool m_ShowScreenSplit;
+    bool m_ShowVolume;
     bool m_QuitIsDefault;
     bool m_ShowGamepadButtons;
     // Quit Session and Disconnect are showing in place of the main buttons. Quitting closes the
@@ -204,6 +232,12 @@ private:
     int m_OptionsAction;
     QStringList m_OptionLabels;
     int m_OptionChecked;
+
+    int m_SliderAction;
+    int m_SliderValue;
+    // Where the slider's track was last drawn, in the window's pixels
+    qreal m_SliderLeft;
+    qreal m_SliderRight;
 
     QVector<QPair<QString, QString>> m_CustomCommands;
     QVector<QPair<QString, QString>> m_HostCommands;

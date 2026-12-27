@@ -49,6 +49,19 @@ namespace SplitScreen
     int share();
     void setShare(int percent);
 
+    // The audio device we play on (one of AudioOutput::devices(), or empty for the default one),
+    // the speakers of it (one of AudioOutput::names()), and our volume in percent.
+    // Set from the command line before the stream starts, and the volume by the stream menu too.
+    QString audioDevice();
+    QString audioOutput();
+    void setAudioOutput(const QString& device, const QString& output);
+    int volume();
+    void setVolume(int percent);
+
+    // Tells the coordinator our new volume, for when it starts our side again
+    void setVolumeChangeHandler(void (*handler)(int percent));
+    void changeVolume(int percent);
+
     // 0 for the left (or top) side, 1 for the right (or bottom)
     int side();
 
