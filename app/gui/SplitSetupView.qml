@@ -310,6 +310,132 @@ Flickable {
         return false
     }
 
+    // The page's two columns: the sides, and under them the settings for both beside Start
+    readonly property var columnPairs: [[side0, side1], [bothSidesColumn, startColumn]]
+
+    // The last move between the columns, to go back to the same control
+    property Item switchedFrom: null
+    property Item switchedTo: null
+
+    // Which column an item is in, as [pair, 0 or 1], or null
+    function columnOf(item)
+    {
+        for (; item; item = item.parent) {
+            for (var i = 0; i < columnPairs.length; i++) {
+                var index = columnPairs[i].indexOf(item)
+                if (index >= 0) {
+                    return [i, index]
+                }
+            }
+        }
+        return null
+    }
+
+    // Moves the focus to the control across from it in the other column
+    function moveToColumn(right)
+    {
+        var item = Window.activeFocusItem
+        var from = columnOf(item)
+        if (!from || from[1] === (right ? 1 : 0)) {
+            return
+        }
+
+        var y = item.mapToItem(contentItem, 0, item.height / 2).y
+        var best = null
+        var bestDistance = 0
+        // Bounded in case the focus chain never comes back to it
+        for (var next = item.nextItemInFocusChain(true), i = 0;
+             next && next !== item && i < 1000;
+             next = next.nextItemInFocusChain(true), i++) {
+            var column = columnOf(next)
+            if (!column || column[0] !== from[0] || column[1] === from[1]) {
+                continue
+            }
+            if (item === switchedTo && next === switchedFrom) {
+                best = next
+                break
+            }
+            // Among a row of PCs, the chosen one
+            var distance = Math.abs(next.mapToItem(contentItem, 0, next.height / 2).y - y)
+            if (!best || distance < bestDistance - 1 ||
+                    (distance < bestDistance + 1 && next.highlighted === true && best.highlighted !== true)) {
+                best = next
+                bestDistance = distance
+            }
+        }
+
+        if (best) {
+            best.forceActiveFocus(Qt.TabFocus)
+            switchedFrom = item
+            switchedTo = best
+        }
+    }
+
+    // For the controls that don't use left and right themselves
+    Keys.onLeftPressed: moveToColumn(false)
+    Keys.onRightPressed: moveToColumn(true)
+
+    // As the settings page's bitrate slider: with a gamepad, left and right only move it while A
+    // (a step) or X (a bigger one) is held. Otherwise they move between the columns, as
+    // elsewhere on the page. The keyboard's arrow keys move it as usual.
+    component GamepadSlider: Slider {
+        property real coarseStep: stepSize
+        property bool gamepadAdjustHeld: false
+        property bool gamepadCoarseHeld: false
+
+        onActiveFocusChanged: {
+            if (!activeFocus) {
+                gamepadAdjustHeld = false
+                gamepadCoarseHeld = false
+            }
+        }
+
+        // An event that isn't accepted goes on to the Slider's own handling
+        Keys.onPressed: function(event) {
+            if (!SdlGamepadKeyNavigation.isSendingKey()) {
+                event.accepted = false
+                return
+            }
+
+            event.accepted = true
+            switch (event.key) {
+            case Qt.Key_Space:
+                // A
+                gamepadAdjustHeld = true
+                break
+            case Qt.Key_Menu:
+                // X
+                gamepadCoarseHeld = true
+                break
+            case Qt.Key_Left:
+            case Qt.Key_Right:
+                var forward = event.key === Qt.Key_Right
+                if (gamepadAdjustHeld || gamepadCoarseHeld) {
+                    var step = gamepadCoarseHeld ? coarseStep : stepSize
+                    value = Math.min(Math.max(value + (forward ? step : -step), from), to)
+                    moved()
+                }
+                else {
+                    splitPage.moveToColumn(forward)
+                }
+                break
+            default:
+                event.accepted = false
+                break
+            }
+        }
+
+        Keys.onReleased: function(event) {
+            if (event.key === Qt.Key_Space) {
+                gamepadAdjustHeld = false
+            }
+            else if (event.key === Qt.Key_Menu) {
+                gamepadCoarseHeld = false
+            }
+            event.accepted = false
+        }
+    }
+
     // Keeps the control with the focus in view
     Connections {
         target: splitPage.Window
@@ -1094,8 +1220,9 @@ Flickable {
                     }
                     RowLayout {
                         spacing: 5
-                        Slider {
+                        GamepadSlider {
                             id: bitrateSlider
+                            coarseStep: 50000
                             enabled: !panel.following
                             from: 0
                             to: panel.codecName === "PyroWave" ? 2000000 : 1000000
@@ -1185,6 +1312,16 @@ Flickable {
             }
             TextField {
                 id: gameArgsField
+
+                // A gamepad has no use for the cursor, so it moves on from here too
+                Keys.onPressed: function(event) {
+                    event.accepted = SdlGamepadKeyNavigation.isSendingKey() &&
+                            (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+                    if (event.accepted) {
+                        splitPage.moveToColumn(event.key === Qt.Key_Right)
+                    }
+                }
+
                 visible: panel.local && panel.game !== null && panel.game.takesArguments
                 Layout.fillWidth: true
                 placeholderText: qsTr("Optional")
@@ -1310,6 +1447,7 @@ Flickable {
 
             // As wide as the first side, so Start lines up with the second
             ColumnLayout {
+                id: bothSidesColumn
                 Layout.preferredWidth: side0.width
                 Layout.maximumWidth: side0.width
                 Layout.alignment: Qt.AlignTop
@@ -1361,8 +1499,9 @@ Flickable {
                             ToolTip.text: splitPage.anyLocal ? qsTr("The rate this client's network takes video in.") :
                                                                 qsTr("The rate this client's network takes video in, for both hosts together: each sends at half of it.")
                         }
-                        Slider {
+                        GamepadSlider {
                             id: sendRateSlider
+                            coarseStep: 250
                             visible: sendRateComboBox.currentIndex === 1
                             from: 100
                             to: 2500
@@ -1394,8 +1533,9 @@ Flickable {
                                 recalculateWidth()
                             }
                         }
-                        Slider {
+                        GamepadSlider {
                             id: fecSlider
+                            coarseStep: 5
                             visible: fecComboBox.currentIndex === 2
                             from: 1
                             to: 50
@@ -1414,6 +1554,7 @@ Flickable {
             // From the top, level with the first row of the settings, so showing the command
             // line under it doesn't move Start
             ColumnLayout {
+                id: startColumn
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
                 Layout.topMargin: bothSidesTitle.height + 20
