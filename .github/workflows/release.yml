@@ -18,7 +18,8 @@ concurrency:
 env:
   TAG: ${{ github.ref_name }}
   ASSET_VERSION: mlsoft-${{ github.ref_name }}
-  QMAKE_EXTRA_ARGS: CONFIG+=disable-update-check
+  # Moonlight finds its updates in the repository it was released from, by the file names below
+  QMAKE_EXTRA_ARGS: UPDATE_URL=https://api.github.com/repos/${{ github.repository }}/releases/latest
 
 jobs:
   build-windows:
@@ -291,8 +292,8 @@ jobs:
           mkdir -p build/release
           mv "build/installer-release/Moonlight-${CI_VERSION}-x86_64.AppImage" "build/release/${NAME}.AppImage"
           cd build/release
+          # The zip keeps the file executable. The AppImage itself is what updates download.
           zip -9 "${NAME}.zip" "${NAME}.AppImage"
-          rm "${NAME}.AppImage"
 
       - name: Upload Package
         uses: actions/upload-artifact@v6

@@ -86,6 +86,14 @@ public:
     };
     Q_ENUM(UIDisplayMode)
 
+    enum UpdateCheckInterval
+    {
+        UCI_OFF,
+        UCI_DAILY,
+        UCI_WEEKLY,
+    };
+    Q_ENUM(UpdateCheckInterval)
+
     // New entries must go at the end of the enum
     // to avoid renumbering existing entries (which
     // would affect existing user preferences).
@@ -209,6 +217,7 @@ public:
     Q_PROPERTY(bool detectNetworkBlocking MEMBER detectNetworkBlocking NOTIFY detectNetworkBlockingChanged)
     Q_PROPERTY(bool sessionTracing MEMBER sessionTracing NOTIFY sessionTracingChanged)
     Q_PROPERTY(bool openLastPc MEMBER openLastPc NOTIFY openLastPcChanged)
+    Q_PROPERTY(UpdateCheckInterval updateCheckInterval MEMBER updateCheckInterval NOTIFY updateCheckIntervalChanged)
     Q_PROPERTY(QStringList customResolutions MEMBER customResolutions NOTIFY customResolutionsChanged)
     Q_PROPERTY(QStringList customFrameRates MEMBER customFrameRates NOTIFY customFrameRatesChanged)
     Q_PROPERTY(PerfOverlayMode perfOverlayMode MEMBER perfOverlayMode NOTIFY perfOverlayModeChanged)
@@ -304,6 +313,8 @@ public:
     bool sessionTracing;
     // Open the app list of the PC last used when the app starts
     bool openLastPc;
+    // How often to look for a new release (see AutoUpdateChecker)
+    UpdateCheckInterval updateCheckInterval;
     // Custom resolutions ("WIDTHxHEIGHT") and frame rates entered in the settings,
     // which they keep listing until they're cleared
     QStringList customResolutions;
@@ -378,6 +389,7 @@ signals:
     void detectNetworkBlockingChanged();
     void sessionTracingChanged();
     void openLastPcChanged();
+    void updateCheckIntervalChanged();
     void customResolutionsChanged();
     void customFrameRatesChanged();
     void perfOverlayModeChanged();

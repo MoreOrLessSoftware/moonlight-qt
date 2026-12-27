@@ -57,6 +57,7 @@
 #define SER_DETECTNETBLOCKING "detectnetblocking"
 #define SER_SESSIONTRACING "sessiontracing"
 #define SER_OPENLASTPC "openlastpc"
+#define SER_UPDATECHECKINTERVAL "updatecheckinterval"
 #define SER_CUSTOMRESOLUTIONS "customresolutions"
 #define SER_CUSTOMFRAMERATES "customframerates"
 #define SER_SHOWPERFOVERLAY "showperfoverlay"
@@ -189,6 +190,8 @@ void StreamingPreferences::reload()
     detectNetworkBlocking = settings.value(SER_DETECTNETBLOCKING, true).toBool();
     sessionTracing = settings.value(SER_SESSIONTRACING, false).toBool();
     openLastPc = settings.value(SER_OPENLASTPC, false).toBool();
+    updateCheckInterval = static_cast<UpdateCheckInterval>(settings.value(SER_UPDATECHECKINTERVAL,
+                                                           static_cast<int>(UpdateCheckInterval::UCI_OFF)).toInt());
     customResolutions = settings.value(SER_CUSTOMRESOLUTIONS).toStringList();
     customFrameRates = settings.value(SER_CUSTOMFRAMERATES).toStringList();
     // From the old on/off setting the first time, where on was the detailed layout
@@ -462,6 +465,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_DETECTNETBLOCKING, detectNetworkBlocking);
     settings.setValue(SER_SESSIONTRACING, sessionTracing);
     settings.setValue(SER_OPENLASTPC, openLastPc);
+    settings.setValue(SER_UPDATECHECKINTERVAL, static_cast<int>(updateCheckInterval));
     settings.setValue(SER_CUSTOMRESOLUTIONS, customResolutions);
     settings.setValue(SER_CUSTOMFRAMERATES, customFrameRates);
     settings.setValue(SER_PERFOVERLAYMODE, static_cast<int>(perfOverlayMode));

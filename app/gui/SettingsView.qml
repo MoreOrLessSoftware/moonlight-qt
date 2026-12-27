@@ -11,6 +11,7 @@ import StreamingPreferences 1.0
 import ComputerManager 1.0
 import SdlGamepadKeyNavigation 1.0
 import SystemProperties 1.0
+import AutoUpdateChecker 1.0
 import GamepadSettingsModel 1.0
 
 Item {
@@ -4527,6 +4528,104 @@ Item {
                             ToolTip.timeout: 8000
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Asks the host to trace each session, and sends it this PC's frame pacing trace and log once the stream ends, so they're kept with the host's own trace of the session. The pacing trace is recorded while frame pacing follows the host. Supported by Sunshine hosts that list Session Traces on their Troubleshooting page.")
+                        }
+                    }
+                }
+
+                GroupBox {
+                    id: updateSettingsGroupBox
+                    width: (parent.width - (parent.leftPadding + parent.rightPadding))
+                    padding: 12
+                    title: "<font color=\"skyblue\">" + qsTr("App Updates") + "</font>"
+                    font.pointSize: 12
+                    visible: AutoUpdateChecker.supported
+
+                    Column {
+                        anchors.fill: parent
+                        spacing: 5
+
+                        Label {
+                            width: parent.width
+                            text: qsTr("Automatically check for updates")
+                            font.pointSize: 12
+                            wrapMode: Text.Wrap
+                        }
+
+                        AutoResizingComboBox {
+                            function reinitialize() {
+                                model = [
+                                    { text: qsTr("Off"), val: StreamingPreferences.UCI_OFF },
+                                    { text: qsTr("Daily"), val: StreamingPreferences.UCI_DAILY },
+                                    { text: qsTr("Weekly"), val: StreamingPreferences.UCI_WEEKLY },
+                                ]
+                                currentIndex = Math.max(0, model.findIndex(function(item) {
+                                    return item.val === StreamingPreferences.updateCheckInterval
+                                }))
+                                recalculateWidth()
+                            }
+
+                            Component.onCompleted: {
+                                reinitialize()
+                                languageChanged.connect(reinitialize)
+                            }
+
+                            id: updateCheckComboBox
+                            hoverEnabled: true
+                            textRole: "text"
+                            onActivated: {
+                                StreamingPreferences.updateCheckInterval = model[currentIndex].val
+                            }
+
+                            ToolTip.delay: 1000
+                            ToolTip.timeout: 5000
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Looks for a new release while Moonlight is open, and shows an update button at the top when there is one. Nothing is installed until you choose to.")
+                        }
+
+                        Button {
+                            id: checkForUpdatesButton
+                            enabled: AutoUpdateChecker.state < AutoUpdateChecker.StateDownloading
+                            text: qsTr("Check Now")
+                            // Stays enabled while it checks, to keep the focus
+                            onClicked: AutoUpdateChecker.checkNow()
+                        }
+
+                        Label {
+                            width: parent.width
+                            visible: text !== ""
+                            font.pointSize: 9
+                            wrapMode: Text.Wrap
+                            text: {
+                                switch (AutoUpdateChecker.state) {
+                                case AutoUpdateChecker.StateChecking:
+                                    return qsTr("Checking for updates…")
+                                case AutoUpdateChecker.StateUpToDate:
+                                    return qsTr("You have the latest release, %1.").arg(AutoUpdateChecker.currentVersion)
+                                case AutoUpdateChecker.StateIdle:
+                                    return AutoUpdateChecker.errorText
+                                default:
+                                    return AutoUpdateChecker.currentVersion !== "" ?
+                                                qsTr("Moonlight %1 is available.").arg(AutoUpdateChecker.latestVersion) :
+                                                qsTr("The latest release is Moonlight %1. This is a development build, which can be newer.").arg(AutoUpdateChecker.latestVersion)
+                                }
+                            }
+                        }
+
+                        Button {
+                            id: installUpdateButton
+                            visible: AutoUpdateChecker.state >= AutoUpdateChecker.StateAvailable &&
+                                     (AutoUpdateChecker.canInstall || SystemProperties.hasBrowser)
+                            enabled: AutoUpdateChecker.state === AutoUpdateChecker.StateAvailable
+                            text: AutoUpdateChecker.canInstall ? qsTr("Install %1…").arg(AutoUpdateChecker.latestVersion) :
+                                                                 qsTr("Open Download Page")
+                            onClicked: window.showUpdate()
+                        }
+
+                        Button {
+                            visible: installUpdateButton.visible && AutoUpdateChecker.canInstall &&
+                                     SystemProperties.hasBrowser && AutoUpdateChecker.releaseUrl !== ""
+                            text: qsTr("Release Notes")
+                            onClicked: Qt.openUrlExternally(AutoUpdateChecker.releaseUrl)
                         }
                     }
                 }

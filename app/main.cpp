@@ -308,5 +308,9 @@ static int runGui(QGuiApplication& app, GlobalCommandLineParser&,
 
 int main(int argc, char *argv[])
 {
-    return MoonlightApp::run(argc, argv, "Moonlight", runGui);
+    int err = MoonlightApp::run(argc, argv, "Moonlight", runGui);
+
+    // After everything is saved, since the new version reads it as it starts
+    AutoUpdateChecker::restartIfInstalled();
+    return err;
 }

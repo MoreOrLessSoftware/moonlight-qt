@@ -156,11 +156,20 @@ macx {
 
 
 
-# Skip the check for a newer upstream release, such as in a custom fork
+# Where releases to update to are looked for: GitHub's "latest release" API, or a file of your
+# own in its format (see AutoUpdateChecker). A fork's own builds should look at the fork, so
+# change it here or pass it to qmake, as release.yml does: qmake UPDATE_URL=https://...
+isEmpty(UPDATE_URL): UPDATE_URL = https://api.github.com/repos/MoreOrLessSoftware/moonlight-qt/releases/latest
+
+# Or build without updates, such as for a package manager
 disable-update-check {
     message(Update check disabled)
 
     DEFINES += DISABLE_UPDATE_CHECK
+} else {
+    message(Updates from $$UPDATE_URL)
+
+    DEFINES += UPDATE_URL_STR=\\\"$$UPDATE_URL\\\"
 }
 
 # Platform-specific renderers and decoders
@@ -468,8 +477,8 @@ DEFINES += VERSION_STR=\\\"$$cat($$PWD/version.txt)\\\"
 # Display version shown in the UI: the git tag if HEAD is exactly on one.
 # Otherwise it's left undefined and the branch and build date are used, as
 # <branch>-YYYY.MM.DD.hhmm (see systemproperties.cpp), or just the date when
-# HEAD is detached. This is separate from VERSION_STR, which the update checker
-# and Windows resources require to stay a plain numeric version.
+# HEAD is detached. This is separate from VERSION_STR, which Windows resources
+# require to stay a plain numeric version. The update checker goes by the tag too.
 GIT_TAG = $$system("git -C \"$$PWD\" describe --tags --exact-match 2>&1", lines, GIT_TAG_STATUS)
 equals(GIT_TAG_STATUS, 0):!isEmpty(GIT_TAG) {
     DEFINES += DISPLAY_VERSION_STR=\\\"$$first(GIT_TAG)\\\"

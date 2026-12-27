@@ -119,6 +119,20 @@ See instructions from the base repository: https://github.com/moonlight-stream/m
 
 [Download for Windows and Linux from releases](https://github.com/MoreOrLessSoftware/moonlight-qt/releases)
 
+## Updates
+
+Moonlight can look for a new release daily or weekly. That's off until you turn it on with **Automatically check for updates**, under **App Updates** in the settings. **Check Now** looks right away. The Windows zip and the AppImage can install a new release themselves: it's downloaded, checked against the SHA-256 that GitHub lists for it, and put in place of the old one, keeping your settings. Other installs open the release's page instead.
+
+### In Your Own Fork
+
+Releases built by [release.yml](.github/workflows/release.yml), which runs for `vX.X.X` tags, look for updates in the repository they were built in, so there's nothing to set. For other builds, change `UPDATE_URL` in [common.pri](app/common.pri) or pass it to qmake:
+
+```
+qmake moonlight-qt.pro UPDATE_URL=https://api.github.com/repos/<owner>/<repo>/releases/latest
+```
+
+It can be any HTTPS address that returns JSON in the format of [GitHub's latest release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release), with `tag_name`, `html_url`, and each file's `name`, `browser_download_url`, `size` and `digest` under `assets`. GitHub leaves out drafts and pre-releases. The files are found by name: `Moonlight-Windows-x64-*.zip` and `Moonlight-LinuxAppImage-*.AppImage`. Only builds made from a version tag know their version, so any other build checks only when asked to. `CONFIG+=disable-update-check` builds without updates.
+
 ## Credits
 
 This is a fork of [Moonlight PC](https://github.com/moonlight-stream/moonlight-qt), authored by [Cameron Gutman](https://github.com/cgutman) and others. PyroWave decoding uses [PyroWave](https://github.com/Themaister/pyrowave) by Hans-Kristian Arntzen.

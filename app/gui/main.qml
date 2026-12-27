@@ -472,37 +472,24 @@ ApplicationWindow {
             }
 
             NavigableToolButton {
-                property string browserUrl: ""
-
                 id: updateButton
 
                 iconSource: "qrc:/res/update.svg"
 
                 ToolTip.delay: 1000
                 ToolTip.timeout: 3000
-                ToolTip.visible: hovered || visible
+                ToolTip.visible: hovered || announced
+                ToolTip.text: qsTr("Update available for Moonlight: Version %1").arg(AutoUpdateChecker.latestVersion)
 
-                // Invisible until we get a callback notifying us that
-                // an update is available
-                visible: false
+                // A development build only finds one when asked to look, in the settings, and
+                // that says so there
+                visible: AutoUpdateChecker.currentVersion !== "" && AutoUpdateChecker.state >= AutoUpdateChecker.StateAvailable
 
-                onClicked: {
-                    if (SystemProperties.hasBrowser) {
-                        Qt.openUrlExternally(browserUrl);
-                    }
-                }
+                // Shows the tooltip once it appears, but not before that has its text
+                property bool announced: false
+                onVisibleChanged: Qt.callLater(function() { announced = visible })
 
-                function updateAvailable(version, url)
-                {
-                    ToolTip.text = qsTr("Update available for Moonlight: Version %1").arg(version)
-                    updateButton.browserUrl = url
-                    updateButton.visible = true
-                }
-
-                Component.onCompleted: {
-                    AutoUpdateChecker.onUpdateAvailable.connect(updateAvailable)
-                    AutoUpdateChecker.start()
-                }
+                onClicked: showUpdate()
 
                 Keys.onDownPressed: {
                     stackView.currentItem.forceActiveFocus(Qt.TabFocus)
@@ -622,6 +609,105 @@ ApplicationWindow {
             acceptedButtons: Qt.BackButton
             onClicked: goBackWithMouse()
         }
+    }
+
+    // Offers the release that was found, or shows its page if we can't install it
+    function showUpdate()
+    {
+        if (AutoUpdateChecker.canInstall) {
+            updateDialog.open()
+        }
+        else if (SystemProperties.hasBrowser && AutoUpdateChecker.releaseUrl !== "") {
+            Qt.openUrlExternally(AutoUpdateChecker.releaseUrl)
+        }
+    }
+
+    // Looks for updates once we're up, then now and then, as often as the settings say. Not
+    // while streaming, which hides the window.
+    Timer {
+        interval: 5000
+        running: runConfigChecks && AutoUpdateChecker.supported
+        repeat: true
+        onTriggered: {
+            interval = 15 * 60 * 1000
+            if (window.visible) {
+                AutoUpdateChecker.checkIfDue()
+            }
+        }
+    }
+
+    Connections {
+        target: AutoUpdateChecker
+        function onStateChanged() {
+            switch (AutoUpdateChecker.state) {
+            case AutoUpdateChecker.StateInstalled:
+                // It starts again as the new version
+                Qt.quit()
+                break
+            case AutoUpdateChecker.StateAvailable:
+                if (updateProgressDialog.visible) {
+                    updateProgressDialog.close()
+                    if (AutoUpdateChecker.errorText !== "") {
+                        updateErrorDialog.text = AutoUpdateChecker.errorText
+                        updateErrorDialog.open()
+                    }
+                }
+                break
+            }
+        }
+    }
+
+    NavigableMessageDialog {
+        id: updateDialog
+        standardButtons: Dialog.Yes | Dialog.No
+        text: (AutoUpdateChecker.currentVersion !== "" ?
+                   qsTr("Moonlight %1 is available. You have %2.").arg(AutoUpdateChecker.latestVersion).arg(AutoUpdateChecker.currentVersion) :
+                   qsTr("The latest release is Moonlight %1. This is a development build, which can be newer.").arg(AutoUpdateChecker.latestVersion)) +
+              "\n\n" + qsTr("Install it now? Moonlight restarts when it's done.")
+        onAccepted: {
+            updateProgressDialog.open()
+            AutoUpdateChecker.install()
+        }
+    }
+
+    NavigableDialog {
+        id: updateProgressDialog
+        closePolicy: Popup.NoAutoClose
+
+        onOpened: cancelUpdateButton.forceActiveFocus(Qt.TabFocus)
+
+        ColumnLayout {
+            spacing: 15
+
+            Label {
+                text: AutoUpdateChecker.state === AutoUpdateChecker.StateDownloading ?
+                          qsTr("Downloading Moonlight %1…").arg(AutoUpdateChecker.latestVersion) :
+                          qsTr("Installing Moonlight %1…").arg(AutoUpdateChecker.latestVersion)
+            }
+
+            ProgressBar {
+                Layout.preferredWidth: 350
+                value: AutoUpdateChecker.progress
+                indeterminate: AutoUpdateChecker.state === AutoUpdateChecker.StateInstalling
+            }
+
+            Button {
+                id: cancelUpdateButton
+                text: qsTr("Cancel")
+                flat: true
+                enabled: AutoUpdateChecker.state === AutoUpdateChecker.StateDownloading
+                Layout.alignment: Qt.AlignRight
+                onClicked: AutoUpdateChecker.cancelInstall()
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+                Keys.onEscapePressed: clicked()
+            }
+        }
+    }
+
+    NavigableMessageDialog {
+        id: updateErrorDialog
+        standardButtons: Dialog.Ok
     }
 
     ErrorMessageDialog {
