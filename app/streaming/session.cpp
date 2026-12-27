@@ -2087,6 +2087,11 @@ void Session::start()
     thread->start();
 }
 
+QList<int> Session::waitingOverlayMenuTriggers()
+{
+    return m_InputHandler != nullptr ? m_InputHandler->waitingOverlayMenuTriggers() : QList<int>();
+}
+
 void Session::interrupt()
 {
     // Stop any connection in progress

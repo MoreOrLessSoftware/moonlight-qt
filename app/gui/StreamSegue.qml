@@ -197,32 +197,6 @@ Item {
         }
     }
 
-    // How to open the in-stream menu, with the gamepad buttons set to open it when there's a
-    // gamepad
-    function streamHint() {
-        var hasGamepad = SdlGamepadKeyNavigation.getConnectedGamepads() > 0
-
-        var trigger = ""
-        switch (StreamingPreferences.overlayMenuTrigger) {
-        case StreamingPreferences.OMT_SELECT: trigger = qsTr("Select"); break
-        case StreamingPreferences.OMT_START: trigger = qsTr("Start"); break
-        case StreamingPreferences.OMT_GUIDE: trigger = qsTr("Guide"); break
-        case StreamingPreferences.OMT_LB_RB: trigger = qsTr("LB+RB"); break
-        }
-
-        // A gamepad may have its own
-        if (SdlGamepadKeyNavigation.hasOverlayMenuTriggers()) {
-            trigger = qsTr("your gamepad's menu button")
-        }
-
-        if (hasGamepad && trigger !== "") {
-            var seconds = (StreamingPreferences.overlayMenuHoldMs / 1000).toLocaleString(Qt.locale(), 'f', 1)
-            return qsTr("Hold %1 for %2 seconds or press %3 to open the in-stream menu").arg(trigger).arg(seconds).arg(qsTr("Ctrl+Alt+Shift+O"))
-        }
-
-        return qsTr("Press %1 to open the in-stream menu").arg(qsTr("Ctrl+Alt+Shift+O"))
-    }
-
     Loader {
         id: streamLoader
         active: false
@@ -233,7 +207,7 @@ Item {
             // in the hintText control itself to synchronize
             // with Session.exec() which requires no concurrent
             // gamepad usage.
-            hintText.text = qsTr("Tip:") + " " + streamHint()
+            hintText.text = qsTr("Tip:") + " " + StreamingPreferences.overlayMenuHint(SdlGamepadKeyNavigation.overlayMenuTriggers())
 
             // Stop GUI gamepad usage now
             SdlGamepadKeyNavigation.disable()

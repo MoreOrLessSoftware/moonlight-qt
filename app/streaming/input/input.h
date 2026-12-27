@@ -3,6 +3,8 @@
 #include "settings/streamingpreferences.h"
 #include "backend/computermanager.h"
 
+#include <QMap>
+
 #include "SDL_compat.h"
 
 #include <atomic>
@@ -206,6 +208,11 @@ public:
 
     int getAttachedGamepadMask();
 
+    // What opens the overlay menu (StreamingPreferences::OverlayMenuTrigger) on each gamepad
+    // the stream will use, for the tip while it's connecting. Main thread, before the
+    // stream's event loop runs.
+    QList<int> waitingOverlayMenuTriggers();
+
     // A split screen's gamepads changed (see SplitScreen)
     void syncSplitScreenGamepads();
 
@@ -405,6 +412,8 @@ private:
     // The gamepad buttons held alone to open the overlay menu, for gamepads without their own,
     // and for how long
     int m_OverlayMenuTriggerButtons;
+    int m_OverlayMenuTrigger;           // the setting for all gamepads
+    QMap<SDL_JoystickID, QString> m_WaitingDeviceKeys; // for waitingOverlayMenuTriggers()
     Uint32 m_OverlayMenuHoldMs;
 
     static const int k_ButtonMap[];

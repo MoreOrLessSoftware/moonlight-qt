@@ -154,6 +154,9 @@ public:
         return m_ShouldExit;
     }
 
+    // See SdlInputHandler::waitingOverlayMenuTriggers(). Empty until start().
+    QList<int> waitingOverlayMenuTriggers();
+
     NvComputer* getComputer() const
     {
         return m_Computer;

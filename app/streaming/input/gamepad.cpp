@@ -1800,6 +1800,48 @@ int SdlInputHandler::getAttachedGamepadMask()
     return mask;
 }
 
+QList<int> SdlInputHandler::waitingOverlayMenuTriggers()
+{
+    QStringList deviceKeys;
+#ifdef HAVE_GAMEINPUT
+    if (m_GameInput != nullptr) {
+        deviceKeys = m_GameInput->waitingSettingsKeys();
+    }
+#endif
+
+    int numJoysticks = SDL_NumJoysticks();
+    for (int i = 0; i < numJoysticks; i++) {
+        if (!SDL_IsGameController(i)) {
+            continue;
+        }
+#ifdef HAVE_GAMEINPUT
+        if (m_GameInput != nullptr && GameInputGamepads::claimsSdlDevice(i)) {
+            continue;
+        }
+#endif
+        char guidStr[33];
+        SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guidStr, sizeof(guidStr));
+        if (m_IgnoreDeviceGuids.contains(guidStr, Qt::CaseInsensitive) ||
+                (SplitScreen::isChild() && !SplitScreen::isGamepadAllowed(SplitScreen::gamepadIdForSdlDevice(i)))) {
+            continue;
+        }
+
+        // This opens the gamepad, so only once
+        SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+        if (!m_WaitingDeviceKeys.contains(id)) {
+            m_WaitingDeviceKeys[id] = GamepadSettings::deviceKeyForIndex(i);
+        }
+        deviceKeys.append(m_WaitingDeviceKeys[id]);
+    }
+
+    QList<int> triggers;
+    for (const QString& key : std::as_const(deviceKeys)) {
+        int trigger = GamepadSettings::loadOverlayMenuTrigger(key);
+        triggers.append(trigger >= 0 ? trigger : m_OverlayMenuTrigger);
+    }
+    return triggers;
+}
+
 void SdlInputHandler::syncSplitScreenGamepads()
 {
     // SDL gamepads that went to the other side

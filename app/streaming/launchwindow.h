@@ -48,6 +48,9 @@ public:
     // B, Escape or closing the window emits canceled().
     void showStatus(const QString& text, const QStringList& lines = QStringList(), const QString& hint = QString());
 
+    // Changes only its hint
+    void setHint(const QString& hint);
+
     // The text with an OK button. Emits finished(ChoiceAccept) when dismissed.
     void showMessage(const QString& text);
 

@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QPoint>
 #include <QString>
+#include <QTimer>
 
 class QGuiApplication;
 class QLocalSocket;
@@ -63,6 +64,7 @@ private:
     void finish();
 
     QString streamHint() const;
+    void updateHint();
 
     enum State {
         StateLaunching,     // Finding the host and app
@@ -91,6 +93,9 @@ private:
     QString m_ErrorText;
     bool m_Finished;
     QLocalSocket* m_SplitSocket;
+    QTimer m_HintTimer;         // looks for the gamepads while the session connects
+    int m_HintTicks = 0;
+    QList<int> m_MenuTriggers;  // what opens the stream menu on them, once we know
 
     static StreamProcessController* s_Instance;
 };

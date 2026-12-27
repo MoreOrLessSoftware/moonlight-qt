@@ -29,6 +29,7 @@
 #include <vector>
 
 #include <QString>
+#include <QStringList>
 #include <mutex>
 
 class SdlInputHandler;
@@ -73,6 +74,10 @@ public:
     // Main thread: a split screen's gamepads changed (see SplitScreen). Gamepads that aren't
     // ours anymore go, and ones that are now arrive.
     void syncSplitScreenGamepads();
+
+    // Main thread, before the stream's event loop runs: the settings keys of the gamepads that
+    // have arrived, which it will connect
+    QStringList waitingSettingsKeys();
 
     // The gamepad's SplitScreen ID
     static QString gamepadId(GameInput::v4::IGameInputDevice* device);

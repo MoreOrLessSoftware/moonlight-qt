@@ -7,6 +7,8 @@
 
 #include <Limelight.h>
 
+#include <algorithm>
+
 using namespace GameInput::v4;
 
 // Keep in sync with gamepad.cpp
@@ -354,6 +356,31 @@ bool GameInputGamepads::handleUserEvent(const SDL_UserEvent& event)
     default:
         return false;
     }
+}
+
+QStringList GameInputGamepads::waitingSettingsKeys()
+{
+    // The events keep a reference to the device, and only this thread takes them
+    SDL_Event events[64];
+    int count = SDL_PeepEvents(events, SDL_arraysize(events), SDL_PEEKEVENT, SDL_USEREVENT, SDL_USEREVENT);
+    std::vector<IGameInputDevice*> devices;
+    for (int i = 0; i < count; i++) {
+        IGameInputDevice* device = (IGameInputDevice*)events[i].user.data1;
+        if (events[i].user.code == SDL_CODE_GAMEINPUT_DEVICE_CONNECTED) {
+            devices.push_back(device);
+        }
+        else if (events[i].user.code == SDL_CODE_GAMEINPUT_DEVICE_DISCONNECTED) {
+            devices.erase(std::remove(devices.begin(), devices.end(), device), devices.end());
+        }
+    }
+
+    QStringList keys;
+    for (IGameInputDevice* device : devices) {
+        if (!SplitScreen::isChild() || SplitScreen::isGamepadAllowed(gamepadId(device))) {
+            keys.append(settingsKey(device));
+        }
+    }
+    return keys;
 }
 
 void GameInputGamepads::connectDevice(IGameInputDevice* device)

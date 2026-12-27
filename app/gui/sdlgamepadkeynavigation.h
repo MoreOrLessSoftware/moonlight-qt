@@ -30,7 +30,7 @@ public:
     Q_INVOKABLE int getConnectedGamepads();
 
     // Whether any saved gamepad has its own buttons to open the in-stream menu
-    Q_INVOKABLE bool hasOverlayMenuTriggers() const;
+    Q_INVOKABLE QList<int> overlayMenuTriggers() const;
 
     // True while a key made from a gamepad button or stick is being delivered, so a
     // control can tell it from the same key pressed on a keyboard

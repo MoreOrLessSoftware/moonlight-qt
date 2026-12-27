@@ -67,6 +67,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_DragButton(0),
       m_NumFingersDown(0),
       m_OverlayMenuTriggerButtons(overlayMenuTriggerButtons(prefs.overlayMenuTrigger)),
+      m_OverlayMenuTrigger(prefs.overlayMenuTrigger),
       m_OverlayMenuHoldMs((Uint32)qBound(100, prefs.overlayMenuHoldMs, 10000))
 {
     // A session that ended with the menu open mustn't leave the next one's input going to it

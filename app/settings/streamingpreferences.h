@@ -238,6 +238,10 @@ public:
 
     Q_INVOKABLE bool retranslate();
 
+    // How to open the in-stream menu, on gamepads with these triggers (OverlayMenuTrigger) and
+    // on the keyboard
+    Q_INVOKABLE QString overlayMenuHint(const QList<int>& triggers) const;
+
     // Video presets: named snapshots of the settings in the Video Settings section.
     // Unlike the other preferences, these are written to disk immediately.
     Q_INVOKABLE QStringList videoPresetNames();

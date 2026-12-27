@@ -303,6 +303,15 @@ void LaunchWindow::showStatus(const QString& text, const QStringList& lines, con
     setMode(ModeStatus);
 }
 
+void LaunchWindow::setHint(const QString& hint)
+{
+    QMutexLocker lock(&m_DrawLock);
+    if (m_Mode == ModeStatus && m_Hint != hint) {
+        m_Hint = hint;
+        m_NeedsRender = true;
+    }
+}
+
 void LaunchWindow::showMessage(const QString& text)
 {
     m_Text = text;

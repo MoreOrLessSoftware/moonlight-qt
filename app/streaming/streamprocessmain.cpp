@@ -27,6 +27,11 @@
 // How long our window stays up for the GUI to show its own after the stream
 #define GUI_SHOW_TIMEOUT_MS 3000
 
+// How often we look for the gamepads for the tip while connecting, and how long until we take
+// it that there are none
+#define HINT_INTERVAL_MS 200
+#define HINT_GAMEPAD_WAIT_MS 1000
+
 StreamProcessController* StreamProcessController::s_Instance;
 
 int StreamProcessController::run(QGuiApplication& app)
@@ -206,6 +211,11 @@ void StreamProcessController::onSessionCreated(QString appName, Session* session
             return;
         }
         session->start();
+
+        if (GamepadSettings::hasOverlayMenuTriggers()) {
+            connect(&m_HintTimer, &QTimer::timeout, this, &StreamProcessController::updateHint);
+            m_HintTimer.start(HINT_INTERVAL_MS);
+        }
     });
 }
 
@@ -546,28 +556,33 @@ void StreamProcessController::onSplitScreenMessage(const QJsonObject& message)
 
 QString StreamProcessController::streamHint() const
 {
-    QString trigger;
-    switch (m_Preferences->overlayMenuTrigger) {
-    case StreamingPreferences::OMT_SELECT: trigger = tr("Select"); break;
-    case StreamingPreferences::OMT_START: trigger = tr("Start"); break;
-    case StreamingPreferences::OMT_GUIDE: trigger = tr("Guide"); break;
-    case StreamingPreferences::OMT_LB_RB: trigger = tr("LB+RB"); break;
-    default: break;
+    QList<int> triggers = m_MenuTriggers;
+    if (triggers.isEmpty()) {
+        // A gamepad may have its own, so there's no tip until we know which are connected
+        if (GamepadSettings::hasOverlayMenuTriggers()) {
+            return QString();
+        }
+        triggers.append(m_Preferences->overlayMenuTrigger);
+    }
+    return tr("Tip:") + " " + m_Preferences->overlayMenuHint(triggers);
+}
+
+void StreamProcessController::updateHint()
+{
+    if (m_State != StateStarting || m_Session == nullptr) {
+        m_HintTimer.stop();
+        return;
     }
 
-    // Unlike the GUI, we don't know whether there's a gamepad until the stream starts
-    QString hint;
-    if (GamepadSettings::hasOverlayMenuTriggers()) {
-        // Nor which one it will be, and it may have its own
-        trigger = tr("your gamepad's menu button");
+    // They show up within moments of the session starting. Without any, it's the setting for
+    // all gamepads.
+    QList<int> triggers = m_Session->waitingOverlayMenuTriggers();
+    if (triggers.isEmpty() && ++m_HintTicks * HINT_INTERVAL_MS >= HINT_GAMEPAD_WAIT_MS) {
+        triggers.append(m_Preferences->overlayMenuTrigger);
     }
-    if (!trigger.isEmpty()) {
-        QString seconds = QLocale().toString(m_Preferences->overlayMenuHoldMs / 1000.0, 'f', 1);
-        hint = tr("Hold %1 for %2 seconds or press %3 to open the in-stream menu").arg(trigger, seconds, tr("Ctrl+Alt+Shift+O"));
+    if (!triggers.isEmpty() && triggers != m_MenuTriggers) {
+        m_MenuTriggers = triggers;
+        qInfo() << "Stream menu tip:" << streamHint();
+        m_Window.setHint(streamHint());
     }
-    else {
-        hint = tr("Press %1 to open the in-stream menu").arg(tr("Ctrl+Alt+Shift+O"));
-    }
-
-    return tr("Tip:") + " " + hint;
 }

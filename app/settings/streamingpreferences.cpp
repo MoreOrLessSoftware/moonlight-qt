@@ -944,3 +944,30 @@ void StreamingPreferences::saveUiWindowGeometry(const QRect& geometry)
     QSettings settings;
     settings.setValue(SER_UIWINDOWGEOMETRY, geometry);
 }
+
+QString StreamingPreferences::overlayMenuHint(const QList<int>& triggers) const
+{
+    // In the order of the setting's list, each once
+    QStringList names;
+    if (triggers.contains(OMT_SELECT)) {
+        names.append(tr("Select"));
+    }
+    if (triggers.contains(OMT_START)) {
+        names.append(tr("Start"));
+    }
+    if (triggers.contains(OMT_GUIDE)) {
+        names.append(tr("Guide"));
+    }
+    if (triggers.contains(OMT_LB_RB)) {
+        names.append(tr("LB+RB"));
+    }
+
+    QString shortcut = tr("Ctrl+Alt+Shift+O");
+    if (names.isEmpty()) {
+        return tr("Press %1 to open the in-stream menu").arg(shortcut);
+    }
+
+    QString seconds = QLocale().toString(overlayMenuHoldMs / 1000.0, 'f', 1);
+    return tr("Hold %1 for %2 seconds or press %3 to open the in-stream menu")
+            .arg(names.join(tr(" or ")), seconds, shortcut);
+}
