@@ -385,6 +385,7 @@ void StreamProcessController::connectToSplitScreen()
 
     SplitScreen::setChooserRequestHandler(&StreamProcessController::requestSplitScreenChooser);
     SplitScreen::setSplitRequestHandler(&StreamProcessController::requestSplitScreenSplit);
+    SplitScreen::setDisconnectBothHandler(&StreamProcessController::disconnectSplitScreenOtherSide);
     SplitScreen::setVolumeChangeHandler(&StreamProcessController::sendSplitScreenVolume);
     SplitScreen::setGameVolumeChangeHandler(&StreamProcessController::sendSplitScreenGameVolume);
 }
@@ -417,6 +418,19 @@ void StreamProcessController::requestSplitScreenSplit(int percent)
     }
 
     SplitScreenController::sendMessage(s_Instance->m_SplitSocket, QJsonObject { { "split", percent } });
+}
+
+void StreamProcessController::disconnectSplitScreenOtherSide(bool leaveAppRunning)
+{
+    if (s_Instance == nullptr || s_Instance->m_SplitSocket == nullptr ||
+            s_Instance->m_SplitSocket->state() != QLocalSocket::ConnectedState) {
+        return;
+    }
+
+    SplitScreenController::sendMessage(s_Instance->m_SplitSocket, QJsonObject { { "disconnecting", true },
+                                                                                { "leave-running", leaveAppRunning } });
+    // Our session is about to end, so not later
+    s_Instance->m_SplitSocket->flush();
 }
 
 void StreamProcessController::requestSplitScreenChooser()
@@ -497,6 +511,19 @@ void StreamProcessController::onSplitScreenMessage(const QJsonObject& message)
         qInfo() << "Split screen: disconnecting to reconnect at" << SplitScreen::windowRect().size();
         if (m_Session != nullptr && Session::get() == m_Session) {
             m_Session->setLeaveHostAppRunning();
+            m_Session->interrupt();
+        }
+        else {
+            onCanceled();
+        }
+    }
+    else if (message.value("disconnect").toBool()) {
+        // The other side's keyboard shortcut disconnected both
+        qInfo() << "Split screen: disconnecting with the other side";
+        if (m_Session != nullptr && Session::get() == m_Session) {
+            if (message.value("leave-running").toBool()) {
+                m_Session->setLeaveHostAppRunning();
+            }
             m_Session->interrupt();
         }
         else {

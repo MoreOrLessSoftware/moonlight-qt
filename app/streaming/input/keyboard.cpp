@@ -1,4 +1,5 @@
 #include "streaming/session.h"
+#include "streaming/splitscreen.h"
 
 #include <Limelight.h>
 
@@ -34,6 +35,9 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
     case KeyComboQuit:
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected quit key combo");
+
+        // On a split screen, the other side ends too
+        SplitScreen::disconnectOtherSide(false);
 
         // Push a quit event to the main loop
         SDL_Event event;
@@ -175,6 +179,9 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
 
         // Leave the app running on the host even if quitAppAfter is set
         Session::get()->setLeaveHostAppRunning();
+
+        // On a split screen, the other side does the same
+        SplitScreen::disconnectOtherSide(true);
 
         // Push a quit event to the main loop
         SDL_Event disconnectEvent;

@@ -89,6 +89,12 @@ namespace SplitScreen
     bool canRequestChooser();
     void requestChooser();
 
+    // Has the coordinator end the other side's stream too, as the keyboard's disconnect
+    // shortcuts do (the stream menu and gamepads only end their own). leaveAppRunning
+    // overrides the setting to quit the app on the host. Does nothing without a split.
+    void setDisconnectBothHandler(void (*handler)(bool leaveAppRunning));
+    void disconnectOtherSide(bool leaveAppRunning);
+
     // Asks the coordinator to move the split, giving us this share of the display in
     // percent (for the stream menu)
     void setSplitRequestHandler(void (*handler)(int percent));

@@ -33,6 +33,7 @@ std::atomic<int> s_GameVolume { -1 };
 void (*s_GameVolumeChangeHandler)(int) = nullptr;
 void (*s_ChooserRequestHandler)() = nullptr;
 void (*s_SplitRequestHandler)(int) = nullptr;
+void (*s_DisconnectBothHandler)(bool) = nullptr;
 }
 
 namespace SplitScreen
@@ -225,6 +226,18 @@ void requestChooser()
 {
     if (s_ChooserRequestHandler != nullptr) {
         s_ChooserRequestHandler();
+    }
+}
+
+void setDisconnectBothHandler(void (*handler)(bool leaveAppRunning))
+{
+    s_DisconnectBothHandler = handler;
+}
+
+void disconnectOtherSide(bool leaveAppRunning)
+{
+    if (s_DisconnectBothHandler != nullptr) {
+        s_DisconnectBothHandler(leaveAppRunning);
     }
 }
 

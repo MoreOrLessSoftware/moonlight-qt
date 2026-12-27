@@ -68,6 +68,7 @@ private:
     void onLocalGameTooSmall(int side, const QSize& size);
     void focusGameForInput(const SDL_Event& event);
     void checkCovered();
+    void disconnectOtherSide(int side, bool leaveAppRunning);
     void exitIfDone();
 
     void pumpEvents();
@@ -139,6 +140,7 @@ private:
     GamepadSelector* m_Selector;
     bool m_SelectorForStreams;      // shown again while streaming (or before they start)
     bool m_StreamsStarted;
+    bool m_DisconnectingAll = false; // the disconnect shortcut on one side: the other ends too
     bool m_QuittingAll;             // quit and exit on one side: the other was told to quit too
     void quitOtherSide(int side);
     QTimer m_EventTimer;

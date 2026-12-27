@@ -888,6 +888,16 @@ void SplitScreenController::onMessage(QLocalSocket* socket, const QJsonObject& m
         return;
     }
 
+    // The keyboard's disconnect shortcut on one side ends both
+    if (message.value("disconnecting").toBool()) {
+        for (int side = 0; side < 2; side++) {
+            if (m_Streams[side].socket == socket) {
+                disconnectOtherSide(side, message.value("leave-running").toBool());
+            }
+        }
+        return;
+    }
+
     // A stream's menu moves the split
     if (message.contains("split")) {
         for (int side = 0; side < 2; side++) {
@@ -952,6 +962,25 @@ void SplitScreenController::quitOtherSide(int side)
     }
 }
 
+void SplitScreenController::disconnectOtherSide(int side, bool leaveAppRunning)
+{
+    if (m_QuittingAll || m_DisconnectingAll) {
+        return;
+    }
+    m_DisconnectingAll = true;
+
+    Stream& other = m_Streams[1 - side];
+    if (other.local) {
+        // The game plays on without us
+        other.finished = true;
+        return;
+    }
+    if (!other.finished && other.socket != nullptr) {
+        qInfo() << "Split screen side" << side << "disconnected both: disconnecting side" << 1 - side;
+        sendMessage(other.socket, QJsonObject { { "disconnect", true }, { "leave-running", leaveAppRunning } });
+    }
+}
+
 void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::ExitStatus status)
 {
     qInfo() << "Split screen side" << side << "ended with" << exitCode << status;
@@ -960,7 +989,8 @@ void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::E
     // Disconnected to come back at its new size (resuming starts it at its window's size)
     if (m_Streams[side].reconnecting) {
         m_Streams[side].reconnecting = false;
-        if (status == QProcess::NormalExit && exitCode != StreamProcess::k_ExitCodeQuitAndExit) {
+        if (status == QProcess::NormalExit && exitCode != StreamProcess::k_ExitCodeQuitAndExit &&
+                !m_DisconnectingAll) {
             resumeStream(side);
             return;
         }
@@ -972,7 +1002,7 @@ void SplitScreenController::onStreamFinished(int side, int exitCode, QProcess::E
         quitOtherSide(side);
     }
     // Otherwise, while the other side streams, this half offers to resume
-    else if (m_Streams[other].started && !m_Streams[other].finished && m_Streams[side].backdrop != nullptr) {
+    else if (!m_DisconnectingAll && m_Streams[other].started && !m_Streams[other].finished && m_Streams[side].backdrop != nullptr) {
         m_Streams[side].backdrop->showEnded(m_Streams[side].gamepads);
     }
 

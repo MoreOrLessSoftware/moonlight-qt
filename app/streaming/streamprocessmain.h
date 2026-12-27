@@ -53,6 +53,7 @@ private:
     void connectToSplitScreen();
     void onSplitScreenMessage(const QJsonObject& message);
     static void requestSplitScreenChooser();
+    static void disconnectSplitScreenOtherSide(bool leaveAppRunning);
     static void requestSplitScreenSplit(int percent);
     static void sendSplitScreenVolume(int percent);
     static void sendSplitScreenGameVolume(int percent);
