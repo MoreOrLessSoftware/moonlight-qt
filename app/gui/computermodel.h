@@ -16,7 +16,11 @@ class ComputerModel : public QAbstractListModel
         WakeableRole,
         StatusUnknownRole,
         ServerSupportedRole,
-        DetailsRole
+        DetailsRole,
+        InfoRole,
+        RunningAppRole,
+        DirectLaunchAppRole,
+        DirectLaunchRunningRole
     };
 
 public:

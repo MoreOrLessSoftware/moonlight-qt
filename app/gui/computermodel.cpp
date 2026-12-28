@@ -74,6 +74,7 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
 
         return tr("Name: %1").arg(computer->name) + '\n' +
                tr("Status: %1").arg(state) + '\n' +
+               tr("Host Software: %1").arg(computer->hostSoftware.isEmpty() ? tr("Unknown") : computer->hostSoftware) + '\n' +
                tr("Active Address: %1").arg(computer->activeAddress.toString()) + '\n' +
                tr("UUID: %1").arg(computer->uuid) + '\n' +
                tr("Local Address: %1").arg(computer->localAddress.toString()) + '\n' +
@@ -85,6 +86,59 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
                tr("Running Game ID: %1").arg(computer->state == NvComputer::CS_ONLINE ? QString::number(computer->currentGameId) : tr("Unknown")) + '\n' +
                tr("HTTPS Port: %1").arg(computer->state == NvComputer::CS_ONLINE ? QString::number(computer->activeHttpsPort) : tr("Unknown"));
     }
+    case InfoRole: {
+        // The line under the name: what it runs, where it is, and the codecs it streams with
+        QStringList info;
+        if (!computer->hostSoftware.isEmpty()) {
+            info.append(computer->hostSoftware);
+        }
+
+        for (const NvAddress& address : { computer->activeAddress, computer->localAddress, computer->manualAddress,
+                                          computer->remoteAddress, computer->ipv6Address }) {
+            if (!address.isNull()) {
+                info.append(address.address());
+                break;
+            }
+        }
+
+        // Only known once it has answered
+        if (computer->serverCodecModeSupport != 0) {
+            QStringList codecs;
+            if (computer->serverCodecModeSupport & SCM_MASK_H264) {
+                codecs.append("H.264");
+            }
+            if (computer->serverCodecModeSupport & SCM_MASK_HEVC) {
+                codecs.append("HEVC");
+            }
+            if (computer->serverCodecModeSupport & SCM_MASK_AV1) {
+                codecs.append("AV1");
+            }
+            if (computer->serverCodecModeSupport & SCM_MASK_PYROWAVE) {
+                codecs.append("PyroWave");
+            }
+            info.append(codecs.join(", "));
+        }
+        return info.join("   |   ");
+    }
+    case RunningAppRole:
+        if (computer->state != NvComputer::CS_ONLINE || computer->currentGameId == 0) {
+            return QString();
+        }
+        for (const NvApp& app : computer->appList) {
+            if (app.id == computer->currentGameId) {
+                return app.name;
+            }
+        }
+        return tr("an app");
+    case DirectLaunchAppRole:
+    case DirectLaunchRunningRole:
+        // The app that starts when the PC is opened (see AppModel::getDirectLaunchAppIndex())
+        for (const NvApp& app : computer->appList) {
+            if (app.directLaunch && !app.hidden) {
+                return role == DirectLaunchAppRole ? QVariant(app.name) : QVariant(app.id == computer->currentGameId);
+            }
+        }
+        return role == DirectLaunchAppRole ? QVariant(QString()) : QVariant(false);
     default:
         return QVariant();
     }
@@ -113,6 +167,10 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[StatusUnknownRole] = "statusUnknown";
     names[ServerSupportedRole] = "serverSupported";
     names[DetailsRole] = "details";
+    names[InfoRole] = "info";
+    names[RunningAppRole] = "runningApp";
+    names[DirectLaunchAppRole] = "directLaunchApp";
+    names[DirectLaunchRunningRole] = "directLaunchRunning";
 
     return names;
 }

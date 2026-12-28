@@ -99,6 +99,9 @@ public:
     QString currentLaunchArgs;
     // Whether it can say which games its plugins can start (see HostGamesModel)
     bool supportsGames;
+    // The host software and its version, like "Sunshine v1.10.0". Empty for hosts that don't say:
+    // the versions all of them send are GeForce Experience's, made up by the ones that aren't it.
+    QString hostSoftware;
     QString gfeVersion;
     QString appVersion;
     QVector<NvDisplayMode> displayModes;

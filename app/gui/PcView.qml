@@ -1,24 +1,30 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
+import QtQuick.Controls.Material 2.2
 import QtQuick.Layouts 1.3
 
 import ComputerModel 1.0
 
 import ComputerManager 1.0
-import StreamHandoff 1.0
 import StreamingPreferences 1.0
 import SystemProperties 1.0
 import SdlGamepadKeyNavigation 1.0
 
-CenteredGridView {
+// The PCs, to open, pair and manage, with a button to add one below them
+ListView {
     property ComputerModel computerModel : createModel()
 
-    id: pcGrid
+    id: pcList
     focus: true
     activeFocusOnTab: true
     topMargin: 20
-    bottomMargin: 5
-    cellWidth: 310; cellHeight: 330;
+    bottomMargin: 20
+    spacing: 8
+    boundsBehavior: Flickable.OvershootBounds
+
+    // The list places its rows at the left, so narrower ones are drawn in the middle
+    readonly property real rowMargin: Math.max(20, (width - 900) / 2)
+
     objectName: qsTr("Computers")
 
     Component.onCompleted: {
@@ -47,6 +53,31 @@ CenteredGridView {
         errorDialog.text = text
         errorDialog.helpText = ""
         errorDialog.open()
+    }
+
+    // The button below the PCs isn't one of the list's items, so it's reached and left by hand
+    function focusAddPc()
+    {
+        footerItem.button.forceActiveFocus(Qt.TabFocus)
+        positionViewAtEnd()
+    }
+
+    // Without a PC selected, which is how it starts for the mouse and keyboard
+    Keys.onDownPressed: {
+        if (count === 0) {
+            focusAddPc()
+        }
+        else {
+            currentIndex = 0
+            currentItem.forceActiveFocus()
+        }
+    }
+
+    Shortcut {
+        id: addPcShortcut
+        sequence: StandardKey.New
+        enabled: pcList.StackView.status === StackView.Active
+        onActivated: addPcDialog.open()
     }
 
     function openAppView(computerIndex, computerName, showHiddenGames, immediate)
@@ -119,7 +150,7 @@ CenteredGridView {
     Row {
         anchors.centerIn: parent
         spacing: 5
-        visible: pcGrid.count === 0
+        visible: pcList.count === 0
 
         BusyIndicator {
             id: searchSpinner
@@ -140,58 +171,183 @@ CenteredGridView {
 
     model: computerModel
 
-    delegate: NavigableItemDelegate {
-        width: 300; height: 320;
-        grid: pcGrid
+    footer: Item {
+        property alias button: addPcButton
+        width: pcList.width
+        height: addPcButton.height + (pcList.count > 0 ? 12 : 0)
+
+        Button {
+            id: addPcButton
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("Add PC manually...")
+            font.pointSize: 12
+
+            ToolTip.delay: 1000
+            ToolTip.timeout: 3000
+            ToolTip.visible: hovered && addPcShortcut.nativeText !== ""
+            ToolTip.text: addPcShortcut.nativeText
+
+            onClicked: addPcDialog.open()
+
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            // Nothing's below it
+            Keys.onDownPressed: {}
+            Keys.onUpPressed: {
+                if (pcList.count > 0) {
+                    pcList.currentIndex = pcList.count - 1
+                    pcList.positionViewAtIndex(pcList.currentIndex, ListView.Contain)
+                    pcList.currentItem.forceActiveFocus()
+                }
+                else {
+                    // The toolbar
+                    pcList.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocus)
+                }
+            }
+        }
+    }
+
+    delegate: ItemDelegate {
+        id: row
 
         property alias pcContextMenu : pcContextMenuLoader.item
 
-        Image {
-            id: pcIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            source: "qrc:/res/desktop_windows-48px.svg"
-            sourceSize {
-                width: 200
-                height: 200
+        readonly property bool offline: !model.online && !model.statusUnknown
+        readonly property bool unpaired: model.online && !model.paired
+        // Opening the PC starts or resumes an app. With another one running, it shows the apps.
+        readonly property bool startsApp: model.online && model.paired && model.directLaunchApp !== "" &&
+                                          (model.directLaunchRunning || model.runningApp === "")
+
+        width: pcList.width
+        height: 88
+        leftInset: pcList.rowMargin
+        rightInset: pcList.rowMargin
+        leftPadding: pcList.rowMargin + 20
+        rightPadding: pcList.rowMargin + 12
+        highlighted: activeFocus
+        // Clicks and hovering only count where it's drawn
+        containmentMask: background
+
+        function openMenu(atPointer)
+        {
+            if (!pcContextMenu) {
+                return
+            }
+            pcList.currentIndex = index
+            if (atPointer) {
+                pcContextMenu.popup()
+            }
+            else {
+                // On the row, and not where the mouse cursor is
+                pcContextMenu.open()
             }
         }
 
-        Image {
-            // TODO: Tooltip
-            id: stateIcon
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: !model.online ? -18 : -16
-            visible: !model.statusUnknown && (!model.online || !model.paired)
-            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
-            sourceSize {
-                width: !model.online ? 75 : 70
-                height: !model.online ? 75 : 70
+        contentItem: RowLayout {
+            spacing: 10
+
+            // Has its room for every PC, so the names line up
+            Item {
+                Layout.preferredWidth: 12
+                Layout.fillHeight: true
+
+                FontMetrics {
+                    id: nameMetrics
+                    font: nameLabel.font
+                }
+
+                Rectangle {
+                    visible: model.online
+                    width: 12
+                    height: 12
+                    radius: 6
+                    // Level with the middle of the name's small letters, which puts it on the line
+                    // they stand on. The middle of the label is higher up.
+                    y: Math.round(nameColumn.y + nameLabel.y + nameLabel.baselineOffset -
+                                  (nameMetrics.xHeight + height) / 2 - parent.y)
+                    color: Material.color(Material.Green)
+                    Accessible.role: Accessible.Indicator
+                    Accessible.name: qsTr("Online")
+                }
             }
-        }
 
-        BusyIndicator {
-            id: statusUnknownSpinner
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: -15
-            width: 75
-            height: 75
-            visible: model.statusUnknown
-            running: visible
-        }
+            ColumnLayout {
+                id: nameColumn
+                Layout.fillWidth: true
+                spacing: 2
 
-        Label {
-            id: pcNameText
-            text: model.name
+                Label {
+                    id: nameLabel
+                    Layout.fillWidth: true
+                    text: model.name
+                    textFormat: Text.PlainText
+                    font.pointSize: 18
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: model.info
+                    textFormat: Text.PlainText
+                    font.pointSize: 12
+                    opacity: 0.7
+                    elide: Text.ElideRight
+                }
+            }
 
-            width: parent.width
-            anchors.top: pcIcon.bottom
-            anchors.bottom: parent.bottom
-            font.pointSize: 36
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
+            BusyIndicator {
+                visible: model.statusUnknown
+                running: visible
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+            }
+
+            Label {
+                visible: text !== ""
+                Layout.maximumWidth: row.availableWidth * 0.35
+                text: row.offline ? qsTr("Offline")
+                                  : row.unpaired ? qsTr("Not paired")
+                                                 : model.runningApp !== "" ? qsTr("Running %1").arg(model.runningApp)
+                                                                           : row.startsApp ? qsTr("Starts %1").arg(model.directLaunchApp) : ""
+                textFormat: Text.PlainText
+                font.pointSize: 12
+                color: row.offline || row.unpaired ? "#ffb74d" : Material.foreground
+                elide: Text.ElideRight
+            }
+
+            // For the mouse. The keyboard and gamepads use the row itself, and open its menu with a
+            // key of their own.
+            Button {
+                visible: model.online || (row.offline && model.wakeable)
+                text: !model.online ? qsTr("Wake")
+                                    : !model.paired ? qsTr("Pair")
+                                                    : !row.startsApp ? qsTr("Open")
+                                                                     : model.directLaunchRunning ? qsTr("Resume") : qsTr("Start")
+                highlighted: row.startsApp
+                // As in the split screen list
+                Material.accent: Material.color(Material.Green, Material.Shade700)
+                icon.source: row.startsApp ? "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg" : ""
+                icon.width: 20
+                icon.height: 20
+                focusPolicy: Qt.NoFocus
+                onClicked: {
+                    pcList.currentIndex = index
+                    if (model.online) {
+                        row.clicked()
+                    }
+                    else {
+                        computerModel.wakeComputer(index)
+                    }
+                }
+            }
+            ToolButton {
+                icon.source: "qrc:/res/more_vert.svg"
+                Accessible.name: qsTr("Menu")
+                focusPolicy: Qt.NoFocus
+                onClicked: row.openMenu(true)
+            }
         }
 
         Loader {
@@ -199,22 +355,12 @@ CenteredGridView {
             asynchronous: true
             sourceComponent: NavigableMenu {
                 id: pcContextMenu
-                initiator: pcContextMenuLoader.parent
-                MenuItem {
-                    text: qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
-                    font.bold: true
-                    enabled: false
-                }
+                initiator: row
+                x: pcList.rowMargin
                 NavigableMenuItem {
                     text: qsTr("View All Apps")
                     onTriggered: openAppView(index, model.name, true)
                     visible: model.online && model.paired
-                }
-                NavigableMenuItem {
-                    text: qsTr("Split Screen...")
-                    onTriggered: stackView.push("qrc:/gui/SplitSetupView.qml",
-                                                {"initialUuid": computerModel.getComputerUuid(index)})
-                    visible: model.online && model.paired && StreamHandoff.splitAvailable
                 }
                 NavigableMenuItem {
                     text: qsTr("Wake PC")
@@ -256,6 +402,7 @@ CenteredGridView {
         }
 
         onClicked: {
+            pcList.currentIndex = index
             if (model.online) {
                 if (!model.serverSupported) {
                     errorDialog.text = qsTr("The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.").arg(model.name)
@@ -277,36 +424,41 @@ CenteredGridView {
                     pairDialog.open()
                 }
             } else if (!model.online) {
-                // Using open() here because it may be activated by keyboard
-                pcContextMenu.open()
+                // Not at the pointer, because it may be activated by keyboard
+                openMenu(false)
             }
         }
 
-        onPressAndHold: {
-            // popup() ensures the menu appears under the mouse cursor
-            if (pcContextMenu.popup) {
-                pcContextMenu.popup()
-            }
-            else {
-                // Qt 5.9 doesn't have popup()
-                pcContextMenu.open()
-            }
-        }
+        onPressAndHold: openMenu(true)
 
         MouseArea {
             anchors.fill: parent
-            acceptedButtons: Qt.RightButton;
-            onClicked: {
-                parent.pressAndHold()
+            anchors.leftMargin: pcList.rowMargin
+            anchors.rightMargin: pcList.rowMargin
+            acceptedButtons: Qt.RightButton
+            onClicked: row.openMenu(true)
+        }
+
+        Keys.onReturnPressed: clicked()
+        Keys.onEnterPressed: clicked()
+        Keys.onMenuPressed: openMenu(false)
+        Keys.onDownPressed: {
+            if (index < pcList.count - 1) {
+                pcList.incrementCurrentIndex()
+            }
+            else {
+                pcList.focusAddPc()
             }
         }
-
-        Keys.onMenuPressed: {
-            // We must use open() here so the menu is positioned on
-            // the ItemDelegate and not where the mouse cursor is
-            pcContextMenu.open()
+        Keys.onUpPressed: {
+            if (index > 0) {
+                pcList.decrementCurrentIndex()
+            }
+            else {
+                // The toolbar
+                pcList.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocus)
+            }
         }
-
         Keys.onDeletePressed: {
             deletePcDialog.pcIndex = index
             deletePcDialog.pcName = model.name
@@ -421,6 +573,48 @@ CenteredGridView {
 
                 Keys.onEnterPressed: {
                     renamePcDialog.accept()
+                }
+            }
+        }
+    }
+
+    NavigableDialog {
+        id: addPcDialog
+
+        standardButtons: Dialog.Ok | Dialog.Cancel
+
+        onOpened: {
+            // Force keyboard focus on the textbox so keyboard navigation works
+            addressField.forceActiveFocus()
+        }
+
+        onClosed: {
+            addressField.clear()
+        }
+
+        onAccepted: {
+            if (addressField.text) {
+                ComputerManager.addNewHostManually(addressField.text.trim())
+            }
+        }
+
+        ColumnLayout {
+            Label {
+                text: qsTr("Enter the IP address of your host PC:")
+                font.bold: true
+            }
+
+            TextField {
+                id: addressField
+                Layout.fillWidth: true
+                focus: true
+
+                Keys.onReturnPressed: {
+                    addPcDialog.accept()
+                }
+
+                Keys.onEnterPressed: {
+                    addPcDialog.accept()
                 }
             }
         }

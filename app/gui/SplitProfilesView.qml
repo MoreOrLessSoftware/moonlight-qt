@@ -10,7 +10,7 @@ import SplitSetup 1.0
 import StreamingPreferences 1.0
 import SdlGamepadKeyNavigation 1.0
 
-// The saved split screens, to start, edit and manage, with a new one at the end
+// The saved split screens, to start, edit and manage, with a button for a new one below them
 ListView {
     id: profileList
     objectName: qsTr("Split Screen")
@@ -27,8 +27,7 @@ ListView {
     boundsBehavior: Flickable.OvershootBounds
     ScrollBar.vertical: ScrollBar {}
 
-    // null is the row for a new one
-    model: profiles.concat([null])
+    model: profiles
 
     StackView.onActivated: reload(SplitSetup.getLastProfile())
 
@@ -49,11 +48,31 @@ ListView {
                 index = i
             }
         }
+        if (profiles.length === 0) {
+            focusNewProfile()
+            return
+        }
         currentIndex = index
         positionViewAtIndex(index, ListView.Contain)
 
         // The rows are new, so the focus went with the old one
-        if (currentItem) {
+        currentItem.forceActiveFocus()
+    }
+
+    // The button below the profiles isn't one of the list's items, so it's reached and left by hand
+    function focusNewProfile()
+    {
+        footerItem.button.forceActiveFocus(Qt.TabFocus)
+        positionViewAtEnd()
+    }
+
+    // Without a row that has the focus
+    Keys.onDownPressed: {
+        if (count === 0) {
+            focusNewProfile()
+        }
+        else {
+            currentIndex = Math.max(0, currentIndex)
             currentItem.forceActiveFocus()
         }
     }
@@ -144,21 +163,14 @@ ListView {
         }
     }
 
-    function activate(profile)
-    {
-        if (profile === null) {
-            edit("")
-        }
-        else {
-            start(profile)
-        }
-    }
-
     // The gamepad's Start button
     function gamepadStart()
     {
-        if (currentIndex >= 0) {
-            activate(currentIndex < profiles.length ? profiles[currentIndex] : null)
+        if (footerItem.button.activeFocus) {
+            edit("")
+        }
+        else if (currentIndex >= 0) {
+            start(profiles[currentIndex])
         }
     }
 
@@ -181,24 +193,58 @@ ListView {
         }
     }
 
+    footer: Item {
+        property alias button: newProfileButton
+        width: profileList.width
+        height: newProfileButton.height + (profileList.count > 0 ? 12 : 0)
+
+        Button {
+            id: newProfileButton
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("New split screen profile...")
+            font.pointSize: 12
+
+            onClicked: profileList.edit("")
+
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            // Nothing's below it
+            Keys.onDownPressed: {}
+            Keys.onUpPressed: {
+                if (profileList.count > 0) {
+                    profileList.currentIndex = profileList.count - 1
+                    profileList.positionViewAtIndex(profileList.currentIndex, ListView.Contain)
+                    profileList.currentItem.forceActiveFocus()
+                }
+                else {
+                    // The toolbar
+                    profileList.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocus)
+                }
+            }
+        }
+    }
+
     delegate: ItemDelegate {
         id: row
         readonly property var profile: modelData
-        readonly property string problem: profile !== null && hostInfo.count >= 0 ? profileList.problemOf(profile) : ""
+        readonly property string problem: hostInfo.count >= 0 ? profileList.problemOf(profile) : ""
 
         // The list places its rows at the left, so a narrower one is drawn in the middle
         readonly property real margin: Math.max(20, (profileList.width - 900) / 2)
         width: profileList.width
-        height: 76
+        height: 88
         leftInset: margin
         rightInset: margin
         leftPadding: margin + 20
         rightPadding: margin + 12
-        highlighted: profileList.activeFocus && ListView.isCurrentItem
+        highlighted: activeFocus
+        // Clicks and hovering only count where it's drawn
+        containmentMask: background
 
         function openMenu(atPointer)
         {
-            if (profile === null || !menuLoader.item) {
+            if (!menuLoader.item) {
                 return
             }
             profileList.currentIndex = index
@@ -212,7 +258,7 @@ ListView {
 
         onClicked: {
             profileList.currentIndex = index
-            profileList.activate(profile)
+            profileList.edit(profile.id)
         }
         onPressAndHold: openMenu(true)
 
@@ -220,18 +266,23 @@ ListView {
         Keys.onEnterPressed: clicked()
         Keys.onMenuPressed: openMenu(false)
         Keys.onDeletePressed: {
-            if (profile !== null) {
-                deleteDialog.openFor(profile)
+            deleteDialog.openFor(profile)
+        }
+        Keys.onDownPressed: {
+            if (index < profileList.count - 1) {
+                profileList.incrementCurrentIndex()
+            }
+            else {
+                profileList.focusNewProfile()
             }
         }
-        Keys.onDownPressed: profileList.incrementCurrentIndex()
         Keys.onUpPressed: {
             if (index > 0) {
                 profileList.decrementCurrentIndex()
             }
             else {
                 // The toolbar
-                nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocus)
+                profileList.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocus)
             }
         }
 
@@ -244,15 +295,15 @@ ListView {
 
                 Label {
                     Layout.fillWidth: true
-                    text: row.profile !== null ? row.profile.name : qsTr("New split screen profile...")
-                    font.pointSize: 15
+                    text: row.profile.name
+                    font.pointSize: 18
+                    font.bold: true
                     elide: Text.ElideRight
                 }
                 Label {
                     Layout.fillWidth: true
-                    visible: row.profile !== null
-                    text: row.profile !== null && hostInfo.count >= 0 ? row.profile.sides.map(profileList.sideText).join("   |   ") : ""
-                    font.pointSize: 10
+                    text: hostInfo.count >= 0 ? row.profile.sides.map(profileList.sideText).join("   |   ") : ""
+                    font.pointSize: 12
                     opacity: 0.7
                     elide: Text.ElideRight
                 }
@@ -262,15 +313,14 @@ ListView {
                 visible: row.problem !== ""
                 Layout.maximumWidth: row.availableWidth * 0.35
                 text: row.problem
-                font.pointSize: 10
+                font.pointSize: 12
                 color: "#ffb74d"
                 elide: Text.ElideRight
             }
 
-            // For the mouse. The keyboard and gamepads start the row itself, and open its menu with a
-            // key of their own.
+            // For the mouse. A gamepad starts the selected row with its Start button, and opens its
+            // menu with a button of its own.
             Button {
-                visible: row.profile !== null
                 text: qsTr("Start")
                 highlighted: true
                 // As on the setup page
@@ -285,7 +335,6 @@ ListView {
                 }
             }
             ToolButton {
-                visible: row.profile !== null
                 icon.source: "qrc:/res/more_vert.svg"
                 Accessible.name: qsTr("Menu")
                 focusPolicy: Qt.NoFocus
@@ -295,13 +344,14 @@ ListView {
 
         MouseArea {
             anchors.fill: parent
+            anchors.leftMargin: row.margin
+            anchors.rightMargin: row.margin
             acceptedButtons: Qt.RightButton
             onClicked: row.openMenu(true)
         }
 
         Loader {
             id: menuLoader
-            active: row.profile !== null
             asynchronous: true
             sourceComponent: NavigableMenu {
                 initiator: row
@@ -357,7 +407,9 @@ ListView {
             var index = profileList.currentIndex
             SplitSetup.deleteProfile(profileId)
             profileList.reload("")
-            profileList.currentIndex = Math.max(0, Math.min(index, profileList.profiles.length - 1))
+            if (profileList.count > 0) {
+                profileList.currentIndex = Math.min(index, profileList.count - 1)
+            }
         }
     }
 

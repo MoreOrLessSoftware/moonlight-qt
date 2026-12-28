@@ -212,6 +212,20 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
     this->appVersion = NvHTTP::getXmlString(serverInfo, "appversion");
     this->gfeVersion = NvHTTP::getXmlString(serverInfo, "GfeVersion");
     this->gpuModel = NvHTTP::getXmlString(serverInfo, "gputype");
+
+    // Our Sunshine fork says to paired clients, and Rubylight to all
+    const QString sunshineVersion = NvHTTP::getXmlString(serverInfo, "MlVersion");
+    const QString rubylightVersion = NvHTTP::getXmlString(serverInfo, "RustHostVersion");
+    if (!sunshineVersion.isEmpty()) {
+        this->hostSoftware = "Sunshine " + sunshineVersion;
+    }
+    else if (!rubylightVersion.isEmpty()) {
+        this->hostSoftware = "Rubylight " + rubylightVersion;
+    }
+    else if (this->isNvidiaServerSoftware) {
+        this->hostSoftware = "GeForce Experience " + this->gfeVersion;
+    }
+
     this->activeAddress = http.address();
     this->state = NvComputer::CS_ONLINE;
     this->pendingQuit = false;
@@ -571,6 +585,7 @@ bool NvComputer::update(const NvComputer& that)
     ASSIGN_IF_CHANGED(supportsGames);
     ASSIGN_IF_CHANGED(activeAddress);
     ASSIGN_IF_CHANGED(state);
+    ASSIGN_IF_CHANGED(hostSoftware);
     ASSIGN_IF_CHANGED(gfeVersion);
     ASSIGN_IF_CHANGED(appVersion);
     ASSIGN_IF_CHANGED(isSupportedServerVersion);

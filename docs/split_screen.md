@@ -13,9 +13,9 @@ Stream from two hosts at once on one display, each in half of the screen, with e
 
 ## Starting from Moonlight
 
-The split-screen button in the top bar (left of Add PC) opens the list of your saved split screens, with the last one you used selected. Click one or its **Start** button to start it, or press **A** or **Start** on a gamepad. The button with three dots (or **X**, the Menu key or a right-click) opens a menu with the rest: **Edit Profile** for the setup page, rename, duplicate, delete, wake a PC that's offline, and **Copy command** for [starting it by name](#starting-a-split-screen-from-the-command-line).
+The split-screen button in the top bar of the PC list opens the list of your saved split screens, with the last one you used selected. Its **Start** button, or **Start** on a gamepad, starts it. Clicking it anywhere else, or **A** or Enter, opens it on the setup page to edit. The button with three dots (or **X**, the Menu key or a right-click) opens a menu with the rest: **Edit Profile** for the setup page, rename, duplicate, delete, wake a PC that's offline, and **Copy command** for [starting it by name](#starting-a-split-screen-from-the-command-line).
 
-**New split screen profile...** at the end of the list opens the setup page, starting from Moonlight's settings. To start from a saved one instead, duplicate it and edit the copy. **Split Screen...** in a PC's menu also opens the page for a new one, with that PC on the left, and **Split Screen with This Game...** in an app's menu with that PC and app.
+**New split screen profile...** below the list opens the setup page, starting from Moonlight's settings. To start from a saved one instead, duplicate it and edit the copy. **Split Screen with This Game...** in an app's menu also opens the page for a new one, with that PC and app on the left.
 
 The page has a name at the top, filled in from the two sides if you leave it empty, and a column for each side:
 
