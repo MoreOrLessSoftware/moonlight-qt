@@ -16,10 +16,14 @@ import StreamingPreferences 1.0
 import SystemProperties 1.0
 
 // Setting up a split screen: a host, an app and stream settings for each side, then the
-// settings both share. One side can be a game on this PC instead of a stream. Start runs it in the stream executable while we hide, like a stream.
+// settings both share. One side can be a game on this PC instead of a stream. It's saved as a
+// profile, for the list (SplitProfilesView.qml) and the command line.
 Flickable {
     id: splitPage
     objectName: qsTr("Split Screen")
+
+    // The profile to edit, or empty for a new one
+    property string initialProfileId: ""
 
     // From a PC's or an app's context menu: the first side's host (and app)
     property string initialUuid: ""
@@ -28,8 +32,9 @@ Flickable {
     readonly property bool horizontal: layoutComboBox.currentIndex === 1
     readonly property size halfSize: SplitSetup.getHalfSize(Screen.virtualX, Screen.virtualY, horizontal)
     readonly property var heights: SplitSetup.getHeights(Screen.virtualX, Screen.virtualY, horizontal)
-    readonly property var lastSplit: SplitSetup.loadLastSplit()
-    // The app last chosen for each host, by the host's UUID
+    readonly property var savedProfile: SplitSetup.getProfile(initialProfileId)
+    readonly property var savedSplit: savedProfile.split || {}
+    // The app chosen for each host while the page is open, by the host's UUID
     property var hostApps: savedHostApps()
     property ComputerModel computerModel: createComputerModel()
     property string startError: ""
@@ -128,46 +133,22 @@ Flickable {
     function savedHostApps()
     {
         var apps = {}
-        // From before they were saved for each host: the last split's
-        var sides = lastSplit.sides || []
+        var sides = savedSplit.sides || []
         for (var i = 0; i < sides.length; i++) {
             if (sides[i].uuid && sides[i].uuid !== localHost && sides[i].app) {
                 apps[sides[i].uuid] = sides[i].app
             }
         }
-        return Object.assign(apps, lastSplit.hostApps || {})
+        return apps
     }
 
-    // A side's saved values: the last split's, with the context menu's host on the first side
+    // A side's saved values, or for a new profile the context menu's host on the first side
     function savedSide(side)
     {
-        var sides = lastSplit.sides || []
-        var saved0 = sides[0] || {}
-        var saved1 = sides[1] || {}
-        if (initialUuid !== "") {
-            // Whichever side that host was on last time gives its settings, and a game on this
-            // PC stays, on the other side
-            if (saved1.uuid === initialUuid || saved0.uuid === localHost) {
-                var swapped = saved0
-                saved0 = saved1
-                saved1 = swapped
-            }
-            if (saved0.uuid !== initialUuid) {
-                saved0 = Object.assign({}, saved0)
-                saved0.uuid = initialUuid
-                saved0.app = hostApps[initialUuid] || ""
-                saved0.hostGame = {}
-            }
-            if (initialAppName !== "") {
-                saved0 = Object.assign({}, saved0)
-                saved0.app = initialAppName
-            }
-            if (saved1.uuid === initialUuid) {
-                saved1 = Object.assign({}, saved1)
-                saved1.uuid = ""
-            }
+        if (side === 0 && initialUuid !== "") {
+            return { uuid: initialUuid, app: initialAppName }
         }
-        return side === 0 ? saved0 : saved1
+        return (savedSplit.sides || [])[side] || {}
     }
 
     // The split command's arguments after "split", with each host by UUID, or by name to
@@ -181,7 +162,7 @@ Flickable {
                 args.push(localHost, byName ? sides[i].gameCommandName : sides[i].gameId)
                 continue
             }
-            args.push(byName && sides[i].host !== null ? sides[i].host.name : sides[i].uuid, sides[i].appName)
+            args.push(byName && sides[i].host !== null ? sides[i].host.name : sides[i].uuid, sides[i].chosenApp)
         }
         args.push("--layout", horizontal ? "horizontal" : "vertical")
         for (var j = 0; j < 2; j++) {
@@ -272,6 +253,9 @@ Flickable {
                 // While it's a game on this PC, the app and settings are the last stream's
                 app: panel.wantedApp,
                 game: panel.gameId,
+                gameArguments: panel.gameArguments,
+                restartSteam: panel.restartSteamChecked,
+                scripts: panel.gameScripts,
                 height: panel.streamHeight === halfSize.height ? 0 : panel.streamHeight,
                 fps: panel.fps,
                 codec: panel.codecName,
@@ -284,7 +268,6 @@ Flickable {
         }
         return {
             sides: savedSides,
-            hostApps: hostApps,
             layout: horizontal ? "horizontal" : "vertical",
             sendRate: sendRate(),
             fec: fecPercentage(),
@@ -292,71 +275,102 @@ Flickable {
         }
     }
 
-    // currentSplit() as it opened or was last saved, as text, or empty until it has opened
-    property string keptSplit: ""
+    // The profile on the page, empty until it's saved
+    property string profileId: initialProfileId
+    property string profileName: savedProfile.name || ""
 
-    // Saves what was changed. A page that was only opened, such as with another PC from its
-    // menu, leaves the last split as it was.
-    function saveChanges()
-    {
-        side0.saveGameOptions()
-        side1.saveGameOptions()
-
+    // What's on the page as text, without what the hosts tell us about their games, and that as it
+    // opened or was last saved (empty until it has opened)
+    readonly property string currentText: {
         var split = currentSplit()
-        var text = JSON.stringify(split)
-        if (keptSplit !== "" && text !== keptSplit) {
-            SplitSetup.saveLastSplit(split)
-            keptSplit = text
+        for (var i = 0; i < split.sides.length; i++) {
+            var game = split.sides[i].hostGame
+            split.sides[i].hostGame = game.plugin ? game.plugin + "/" + game.id : ""
         }
+        return JSON.stringify(split)
     }
+    property string keptText: ""
 
-    function startSplit()
+    readonly property bool changed: keptText !== "" && (currentText !== keptText || nameField.text !== profileName)
+
+    // Saving doesn't need the hosts to be online, as starting does
+    readonly property bool complete: side0.complete && side1.complete
+    readonly property bool canSave: complete && !nameTaken
+
+    // For a name that's left empty
+    readonly property string suggestedName: complete ? SplitSetup.getFreeName(side0.shortName + " + " + side1.shortName, profileId) : ""
+    readonly property bool nameTaken: SplitSetup.cleanName(nameField.text) !== "" && SplitSetup.isNameTaken(nameField.text, profileId)
+
+    function save()
     {
-        startError = ""
-        if (!ready) {
+        if (!canSave) {
             return
         }
-
-        var args = splitArguments(false)
 
         // An app that came up by itself counts as chosen now
         var sides = [side0, side1]
+        var savedSides = []
         for (var i = 0; i < 2; i++) {
             if (!sides[i].local) {
-                sides[i].wantedApp = sides[i].appName
-                hostApps[sides[i].uuid] = sides[i].appName
+                sides[i].wantedApp = sides[i].chosenApp
             }
-            sides[i].saveGameOptions()
+            savedSides.push({ uuid: sides[i].uuid, host: sides[i].hostName, title: sides[i].title })
         }
-        var split = currentSplit()
-        SplitSetup.saveLastSplit(split)
-        keptSplit = JSON.stringify(split)
 
-        // Let go of the gamepads for the gamepad chooser, as for a stream
-        SdlGamepadKeyNavigation.disable()
-        if (!StreamHandoff.launchSplit(args, window)) {
-            SdlGamepadKeyNavigation.enable()
-            startError = qsTr("The split screen couldn't start.")
-            return
-        }
-        StreamHandoff.streamFinished.connect(splitFinished)
-
-        // Hiding also stops polling the hosts
-        window.visible = false
+        var saved = SplitSetup.saveProfile({
+            id: profileId,
+            name: SplitSetup.cleanName(nameField.text) !== "" ? nameField.text : suggestedName,
+            args: splitArguments(false),
+            split: currentSplit(),
+            sides: savedSides
+        })
+        profileId = saved.id
+        profileName = saved.name
+        nameField.text = saved.name
+        keptText = currentText
     }
 
-    function splitFinished(quitAndExit)
+    // For main.qml, before it goes back: whether we stay to ask about unsaved changes
+    property bool leaving: false
+    function holdBack()
     {
-        StreamHandoff.streamFinished.disconnect(splitFinished)
-        if (quitAndExit) {
-            Qt.quit()
-            return
+        if (leaving || !changed) {
+            return false
         }
+        leaveDialog.open()
+        return true
+    }
 
-        SdlGamepadKeyNavigation.enable()
-        window.visible = true
-        window.raise()
-        window.requestActivate()
+    function leave()
+    {
+        leaving = true
+        window.goBack()
+    }
+
+    NavigableMessageDialog {
+        id: leaveDialog
+        text: splitPage.canSave ? qsTr("Save the changes to this split screen?") :
+              splitPage.nameTaken ? qsTr("Another split screen has this name, so this one can't be saved. Leave without saving?") :
+                                    qsTr("This split screen isn't finished, so it can't be saved. Leave without saving?")
+        imageSrc: "qrc:/res/baseline-help_outline-24px.svg"
+        standardButtons: splitPage.canSave ? Dialog.Save | Dialog.Discard | Dialog.Cancel : Dialog.Discard | Dialog.Cancel
+        onAccepted: {
+            splitPage.save()
+            splitPage.leave()
+        }
+        onDiscarded: {
+            close()
+            splitPage.leave()
+        }
+    }
+
+    // As it is on the page, saved or not
+    function startSplit()
+    {
+        startError = ""
+        if (ready && !window.startSplitScreen(splitArguments(false))) {
+            startError = qsTr("The split screen couldn't start.")
+        }
     }
 
     function sendRate()
@@ -379,22 +393,13 @@ Flickable {
         if (!splitPage.Window.activeFocusItem || !isDescendant(splitPage.Window.activeFocusItem)) {
             side0.focusFirst()
         }
-        if (keptSplit === "") {
-            keptSplit = JSON.stringify(currentSplit())
+        if (keptText === "") {
+            keptText = currentText
         }
     }
 
     StackView.onDeactivating: {
         SdlGamepadKeyNavigation.setUiNavMode(false)
-        saveChanges()
-    }
-
-    // Quitting doesn't leave the page first
-    Connections {
-        target: Qt.application
-        function onAboutToQuit() {
-            splitPage.saveChanges()
-        }
     }
 
     function isDescendant(item)
@@ -453,10 +458,8 @@ Flickable {
                 best = next
                 break
             }
-            // Among a row of PCs, the chosen one
             var distance = Math.abs(next.mapToItem(contentItem, 0, next.height / 2).y - y)
-            if (!best || distance < bestDistance - 1 ||
-                    (distance < bestDistance + 1 && next.highlighted === true && best.highlighted !== true)) {
+            if (!best || distance < bestDistance - 1) {
                 best = next
                 bestDistance = distance
             }
@@ -710,6 +713,13 @@ Flickable {
         readonly property var host: computerIndex >= 0 ? hostInfo.objectAt(computerIndex) : null
         property AppModel appModel: null
         property string wantedApp: ""
+        // What saving and showing it need, which an offline host still has
+        readonly property string chosenApp: appName !== "" ? appName : wantedApp
+        readonly property bool complete: local ? game !== null : uuid !== "" && uuid !== other.uuid && chosenApp !== ""
+        readonly property string hostName: local ? qsTr("This PC") : host !== null ? host.name : savedHostName
+        property string savedHostName: ""
+        readonly property string title: local ? (game !== null ? game.name : "") : sendsGame ? hostGame.name : chosenApp
+        readonly property string shortName: local ? title : hostName
         readonly property string appName: appComboBox.currentIndex >= 0 ? appComboBox.currentText : ""
         property string runningApp: ""
         property int streamHeight: 0
@@ -804,8 +814,11 @@ Flickable {
             if (local) {
                 return game === null ? qsTr("Choose a game.") : ""
             }
-            if (host === null) {
+            if (uuid === "") {
                 return qsTr("Choose a host.")
+            }
+            if (host === null) {
+                return qsTr("%1 isn't in the PC list any more.").arg(savedHostName)
             }
             if (uuid === other.uuid) {
                 return qsTr("Both sides have the same host. A host streams one session at a time.")
@@ -831,6 +844,21 @@ Flickable {
             return ""
         }
 
+        // Whether that's just something not chosen yet, which the lists show themselves
+        readonly property bool unchosen: local ? game === null : uuid === "" ||
+                                                                   (host !== null && host.online && host.paired && host.serverSupported && appName === "")
+
+        readonly property bool searching: !local && host !== null && host.statusUnknown
+
+        // What to know about the host, beside it
+        readonly property string notice: {
+            if (status !== "") {
+                return unchosen ? "" : status
+            }
+            return !local && runningApp !== "" && runningApp !== appName ?
+                        qsTr("%1 is running there. Starting asks to quit it.").arg(runningApp) : ""
+        }
+
         // Where the audio settings start
         readonly property real audioTop: audioGrid.y
 
@@ -846,18 +874,76 @@ Flickable {
 
         function focusFirst()
         {
-            if (local) {
-                localButton.forceActiveFocus(Qt.TabFocus)
-                return
+            hostComboBox.forceActiveFocus(Qt.TabFocus)
+        }
+
+        // What the host list offers: this PC, the PCs that are online and paired, and the one
+        // chosen whatever its state. Not what the other side has: a host can't stream to both,
+        // and one side at least has to stream.
+        readonly property var hostChoices: {
+            var choices = []
+            if (SplitSetup.canPlayLocally() && !other.local) {
+                choices.push({ uuid: splitPage.localHost, text: qsTr("This PC") })
             }
-            for (var i = 0; i < hostRepeater.count; i++) {
-                var button = hostRepeater.itemAt(i)
-                if (button && button.visible && button.enabled) {
-                    button.forceActiveFocus(Qt.TabFocus)
-                    return
+            var listed = local
+            for (var i = 0; i < hostInfo.count; i++) {
+                var candidate = hostInfo.objectAt(i)
+                var candidateUuid = splitPage.computerModel.getComputerUuid(i)
+                if (!candidate) {
+                    continue
+                }
+                if (candidateUuid === uuid) {
+                    listed = true
+                    choices.push({ uuid: uuid, text: candidate.name })
+                }
+                else if (candidate.online && candidate.paired && candidateUuid !== other.uuid) {
+                    choices.push({ uuid: candidateUuid, text: candidate.name })
                 }
             }
-            appComboBox.forceActiveFocus(Qt.TabFocus)
+            // Saved, and deleted from the PC list since
+            if (!listed && savedHostName !== "") {
+                choices.push({ uuid: uuid, text: savedHostName })
+            }
+            return choices
+        }
+        property string filledHosts: ""
+        onHostChoicesChanged: fillHosts()
+        Component.onCompleted: fillHosts()
+
+        function fillHosts()
+        {
+            // The hosts' states update all the time, mostly to what they were
+            var hosts = JSON.stringify([uuid, hostChoices])
+            if (hosts === filledHosts) {
+                return
+            }
+            filledHosts = hosts
+
+            hostModel.clear()
+            var selected = -1
+            for (var i = 0; i < hostChoices.length; i++) {
+                hostModel.append(hostChoices[i])
+                if (hostChoices[i].uuid === uuid) {
+                    selected = i
+                }
+            }
+            hostComboBox.currentIndex = selected
+            hostComboBox.recalculateWidth()
+        }
+
+        function chooseHost(hostUuid)
+        {
+            if (uuid === hostUuid) {
+                return
+            }
+            uuid = hostUuid
+            if (local) {
+                loadApps(-1)
+                return
+            }
+            wantedApp = splitPage.hostApps[hostUuid] || ""
+            hostGame = null
+            loadApps(splitPage.computerIndexOf(hostUuid))
         }
 
         // Takes the other side's resolution, frame rate, codec and bitrate
@@ -875,7 +961,12 @@ Flickable {
 
         function load(saved)
         {
+            if (saved.game) {
+                gameOptions[saved.game] = { arguments: saved.gameArguments, restartSteam: saved.restartSteam, scripts: saved.scripts }
+            }
             gameId = saved.game || ""
+            var savedSides = splitPage.savedProfile.sides || []
+            savedHostName = savedSides[side] ? savedSides[side].host : ""
             uuid = saved.uuid === splitPage.localHost && !SplitSetup.canPlayLocally() ? "" : (saved.uuid || "")
             wantedApp = saved.app || ""
             streamHeight = saved.height || 0
@@ -893,7 +984,7 @@ Flickable {
             bitrateKbps = saved.bitrate || StreamingPreferences.bitrateKbps
             audioDevice = saved.audioDevice || ""
             audioOutput = saved.audioOutput || "all"
-            hostGame = savedHostGame(saved)
+            hostGame = saved.hostGame && saved.hostGame.plugin ? saved.hostGame : null
             matchSettings = side === 1 && (saved.match === undefined || saved.match)
 
             fillHeights()
@@ -908,16 +999,6 @@ Flickable {
             findHost()
         }
 
-        function savedHostGame(saved)
-        {
-            if (saved.hostGame !== undefined) {
-                return saved.hostGame.plugin ? saved.hostGame : null
-            }
-            // From when they were launch arguments, as text: a game's name or ID
-            var match = /(?:^|\s)([a-z0-9][\w-]*)\.game=(.+?)(?=\s+[\w-]+\.[\w.-]+=|\s*$)/.exec(saved.args || "")
-            return match !== null ? { plugin: match[1], id: match[2], name: match[2], library: "" } : null
-        }
-
         // Brings the game up to date with the host's list, such as one saved by name
         function checkHostGame()
         {
@@ -929,37 +1010,24 @@ Flickable {
             }
         }
 
-        // The game's arguments and Steam option as they're saved, and whether that's newer than
-        // what games has
-        property string keptArguments: ""
-        property bool keptRestartSteam: false
-        property string keptScripts: ""
-        property bool gamesOutdated: false
+        // The options of each game chosen while the page is open, by its ID, to go back to one
+        property var gameOptions: ({})
 
-        function saveGameOptions()
+        function keepGameOptions()
         {
-            if (game !== null && (gameArguments !== keptArguments || restartSteamChecked !== keptRestartSteam)) {
-                SplitSetup.saveGameOptions(gameId, gameArguments, restartSteamChecked)
-                keptArguments = gameArguments
-                keptRestartSteam = restartSteamChecked
-                gamesOutdated = true
-            }
-            if (game !== null && JSON.stringify(gameScripts) !== keptScripts) {
-                SplitSetup.saveGameScripts(gameId, gameScripts)
-                keptScripts = JSON.stringify(gameScripts)
-                gamesOutdated = true
+            if (game !== null) {
+                gameOptions[gameId] = { arguments: gameArguments, restartSteam: restartSteamChecked, scripts: gameScripts }
             }
         }
 
         // With this game chosen, or the one there is
         function loadGames(id)
         {
-            saveGameOptions()
+            keepGameOptions()
             if (id) {
                 gameId = id
             }
             games = SplitSetup.getLocalGames()
-            gamesOutdated = false
             gameModel.clear()
             var selected = -1
             for (var i = 0; i < games.length; i++) {
@@ -977,14 +1045,13 @@ Flickable {
         function selectGame(index)
         {
             gameId = index >= 0 ? games[index].id : ""
-            gameArgsField.text = index >= 0 ? games[index].arguments : ""
-            restartSteamCheckBox.checked = index >= 0 && games[index].restartSteam
-            var scripts = index >= 0 ? games[index].scripts : {}
+            var options = gameOptions[gameId] || {}
+            var scripts = options.scripts || {}
+            gameArgsField.text = options.arguments || ""
+            restartSteamCheckBox.checked = options.restartSteam !== undefined ? options.restartSteam
+                                                                              : index >= 0 && games[index].usesSteamInput
             beforeScriptRow.load(scripts.before, scripts.beforeArguments)
             afterScriptRow.load(scripts.after, scripts.afterArguments)
-            keptArguments = gameArguments
-            keptRestartSteam = restartSteamChecked
-            keptScripts = JSON.stringify(gameScripts)
             gameComboBox.currentIndex = index
             gameComboBox.recalculateWidth()
         }
@@ -1169,65 +1236,34 @@ Flickable {
                 Layout.preferredWidth: panel.labelWidth
                 text: qsTr("Host")
             }
-            // The PCs that are online and paired, one button each
-            Flow {
-                spacing: 5
+            RowLayout {
                 Layout.fillWidth: true
 
-                Button {
-                    id: localButton
-                    visible: SplitSetup.canPlayLocally()
-                    text: qsTr("This PC")
-                    highlighted: panel.local
-                    // One side at least has to stream
-                    enabled: !panel.other.local
-
-                    onClicked: {
-                        if (!panel.local) {
-                            panel.uuid = splitPage.localHost
-                            panel.loadApps(-1)
-                        }
-                    }
-                    Keys.onReturnPressed: clicked()
-                    Keys.onEnterPressed: clicked()
-
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 5000
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Plays a game installed on this PC in this half, instead of streaming.")
+                AutoResizingComboBox {
+                    id: hostComboBox
+                    model: ListModel { id: hostModel }
+                    textRole: "text"
+                    displayText: currentIndex >= 0 ? currentText :
+                                 splitPage.anyHostAvailable ? qsTr("Choose a host") : qsTr("No paired hosts are online")
+                    maximumWidth: panel.width * 0.6
+                    onActivated: panel.chooseHost(hostModel.get(currentIndex).uuid)
+                    onDisplayTextChanged: recalculateWidth()
                 }
 
-                Repeater {
-                    id: hostRepeater
-                    model: splitPage.computerModel
-
-                    delegate: Button {
-                        readonly property string hostUuid: splitPage.computerModel.getComputerUuid(index)
-
-                        visible: model.online && model.paired
-                        text: model.name
-                        highlighted: panel.uuid === hostUuid
-                        // The other side's PC can't stream to this side too
-                        enabled: hostUuid !== panel.other.uuid
-
-                        onClicked: {
-                            if (panel.uuid !== hostUuid) {
-                                panel.uuid = hostUuid
-                                panel.wantedApp = splitPage.hostApps[hostUuid] || ""
-                                panel.hostGame = null
-                                panel.loadApps(index)
-                            }
-                        }
-                        Keys.onReturnPressed: clicked()
-                        Keys.onEnterPressed: clicked()
-                    }
+                Image {
+                    visible: panel.notice !== "" && !panel.searching
+                    source: "qrc:/res/baseline-warning-24px.svg"
+                    sourceSize.width: 24
+                    sourceSize.height: 24
+                    Layout.leftMargin: 5
                 }
-
+                // There without a text too: it takes the rest of the row, without which the whole
+                // side would only be as wide as its controls
                 Label {
-                    visible: !splitPage.anyHostAvailable
-                    height: 40
-                    verticalAlignment: Text.AlignVCenter
-                    text: qsTr("No paired hosts are online.")
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: panel.notice
+                    color: panel.searching ? "white" : "#ffb74d"
                 }
             }
 
@@ -1244,13 +1280,8 @@ Flickable {
                 maximumWidth: panel.width * 0.6
                 onActivated: {
                     if (currentIndex < panel.games.length) {
-                        panel.saveGameOptions()
-                        if (panel.gamesOutdated) {
-                            panel.loadGames(panel.games[currentIndex].id)
-                        }
-                        else {
-                            panel.selectGame(currentIndex)
-                        }
+                        panel.keepGameOptions()
+                        panel.selectGame(currentIndex)
                         return
                     }
 
@@ -1484,7 +1515,7 @@ Flickable {
                 ToolTip.delay: 1000
                 ToolTip.timeout: 5000
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Command line arguments for the game, kept for each game. {width} and {height} become the size of its half in pixels. The ones set in Steam are used too.")
+                ToolTip.text: qsTr("Command line arguments for the game. {width} and {height} become the size of its half in pixels. The ones set in Steam are used too.")
             }
             Label {
                 visible: beforeScriptRow.visible
@@ -1495,7 +1526,7 @@ Flickable {
                 id: beforeScriptRow
                 visible: panel.local && panel.game !== null && fileDialogLoader.status === Loader.Ready
                 buttonWidth: panel.width * 0.35
-                description: qsTr("A PowerShell script to run before the game, kept for each game. The game starts once it has ended.")
+                description: qsTr("A PowerShell script to run before the game. The game starts once it has ended.")
             }
 
             Label {
@@ -1507,7 +1538,7 @@ Flickable {
                 id: afterScriptRow
                 visible: panel.local && panel.game !== null && fileDialogLoader.status === Loader.Ready
                 buttonWidth: panel.width * 0.35
-                description: qsTr("A PowerShell script to run once the game has closed, kept for each game. It also runs if the split screen ended before the game.")
+                description: qsTr("A PowerShell script to run once the game has closed. It also runs if the split screen ended before the game.")
             }
             CheckBox {
                 id: restartSteamCheckBox
@@ -1670,17 +1701,6 @@ Flickable {
             }
         }
 
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            visible: text !== ""
-            text: panel.status !== "" ? panel.status
-                                      : (!panel.local && panel.runningApp !== "" && panel.runningApp !== panel.appName
-                                         ? qsTr("%1 is running there. Starting asks to quit it.").arg(panel.runningApp) : "")
-            font.pointSize: 9
-            opacity: 0.8
-        }
-
     }
 
     ColumnLayout {
@@ -1692,12 +1712,43 @@ Flickable {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 40
+            spacing: 10
+
+            Label {
+                text: qsTr("Name")
+            }
+            TextField {
+                id: nameField
+                Layout.preferredWidth: 400
+                text: splitPage.savedProfile.name || ""
+                // Material would show it above a name too
+                placeholderText: text === "" ? splitPage.suggestedName : ""
+                maximumLength: 60
+            }
+            Label {
+                visible: splitPage.nameTaken
+                Layout.fillWidth: true
+                text: qsTr("Another split screen has this name.")
+                color: "#ef9a9a"
+                elide: Text.ElideRight
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 20
 
             SidePanel {
                 id: side0
                 side: 0
                 other: side1
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                color: "white"
+                opacity: 0.25
             }
 
             SidePanel {
@@ -1710,7 +1761,8 @@ Flickable {
         // The settings for both, with Start beside them, under the second side
         RowLayout {
             Layout.fillWidth: true
-            spacing: 40
+            // As far apart as the sides are, with the line between them
+            spacing: 41
 
             // As wide as the first side, so Start lines up with the second
             ColumnLayout {
@@ -1738,7 +1790,7 @@ Flickable {
                     AutoResizingComboBox {
                         id: layoutComboBox
                         model: [qsTr("Side by side"), qsTr("One above the other")]
-                        currentIndex: splitPage.lastSplit.layout === "horizontal" ? 1 : 0
+                        currentIndex: splitPage.savedSplit.layout === "horizontal" ? 1 : 0
                         Component.onCompleted: recalculateWidth()
                     }
 
@@ -1753,7 +1805,7 @@ Flickable {
                             maximumWidth: 400
                             model: [qsTr("Host setting"), qsTr("Custom")]
                             Component.onCompleted: {
-                                var rate = splitPage.lastSplit.sendRate !== undefined ? splitPage.lastSplit.sendRate
+                                var rate = splitPage.savedSplit.sendRate !== undefined ? splitPage.savedSplit.sendRate
                                                                                      : StreamingPreferences.videoSendRateMbps
                                 currentIndex = rate > 0 ? 1 : 0
                                 sendRateSlider.value = rate > 0 ? rate : 800
@@ -1793,7 +1845,7 @@ Flickable {
                             maximumWidth: 400
                             model: [qsTr("Host setting"), qsTr("Off"), qsTr("Custom")]
                             Component.onCompleted: {
-                                var fec = splitPage.lastSplit.fec !== undefined ? splitPage.lastSplit.fec
+                                var fec = splitPage.savedSplit.fec !== undefined ? splitPage.savedSplit.fec
                                                                                : StreamingPreferences.fecPercentage
                                 currentIndex = fec < 0 ? 0 : (fec === 0 ? 1 : 2)
                                 fecSlider.value = fec > 0 ? fec : 10
@@ -1826,7 +1878,7 @@ Flickable {
                         textRole: "text"
                         model: splitPage.statsModes
                         Component.onCompleted: {
-                            var saved = splitPage.lastSplit.stats
+                            var saved = splitPage.savedSplit.stats
                             currentIndex = Math.max(0, splitPage.statsModes.findIndex(function(mode) {
                                 return saved !== undefined ? mode.name === saved
                                                            : mode.val === StreamingPreferences.perfOverlayMode
@@ -1851,24 +1903,44 @@ Flickable {
                 Layout.topMargin: bothSidesTitle.height + 20
                 spacing: 5
 
-                Button {
-                    id: startButton
-                    text: qsTr("Start Split Screen")
-                    enabled: splitPage.ready
-                    highlighted: true
-                    // Apart from the PCs' buttons, in the accent color. A deep green, as the
-                    // dark theme's own is too light for white text.
-                    Material.accent: Material.color(Material.Green, Material.Shade700)
-                    font.pointSize: 13
-                    icon.source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 28
-                    icon.height: 28
-                    leftPadding: 20
-                    rightPadding: 24
-                    Layout.preferredHeight: 64
-                    onClicked: splitPage.startSplit()
-                    Keys.onReturnPressed: clicked()
-                    Keys.onEnterPressed: clicked()
+                RowLayout {
+                    spacing: 10
+                    Button {
+                        id: startButton
+                        text: qsTr("Start Split Screen")
+                        enabled: splitPage.ready
+                        highlighted: true
+                        // Apart from the PCs' buttons, in the accent color. A deep green, as the
+                        // dark theme's own is too light for white text.
+                        Material.accent: Material.color(Material.Green, Material.Shade700)
+                        font.pointSize: 13
+                        icon.source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
+                        icon.width: 28
+                        icon.height: 28
+                        leftPadding: 20
+                        rightPadding: 24
+                        Layout.preferredHeight: 64
+                        onClicked: splitPage.startSplit()
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                    }
+                    Button {
+                        text: qsTr("Save")
+                        // It keeps the focus once it has saved, so it isn't disabled then
+                        enabled: splitPage.canSave
+                        font.pointSize: 13
+                        leftPadding: 24
+                        rightPadding: 24
+                        Layout.preferredHeight: 64
+                        onClicked: splitPage.save()
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                    }
+                    Label {
+                        visible: splitPage.profileId !== "" || splitPage.changed
+                        text: splitPage.changed ? qsTr("Not saved") : qsTr("Saved")
+                        opacity: 0.7
+                    }
                 }
 
                 Label {

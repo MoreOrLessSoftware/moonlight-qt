@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
@@ -16,6 +17,11 @@ namespace AudioOutput
 
     // The names of the audio devices there are now, as SDL has them
     QStringList devices();
+
+    // The devices Windows knows that aren't connected now, like Bluetooth headphones that are
+    // off, by name with how many channels they have (0 if that's not known). Not the ones whose
+    // driver or display is gone, which Windows never forgets.
+    QMap<QString, int> disconnectedDevices();
 
     // How many channels the device with this name has (or the default one, for an empty name),
     // or 0 if it isn't there

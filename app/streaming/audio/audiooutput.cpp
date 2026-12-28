@@ -2,6 +2,16 @@
 
 #include "SDL_compat.h"
 
+#ifdef Q_OS_WIN32
+#include <Windows.h>
+#include <mmdeviceapi.h>
+#include <mmreg.h>
+#include <propsys.h>
+#include <wrl/client.h>
+
+using Microsoft::WRL::ComPtr;
+#endif
+
 namespace
 {
 
@@ -109,6 +119,57 @@ QStringList devices()
         }
     }
     return list;
+}
+
+QMap<QString, int> disconnectedDevices()
+{
+    QMap<QString, int> found;
+#ifdef Q_OS_WIN32
+    // PKEY_Device_FriendlyName, which SDL names devices by too, and PKEY_AudioEngine_DeviceFormat
+    static const PROPERTYKEY k_Name = { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 };
+    static const PROPERTYKEY k_Format = { { 0xf19f064d, 0x082c, 0x4e27, { 0xbc, 0x73, 0x68, 0x82, 0xa1, 0xbb, 0x8e, 0x4c } }, 0 };
+
+    // Fails harmlessly where Qt already did it
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    {
+        ComPtr<IMMDeviceEnumerator> enumerator;
+        ComPtr<IMMDeviceCollection> endpoints;
+        UINT count = 0;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))) &&
+                SUCCEEDED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_UNPLUGGED, &endpoints))) {
+            endpoints->GetCount(&count);
+        }
+        for (UINT i = 0; i < count; i++) {
+            ComPtr<IMMDevice> endpoint;
+            ComPtr<IPropertyStore> properties;
+            if (FAILED(endpoints->Item(i, &endpoint)) || FAILED(endpoint->OpenPropertyStore(STGM_READ, &properties))) {
+                continue;
+            }
+
+            QString name;
+            int channels = 0;
+            PROPVARIANT value;
+            PropVariantInit(&value);
+            if (SUCCEEDED(properties->GetValue(k_Name, &value)) && value.vt == VT_LPWSTR) {
+                name = QString::fromWCharArray(value.pwszVal);
+            }
+            PropVariantClear(&value);
+            if (SUCCEEDED(properties->GetValue(k_Format, &value)) && value.vt == VT_BLOB &&
+                    value.blob.cbSize >= sizeof(PCMWAVEFORMAT)) {
+                channels = SDL_min(((const WAVEFORMATEX*)value.blob.pBlobData)->nChannels, 8);
+            }
+            PropVariantClear(&value);
+
+            if (!name.isEmpty()) {
+                found[name] = SDL_max(channels, found.value(name));
+            }
+        }
+    }
+    if (SUCCEEDED(com)) {
+        CoUninitialize();
+    }
+#endif
+    return found;
 }
 
 int deviceChannels(const QString& device)

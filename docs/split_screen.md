@@ -13,25 +13,39 @@ Stream from two hosts at once on one display, each in half of the screen, with e
 
 ## Starting from Moonlight
 
-The split-screen button in the top bar (left of Add PC) opens the setup page. **Split Screen...** in a PC's menu opens it with that PC on the left, and **Split Screen with This Game...** in an app's menu with that PC and app. The page has a column for each side:
+The split-screen button in the top bar (left of Add PC) opens the list of your saved split screens, with the last one you used selected. Click one or its **Start** button to start it, or press **A** or **Start** on a gamepad. The button with three dots (or **X**, the Menu key or a right-click) opens a menu with the rest: **Edit Profile** for the setup page, rename, duplicate, delete, wake a PC that's offline, and **Copy command** for [starting it by name](#starting-a-split-screen-from-the-command-line).
+
+**New split screen profile...** at the end of the list opens the setup page, starting from Moonlight's settings. To start from a saved one instead, duplicate it and edit the copy. **Split Screen...** in a PC's menu also opens the page for a new one, with that PC on the left, and **Split Screen with This Game...** in an app's menu with that PC and app.
+
+The page has a name at the top, filled in from the two sides if you leave it empty, and a column for each side:
 
 [![Split screen setup page](../screenshots/v1.8.0/split_screen_setup.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_setup.webp)
 
-- **Host:** a button for each paired host that's online, and **This PC** for [a game installed here](#a-game-on-this-pc). What the other side has can't be picked again.
-- **App:** what to stream from that host. Each host comes up with the app last chosen for it, or otherwise the one running there, which is marked "(running)". If another app is running, starting asks whether to quit it.
+- **Host:** the paired hosts that are online, and **This PC** for [a game installed here](#a-game-on-this-pc). What the other side has isn't listed.
+- **App:** what to stream from that host. A host comes up with the app running there, if there is one, which is marked "(running)". If another app is running, starting asks whether to quit it.
 - **Game:** a game for the host to start in place of the app, from its Steam or Playnite library. The stream ends when the game does. This needs [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine) with its Steam or Playnite plugin on for that app, and isn't shown for hosts that can't start games.
 - **Resolution:** the stream's height. The width keeps its half's shape. The heights are the ones in the resolution list in the settings (720p, 1080p, 1440p, 4K, each display's own and any custom ones), plus the half's own, marked "(native)". Anything but native is scaled to fit.
 - **Frame rate**, **Codec** and **Bitrate:** for that side's stream alone.
 - **Match the left side's settings** (the top side's, one above the other), on the second side: it takes the first side's resolution, frame rate, codec and bitrate, and follows any change to them. It's on at first. Untick it to set them separately.
 - **Audio device** and **Speakers:** where that side plays. See [Audio](#audio).
 
-Under the columns, **Layout**, **Send rate**, **Error correction** and **Stats overlay** apply to both sides. Everything else, such as surround sound, input, and matching the display's exact refresh rate (see [Frame Rate](#frame-rate)), comes from the settings. The page keeps your choices when you leave it or start the split screen, separately from the settings, so it opens with the same split next time.
+Under the columns, **Layout**, **Send rate**, **Error correction** and **Stats overlay** apply to both sides. Everything else, such as surround sound, input, and matching the display's exact refresh rate (see [Frame Rate](#frame-rate)), comes from the settings.
 
-Above **Start Split Screen**, **Show command line** shows the command line that starts the same split screen (with the hosts by name), with a **Copy** button, for a shortcut or a script. **Start Split Screen** hides Moonlight while the split screen runs, and the gamepad chooser comes up first, as below. Moonlight comes back when both sides have ended, and Ctrl+Alt+Shift+E in either side quits Moonlight too.
+**Save** keeps everything on the page, including the local game's launch arguments and scripts. It works while the hosts are offline too. Leaving the page with changes that aren't saved asks about them, but closing Moonlight doesn't. **Start Split Screen** starts what's on the page without saving it.
+
+Under **Start Split Screen**, **Show command line** shows the command line that starts the same split screen (with the hosts by name), with a **Copy** button, for a shortcut or a script. **Start Split Screen** hides Moonlight while the split screen runs, and the gamepad chooser comes up first, as below. Moonlight comes back when both sides have ended, and Ctrl+Alt+Shift+E in either side quits Moonlight too.
 
 With a gamepad, left and right on the D-pad move between the two sides, and **Start** starts the split screen. Hold **A** or **X** to move a slider, with bigger steps for **X**.
 
 ## Starting a Split Screen from the Command Line
+
+```
+Moonlight.exe split "<name>" [options]
+```
+
+This starts a split screen saved in Moonlight, by its name in upper or lower case. Options after the name win over what's saved, for this time only: `Moonlight.exe split "Couch co-op" --stats-overlay minimal`. `--bitrate`, `--fps` and `--video-codec` then apply to both sides.
+
+Without a saved one:
 
 ```
 Moonlight.exe split <host1> <app1> <host2> <app2> [options]
@@ -86,7 +100,7 @@ One side can play a game installed on this PC while the other streams. Pick **Th
 - The ones that only Playnite has. They start through Playnite.
 - Any program you add with **Add a game...**.
 
-**Launch arguments** are command line arguments for the game, kept for each game. The ones set in Steam are used too. `{width}` and `{height}` become the size of the game's half in pixels, for games that take their window's size that way. For example, many Unity games take:
+**Launch arguments** are command line arguments for the game. The ones set in Steam are used too. `{width}` and `{height}` become the size of the game's half in pixels, for games that take their window's size that way. For example, many Unity games take:
 
 ```
 -screen-fullscreen 0 -screen-width {width} -screen-height {height}
@@ -104,7 +118,7 @@ If the game closes, its half offers **Play again** while the other side streams 
 
 ### Scripts Before and After a Game
 
-**Script before** and **Script after** each run a PowerShell script (`.ps1`), kept for each game:
+**Script before** and **Script after** each run a PowerShell script (`.ps1`):
 
 - **Before:** the game starts once the script has ended, even if the script failed. A script that never ends keeps the game from starting.
 - **After:** runs once the game has closed. If the split screen ends first, it still runs when the game closes later. It also runs if the game didn't start, so it can undo what the first one did.
@@ -155,7 +169,7 @@ The taskbar stays out of the way of both windows, as it does for a full-screen o
 
 Both sides play on the default audio device unless the setup page says otherwise.
 
-- **Audio device:** any output in Windows, such as Bluetooth headphones for one player. While the device isn't connected, that side plays on the default one, and it moves back once the device returns.
+- **Audio device:** any output in Windows, such as Bluetooth headphones for one player. Ones that are paired but off are listed too, marked "(not connected)". While the device isn't connected, that side plays on the default one, and it moves back once the device returns.
 - **Speakers:** some of that device's speakers, such as the left ones for one side and the right ones for the other. On a surround system, these include the side and rear ones. Unless a side plays on all of them, it gets its whole mix there, left and right together, so nothing is missing.
 - **Volume:** in the overlay menu, for that side only. It's kept for each host. Beside a local game, the stream's menu also has **Game Volume**, kept for each game.
 

@@ -1,5 +1,6 @@
 #include "commandlineparser.h"
 #include "streaming/audio/audiooutput.h"
+#include "streaming/splitprofiles.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -824,8 +825,70 @@ SplitCommandLineParser::~SplitCommandLineParser()
 {
 }
 
-void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences *preferences)
+// "split <profile> [options]", with the profile's arguments in place of its name. The options stay
+// after them, so they win.
+static QStringList expandSplitProfile(const CommandLineParser& parser, const QStringList& args)
 {
+    const QString name = parser.positionalArguments().at(1);
+    const QVariantMap profile = SplitProfiles::find(name);
+    if (profile.isEmpty()) {
+        const QStringList names = SplitProfiles::names();
+        parser.showError(QString("No split screen is saved as '%1'. ").arg(name) +
+                         (names.isEmpty() ? QString("None are saved yet.") : "The saved ones are:\n  " + names.join("\n  ")));
+    }
+
+    // One option, with its value if that's the next argument
+    const auto optionLength = [&parser](const QStringList& list, int i, QString* option) {
+        *option = list[i];
+        while (option->startsWith('-')) {
+            option->remove(0, 1);
+        }
+        bool hasInlineValue = option->contains('=');
+        *option = option->section('=', 0, 0);
+        return parser.takesValue(*option) && !hasInlineValue && i + 1 < list.size() ? 2 : 1;
+    };
+
+    QStringList options, optionNames;
+    for (int i = 1; i < args.size();) {
+        if (!args[i].startsWith('-') || args[i] == "-") {
+            // "split" or the name
+            i++;
+            continue;
+        }
+        QString option;
+        int length = optionLength(args, i, &option);
+        options.append(args.mid(i, length));
+        optionNames.append(option);
+        i += length;
+    }
+
+    // An option for both sides replaces the profile's for each, which would win over it
+    QStringList replaced;
+    for (const char* option : { "bitrate", "fps", "video-codec" }) {
+        if (optionNames.contains(option) || (qstrcmp(option, "fps") == 0 && optionNames.contains("fps-auto"))) {
+            replaced << QString(option) + "1" << QString(option) + "2";
+        }
+    }
+
+    QStringList expanded = { args.value(0), "split" };
+    const QStringList saved = profile.value("args").toStringList();
+    for (int i = 0; i < saved.size();) {
+        QString option;
+        int length = 1;
+        if (saved[i].startsWith('-')) {
+            length = optionLength(saved, i, &option);
+        }
+        if (option.isEmpty() || !replaced.contains(option)) {
+            expanded.append(saved.mid(i, length));
+        }
+        i += length;
+    }
+    return expanded + options;
+}
+
+void SplitCommandLineParser::parse(const QStringList &givenArgs, StreamingPreferences *preferences)
+{
+    QStringList args = givenArgs;
     CommandLineParser parser;
     parser.setupCommonOptions();
     parser.setApplicationDescription(
@@ -833,6 +896,9 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
         "Streams two apps from two hosts at once, each in half of the display, with\n"
         "the stream resolution of its half. Before the streams start, a screen asks\n"
         "which gamepads go to which host. Other options are as for 'stream'.\n"
+        "\n"
+        "A split screen saved in the GUI starts by its name: split \"<name>\". Options\n"
+        "after it win over the saved ones.\n"
         "\n"
         "Either host can be 'local', to play a game installed on this PC in that half.\n"
         "Its app is then the game's name in Steam, its Steam app ID or the path of its\n"
@@ -917,9 +983,16 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     parser.handleUnknownOptions();
     parser.handleHelpAndVersionOptions();
 
+    if (parser.positionalArguments().length() == 2) {
+        args = expandSplitProfile(parser, args);
+        if (!parser.parse(args)) {
+            parser.showError(parser.errorText());
+        }
+    }
+
     auto posArgs = parser.positionalArguments();
     if (posArgs.length() < 5) {
-        parser.showError("Two hosts and two apps are needed");
+        parser.showError("The name of a saved split screen, or two hosts and two apps, are needed. Names with spaces need quotes.");
     }
     for (int i = 0; i < 2; i++) {
         m_Hosts[i] = posArgs.at(1 + i * 2);

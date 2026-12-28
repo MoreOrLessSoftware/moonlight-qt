@@ -4,19 +4,15 @@
 #include "streaming/audio/audiooutput.h"
 #include "streaming/hiddengamepads.h"
 #include "streaming/localgame.h"
+#include "streaming/splitprofiles.h"
 #include "streaming/splitxboxgamepads.h"
 
+#include <QClipboard>
 #include <QDir>
 #include <QGuiApplication>
 #include <QScreen>
-#include <QSettings>
 
 #include <algorithm>
-
-#define SER_LAST_SPLIT "splitscreen/last"
-#define SER_GAME_ARGUMENTS "splitscreen/gamearguments"
-#define SER_RESTART_STEAM "splitscreen/restartsteam"
-#define SER_GAME_SCRIPTS "splitscreen/gamescripts"
 
 // As the split screen aligns stream sizes
 #define STREAM_SIZE_ALIGNMENT 8
@@ -33,14 +29,71 @@ SplitSetup::SplitSetup(QObject* parent)
 {
 }
 
-QVariantMap SplitSetup::loadLastSplit() const
+QVariantList SplitSetup::getProfiles() const
 {
-    return QSettings().value(SER_LAST_SPLIT).toMap();
+    return SplitProfiles::all();
 }
 
-void SplitSetup::saveLastSplit(const QVariantMap& split) const
+QVariantMap SplitSetup::getProfile(const QString& id) const
 {
-    QSettings().setValue(SER_LAST_SPLIT, split);
+    return SplitProfiles::get(id);
+}
+
+QVariantMap SplitSetup::saveProfile(const QVariantMap& profile) const
+{
+    QString id = SplitProfiles::save(profile);
+    SplitProfiles::setLastId(id);
+    return SplitProfiles::get(id);
+}
+
+void SplitSetup::renameProfile(const QString& id, const QString& name) const
+{
+    QVariantMap profile = SplitProfiles::get(id);
+    if (!profile.isEmpty()) {
+        profile["name"] = name;
+        SplitProfiles::save(profile);
+    }
+}
+
+QString SplitSetup::duplicateProfile(const QString& id) const
+{
+    return SplitProfiles::duplicate(id);
+}
+
+void SplitSetup::deleteProfile(const QString& id) const
+{
+    SplitProfiles::remove(id);
+}
+
+QString SplitSetup::cleanName(const QString& name) const
+{
+    return SplitProfiles::cleanName(name);
+}
+
+bool SplitSetup::isNameTaken(const QString& name, const QString& exceptId) const
+{
+    return SplitProfiles::isNameTaken(name, exceptId);
+}
+
+QString SplitSetup::getFreeName(const QString& name, const QString& exceptId) const
+{
+    return SplitProfiles::freeName(name, exceptId);
+}
+
+QString SplitSetup::getLastProfile() const
+{
+    return SplitProfiles::lastId();
+}
+
+void SplitSetup::setLastProfile(const QString& id) const
+{
+    SplitProfiles::setLastId(id);
+}
+
+void SplitSetup::copyProfileCommand(const QString& name) const
+{
+    // Names have no quotes in them (see SplitProfiles::cleanName())
+    QGuiApplication::clipboard()->setText(QString("\"%1\" split \"%2\"").arg(getProgramPath(), name));
 }
 
 bool SplitSetup::canPlayLocally() const
@@ -55,19 +108,14 @@ bool SplitSetup::canPlayLocally() const
 QVariantList SplitSetup::getLocalGames() const
 {
     QVariantList list;
-    const QVariantMap arguments = QSettings().value(SER_GAME_ARGUMENTS).toMap();
-    const QVariantMap restartSteam = QSettings().value(SER_RESTART_STEAM).toMap();
-    const QVariantMap scripts = QSettings().value(SER_GAME_SCRIPTS).toMap();
     const QList<LocalGame> games = LocalGame::all();
     for (const LocalGame& game : games) {
         list.append(QVariantMap {
             { "id", game.id },
             { "name", game.name },
-            { "arguments", arguments.value(game.id).toString() },
             { "takesArguments", game.takesArguments() },
             { "steam", game.isSteamGame() },
-            { "restartSteam", restartSteam.contains(game.id) ? restartSteam.value(game.id).toBool() : game.usesSteamInput() },
-            { "scripts", scripts.value(game.id).toMap() },
+            { "usesSteamInput", game.usesSteamInput() },
         });
     }
     return list;
@@ -76,36 +124,6 @@ QVariantList SplitSetup::getLocalGames() const
 QString SplitSetup::addLocalGame(const QUrl& file) const
 {
     return LocalGame::add(file.toLocalFile()).id;
-}
-
-void SplitSetup::saveGameOptions(const QString& gameId, const QString& arguments, bool restartSteam) const
-{
-    QSettings settings;
-    QVariantMap saved = settings.value(SER_GAME_ARGUMENTS).toMap();
-    if (arguments.isEmpty()) {
-        saved.remove(gameId);
-    }
-    else {
-        saved[gameId] = arguments;
-    }
-    settings.setValue(SER_GAME_ARGUMENTS, saved);
-
-    QVariantMap restart = settings.value(SER_RESTART_STEAM).toMap();
-    restart[gameId] = restartSteam;
-    settings.setValue(SER_RESTART_STEAM, restart);
-}
-
-void SplitSetup::saveGameScripts(const QString& gameId, const QVariantMap& scripts) const
-{
-    QSettings settings;
-    QVariantMap saved = settings.value(SER_GAME_SCRIPTS).toMap();
-    if (scripts.value("before").toString().isEmpty() && scripts.value("after").toString().isEmpty()) {
-        saved.remove(gameId);
-    }
-    else {
-        saved[gameId] = scripts;
-    }
-    settings.setValue(SER_GAME_SCRIPTS, saved);
 }
 
 QString SplitSetup::getFilePath(const QUrl& file) const
@@ -130,15 +148,27 @@ QVariantList SplitSetup::getAudioDevices(const QString& selected) const
     for (const QString& device : devices) {
         list.append(QVariantMap { { "value", device }, { "text", device } });
     }
-    if (!selected.isEmpty() && !devices.contains(selected)) {
-        list.append(QVariantMap { { "value", selected }, { "text", tr("%1 (not connected)").arg(selected) } });
+
+    // The side plays on the default device until these are connected
+    QStringList disconnected = AudioOutput::disconnectedDevices().keys();
+    if (!selected.isEmpty() && !disconnected.contains(selected)) {
+        disconnected.append(selected);
+    }
+    for (const QString& device : std::as_const(disconnected)) {
+        if (devices.contains(device)) {
+            continue;
+        }
+        list.append(QVariantMap { { "value", device }, { "text", tr("%1 (not connected)").arg(device) } });
     }
     return list;
 }
 
 QVariantList SplitSetup::getAudioOutputs(const QString& device, const QString& selected) const
 {
-    const int channels = AudioOutput::deviceChannels(device);
+    int channels = AudioOutput::deviceChannels(device);
+    if (channels == 0 && !device.isEmpty()) {
+        channels = AudioOutput::disconnectedDevices().value(device);
+    }
 
     auto text = [channels](const QString& name) {
         if (name == "left") return channels == 2 ? tr("Left speaker") : tr("Left speakers");

@@ -51,6 +51,7 @@ CORE_SOURCES += \
     streaming/splitxboxgamepads.cpp \
     streaming/localgame.cpp \
     streaming/gamescript.cpp \
+    streaming/splitprofiles.cpp \
     streaming/playnitelibrary.cpp \
     streaming/hiddengamepads.cpp \
     streaming/audio/audio.cpp \
@@ -108,6 +109,7 @@ CORE_HEADERS += \
     streaming/splitxboxgamepads.h \
     streaming/localgame.h \
     streaming/gamescript.h \
+    streaming/splitprofiles.h \
     streaming/playnitelibrary.h \
     streaming/hiddengamepads.h \
     streaming/audio/audiocatchup.h \

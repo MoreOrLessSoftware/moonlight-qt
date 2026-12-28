@@ -115,6 +115,12 @@ ApplicationWindow {
     ToolTip.toolTip.contentWidth: Math.min(tooltipTextLayoutHelper.width, 400)
 
     function goBack() {
+        // A page can stay to ask about unsaved changes, and goes back itself then
+        var page = stackView.currentItem
+        if (page && typeof page.holdBack === "function" && page.holdBack()) {
+            return
+        }
+
         if (clearOnBack) {
             // Pop all items except the first one
             stackView.pop(null)
@@ -286,6 +292,37 @@ ApplicationWindow {
         }
     }
 
+    // Runs a split screen with these arguments in the stream executable while we hide, like a
+    // stream. Returns false if it couldn't start.
+    function startSplitScreen(args)
+    {
+        // Let go of the gamepads for the gamepad chooser, as for a stream
+        SdlGamepadKeyNavigation.disable()
+        if (!StreamHandoff.launchSplit(args, window)) {
+            SdlGamepadKeyNavigation.enable()
+            return false
+        }
+        StreamHandoff.streamFinished.connect(splitScreenFinished)
+
+        // Hiding also stops polling the hosts
+        window.visible = false
+        return true
+    }
+
+    function splitScreenFinished(quitAndExit)
+    {
+        StreamHandoff.streamFinished.disconnect(splitScreenFinished)
+        if (quitAndExit) {
+            Qt.quit()
+            return
+        }
+
+        SdlGamepadKeyNavigation.enable()
+        window.visible = true
+        window.raise()
+        window.requestActivate()
+    }
+
     function navigateTo(url, objectType)
     {
         var existingItem = stackView.find(function(item, index) {
@@ -429,11 +466,12 @@ ApplicationWindow {
                 // Split screens stream in the stream executable, on Windows
                 visible: StreamHandoff.splitAvailable &&
                          !(stackView.currentItem instanceof SettingsView) &&
+                         !(stackView.currentItem instanceof SplitProfilesView) &&
                          !(stackView.currentItem instanceof SplitSetupView)
 
                 iconSource: "qrc:/res/split_screen.svg"
 
-                onClicked: navigateTo("qrc:/gui/SplitSetupView.qml", SplitSetupView)
+                onClicked: navigateTo("qrc:/gui/SplitProfilesView.qml", SplitProfilesView)
 
                 Keys.onDownPressed: {
                     stackView.currentItem.forceActiveFocus(Qt.TabFocus)
