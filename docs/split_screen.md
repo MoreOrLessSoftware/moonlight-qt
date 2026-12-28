@@ -58,6 +58,8 @@ Moonlight.exe split local "Stardew Valley" nr200 "Virtual Display"
 | `--audio-device1 <device>`, `--audio-device2 ...` | The [audio device](#audio) a side plays on, by its name in Windows. The default one otherwise. |
 | `--audio-output1 <speakers>`, `--audio-output2 ...` | The speakers a side plays on: `all` (the default), `left`, `right`, `front-left`, `front-right`, `center`, `side-left`, `side-right`, `rear-left` or `rear-right` |
 | `--local-args <arguments>` | Command line arguments for the game on this PC. Write it with an equals sign if they start with a dash: `--local-args="-windowed"`. `{width}` and `{height}` become the size of its half in pixels. |
+| `--local-before <script>`, `--local-after <script>` | PowerShell scripts (`.ps1`) to run [before and after](#scripts-before-and-after-a-game) the game on this PC |
+| `--local-before-args <arguments>`, `--local-after-args ...` | Their arguments, written with an equals sign if they start with a dash, like `--local-args` |
 | `--restart-steam` | Restarts Steam before the game on this PC (see [Gamepads and the Local Game](#gamepads-and-the-local-game)) |
 | `--skip-gamepad-selector` | Starts without the chooser: the gamepads given, or every gamepad on the first host |
 | `--display-origin <x>,<y>` | The display to use, by its top left corner (the first display otherwise) |
@@ -99,6 +101,18 @@ The game's window loses its frame and is moved to its half. A few games need hel
 - **Run as administrator:** Windows doesn't let Moonlight move the window of a game that runs as administrator.
 
 If the game closes, its half offers **Play again** while the other side streams on. When the split screen ends, the game keeps running, with its window as it was.
+
+### Scripts Before and After a Game
+
+**Script before** and **Script after** each run a PowerShell script (`.ps1`), kept for each game:
+
+- **Before:** the game starts once the script has ended, even if the script failed. A script that never ends keeps the game from starting.
+- **After:** runs once the game has closed. If the split screen ends first, it still runs when the game closes later. It also runs if the game didn't start, so it can undo what the first one did.
+- **A game that's already running** when the split screen starts gets neither.
+
+Arguments are written as in PowerShell, such as `-Mode Split -Mods 'one','two'`. `{width}` and `{height}` work here too.
+
+Scripts run without a window and can't ask for anything, in PowerShell 7 if it's installed and Windows PowerShell otherwise. What they print is in `GameScript-before.log` and `GameScript-after.log`, in the same folder as Moonlight's logs (`%TEMP%`, or Moonlight's own folder if it's portable).
 
 ### Gamepads and the Local Game
 

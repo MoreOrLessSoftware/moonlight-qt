@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gamescript.h"
+
 #include <QElapsedTimer>
 #include <QList>
 #include <QObject>
@@ -40,6 +42,9 @@ struct LocalGame
     // A game by ID, Steam app ID, name (in any case) or executable path. Invalid if there's
     // none.
     static LocalGame find(const QString& game);
+
+    // Whether any program in this folder (as in installDir) is running
+    static bool isRunningFrom(const QString& dir);
 };
 
 // Runs a local game in part of the display: starts it (or takes it over if it's already
@@ -60,8 +65,10 @@ public:
     // open while another of its games runs.
     void setRestartSteam(bool restart) { m_RestartSteam = restart; }
 
-    // Whether the game is waiting for Steam to close
-    bool isRestartingSteam() const { return m_SteamProcess != nullptr; }
+    // Scripts to run before start() starts the game, which waits for that one to end, and once
+    // the game has closed, even if that's after we're gone. Neither runs for a game that's
+    // already running.
+    void setScripts(const GameScript& before, const GameScript& after);
 
     // rect: where its window goes, in pixels
     bool start(const QRect& rect);
@@ -85,8 +92,8 @@ public:
     void release();
 
 signals:
-    // Steam closed, and is starting again with the game
-    void steamRestarted();
+    // What's going on until the game has a window, to show
+    void waiting(const QString& text);
 
     // A window of its is in place (again, if the game made a new one)
     void placed();
@@ -101,8 +108,13 @@ signals:
     void ended(bool started);
 
 private:
+    bool runBefore();
+    bool launchOrCloseSteam();
     bool launch();
     bool closeSteam();
+    bool waitForScript();
+    void runAfter();
+    void end(bool started);
     void tick();
     void adoptWindow(void* window);
     void fit();
@@ -113,6 +125,13 @@ private:
     QStringList m_Arguments;
     QRect m_Rect;
     QTimer m_Timer;
+
+    GameScript m_Before;
+    GameScript m_After;
+    void* m_Script;                 // the script the game waits for, or null
+    bool m_ScriptIsBefore;          // it's this game's m_Before, not the last one's m_After
+    bool m_AfterDue;                // m_After has to run, since we started the game
+    bool m_Launched;
 
     bool m_RestartSteam;
     void* m_SteamProcess;           // the Steam that's closing, or null

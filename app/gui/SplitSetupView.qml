@@ -197,6 +197,18 @@ Flickable {
                 if (panel.gameArguments !== "") {
                     args.push("--local-args=" + panel.gameArguments)
                 }
+                if (panel.gameScripts.before) {
+                    args.push("--local-before", panel.gameScripts.before)
+                    if (panel.gameScripts.beforeArguments) {
+                        args.push("--local-before-args=" + panel.gameScripts.beforeArguments)
+                    }
+                }
+                if (panel.gameScripts.after) {
+                    args.push("--local-after", panel.gameScripts.after)
+                    if (panel.gameScripts.afterArguments) {
+                        args.push("--local-after-args=" + panel.gameScripts.afterArguments)
+                    }
+                }
                 if (panel.restartSteam) {
                     args.push("--restart-steam")
                 }
@@ -522,6 +534,72 @@ Flickable {
         }
     }
 
+    // A PowerShell script to run around a local game, with its arguments
+    component ScriptRow: RowLayout {
+        id: scriptRow
+        property string path: ""
+        property string description: ""
+        property real buttonWidth: 200
+        readonly property string arguments: path !== "" ? scriptArgsField.text.trim() : ""
+
+        function load(scriptPath, scriptArguments)
+        {
+            path = scriptPath || ""
+            scriptArgsField.text = scriptArguments || ""
+        }
+
+        spacing: 10
+        Layout.fillWidth: true
+
+        Button {
+            id: scriptButton
+            Layout.maximumWidth: scriptRow.buttonWidth
+            // A single & would underline the next letter instead
+            text: scriptRow.path !== "" ? scriptRow.path.replace(/^.*[\\/]/, "").replace(/&/g, "&&") : qsTr("None")
+            onClicked: {
+                fileDialogLoader.scriptRow = scriptRow
+                fileDialogLoader.item.openForScript()
+            }
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+
+            ToolTip.delay: 1000
+            ToolTip.timeout: 10000
+            ToolTip.visible: hovered
+            ToolTip.text: scriptRow.path !== "" ? scriptRow.path + "\n" + scriptRow.description : scriptRow.description
+        }
+        TextField {
+            id: scriptArgsField
+            visible: scriptRow.path !== ""
+            Layout.fillWidth: true
+            placeholderText: qsTr("Arguments")
+
+            // As for the game's arguments
+            Keys.onPressed: function(event) {
+                event.accepted = SdlGamepadKeyNavigation.isSendingKey() &&
+                        (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+                if (event.accepted) {
+                    splitPage.moveToColumn(event.key === Qt.Key_Right)
+                }
+            }
+
+            ToolTip.delay: 1000
+            ToolTip.timeout: 10000
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("The script's arguments, as typed in PowerShell. {width} and {height} become the size of the game's half in pixels.")
+        }
+        Button {
+            visible: scriptRow.path !== ""
+            text: qsTr("Remove")
+            onClicked: {
+                scriptButton.forceActiveFocus()
+                scriptRow.load("", "")
+            }
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+        }
+    }
+
     // Keeps the control with the focus in view
     Connections {
         target: splitPage.Window
@@ -583,6 +661,7 @@ Flickable {
     Loader {
         id: fileDialogLoader
         property var panel: null
+        property var scriptRow: null
         source: SplitSetup.canPlayLocally() ? "qrc:/gui/GameFileDialog.qml" : ""
     }
 
@@ -591,6 +670,9 @@ Flickable {
         ignoreUnknownSignals: true
         function onChosen(file) {
             fileDialogLoader.panel.addGame(file)
+        }
+        function onScriptChosen(file) {
+            fileDialogLoader.scriptRow.path = SplitSetup.getFilePath(file)
         }
     }
 
@@ -690,6 +772,12 @@ Flickable {
         }
         readonly property string gameArguments: game !== null && game.takesArguments ? gameArgsField.text.trim() : ""
         readonly property bool restartSteam: local && restartSteamCheckBox.visible && restartSteamCheckBox.checked
+        readonly property var gameScripts: ({
+            before: beforeScriptRow.path,
+            beforeArguments: beforeScriptRow.arguments,
+            after: afterScriptRow.path,
+            afterArguments: afterScriptRow.arguments
+        })
         property alias restartSteamChecked: restartSteamCheckBox.checked
         // A program goes by its path, and the others by name
         readonly property string gameCommandName: game === null ? "" : (/\.exe$/i.test(gameId) ? gameId : game.name)
@@ -845,6 +933,7 @@ Flickable {
         // what games has
         property string keptArguments: ""
         property bool keptRestartSteam: false
+        property string keptScripts: ""
         property bool gamesOutdated: false
 
         function saveGameOptions()
@@ -853,6 +942,11 @@ Flickable {
                 SplitSetup.saveGameOptions(gameId, gameArguments, restartSteamChecked)
                 keptArguments = gameArguments
                 keptRestartSteam = restartSteamChecked
+                gamesOutdated = true
+            }
+            if (game !== null && JSON.stringify(gameScripts) !== keptScripts) {
+                SplitSetup.saveGameScripts(gameId, gameScripts)
+                keptScripts = JSON.stringify(gameScripts)
                 gamesOutdated = true
             }
         }
@@ -885,8 +979,12 @@ Flickable {
             gameId = index >= 0 ? games[index].id : ""
             gameArgsField.text = index >= 0 ? games[index].arguments : ""
             restartSteamCheckBox.checked = index >= 0 && games[index].restartSteam
+            var scripts = index >= 0 ? games[index].scripts : {}
+            beforeScriptRow.load(scripts.before, scripts.beforeArguments)
+            afterScriptRow.load(scripts.after, scripts.afterArguments)
             keptArguments = gameArguments
             keptRestartSteam = restartSteamChecked
+            keptScripts = JSON.stringify(gameScripts)
             gameComboBox.currentIndex = index
             gameComboBox.recalculateWidth()
         }
@@ -1387,6 +1485,29 @@ Flickable {
                 ToolTip.timeout: 5000
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Command line arguments for the game, kept for each game. {width} and {height} become the size of its half in pixels. The ones set in Steam are used too.")
+            }
+            Label {
+                visible: beforeScriptRow.visible
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Script before")
+            }
+            ScriptRow {
+                id: beforeScriptRow
+                visible: panel.local && panel.game !== null && fileDialogLoader.status === Loader.Ready
+                buttonWidth: panel.width * 0.35
+                description: qsTr("A PowerShell script to run before the game, kept for each game. The game starts once it has ended.")
+            }
+
+            Label {
+                visible: afterScriptRow.visible
+                Layout.preferredWidth: panel.labelWidth
+                text: qsTr("Script after")
+            }
+            ScriptRow {
+                id: afterScriptRow
+                visible: panel.local && panel.game !== null && fileDialogLoader.status === Loader.Ready
+                buttonWidth: panel.width * 0.35
+                description: qsTr("A PowerShell script to run once the game has closed, kept for each game. It also runs if the split screen ended before the game.")
             }
             CheckBox {
                 id: restartSteamCheckBox

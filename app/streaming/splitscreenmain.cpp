@@ -97,6 +97,8 @@ SplitScreenController::SplitScreenController(StreamingPreferences* preferences, 
             m_Streams[side].hostName = tr("This PC");
             m_Streams[side].localGame = LocalGame::find(m_Streams[side].appName);
             m_Streams[side].localArguments = parser.getLocalArguments();
+            m_Streams[side].beforeScript = parser.getBeforeScript();
+            m_Streams[side].afterScript = parser.getAfterScript();
             m_Streams[side].restartSteam = parser.restartSteam();
             if (m_Streams[side].localGame.isValid()) {
                 m_Streams[side].appName = m_Streams[side].localGame.name;
@@ -557,8 +559,9 @@ void SplitScreenController::startLocalGame(int side)
     delete stream.gameWindow;
     stream.gameWindow = new LocalGameWindow(stream.localGame, stream.localArguments, this);
     stream.gameWindow->setRestartSteam(stream.restartSteam);
-    connect(stream.gameWindow, &LocalGameWindow::steamRestarted, this, [this, side] {
-        m_Streams[side].backdrop->showWaiting(tr("Starting %1...").arg(m_Streams[side].appName));
+    stream.gameWindow->setScripts(stream.beforeScript, stream.afterScript);
+    connect(stream.gameWindow, &LocalGameWindow::waiting, this, [this, side](const QString& text) {
+        m_Streams[side].backdrop->showWaiting(text);
     });
     connect(stream.gameWindow, &LocalGameWindow::placed, this, [this, side] {
         Stream& stream = m_Streams[side];
@@ -588,9 +591,6 @@ void SplitScreenController::startLocalGame(int side)
     if (!stream.gameWindow->start(stream.half)) {
         onLocalGameEnded(side, false);
         return;
-    }
-    if (stream.gameWindow->isRestartingSteam()) {
-        stream.backdrop->showWaiting(tr("Restarting Steam..."));
     }
 
     m_CoverTicks = 0;

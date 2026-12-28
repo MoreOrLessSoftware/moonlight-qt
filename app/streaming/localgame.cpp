@@ -206,10 +206,19 @@ LocalGame LocalGame::find(const QString& game)
     return LocalGame();
 }
 
+#ifdef Q_OS_WIN32
+// The last script that ran after a game, while it may still be running. The next one waits.
+static HANDLE s_AfterScript;
+#endif
+
 LocalGameWindow::LocalGameWindow(const LocalGame& game, const QStringList& arguments, QObject* parent)
     : QObject(parent),
       m_Game(game),
       m_Arguments(arguments),
+      m_Script(nullptr),
+      m_ScriptIsBefore(false),
+      m_AfterDue(false),
+      m_Launched(false),
       m_RestartSteam(false),
       m_SteamProcess(nullptr),
       m_Window(nullptr),
@@ -232,16 +241,67 @@ bool LocalGameWindow::start(const QRect& rect)
     if (isRunning()) {
         qInfo() << m_Game.name << "is already running";
     }
-    else if (!(m_RestartSteam && m_Game.isSteamGame() && closeSteam()) && !launch()) {
-        return false;
+    else {
+#ifdef Q_OS_WIN32
+        if (s_AfterScript != nullptr) {
+            m_Script = s_AfterScript;
+            s_AfterScript = nullptr;
+            m_ScriptIsBefore = false;
+            emit waiting(tr("Waiting for the last script..."));
+        }
+#endif
+        if (m_Script == nullptr && !runBefore() && !launchOrCloseSteam()) {
+            runAfter();
+            return false;
+        }
     }
 
     m_Timer.start();
     return true;
 }
 
+void LocalGameWindow::setScripts(const GameScript& before, const GameScript& after)
+{
+    m_Before = before;
+    m_After = after;
+}
+
+// False if there's nothing to wait for
+bool LocalGameWindow::runBefore()
+{
+    m_AfterDue = m_After.isSet();
+    if (!m_Before.isSet()) {
+        return false;
+    }
+    m_Script = m_Before.withSize(m_Rect.size()).start("before");
+    m_ScriptIsBefore = true;
+    if (m_Script == nullptr) {
+        return false;
+    }
+    emit waiting(tr("Running %1...").arg(QFileInfo(m_Before.path).fileName()));
+    return true;
+}
+
+bool LocalGameWindow::launchOrCloseSteam()
+{
+    if (m_RestartSteam && m_Game.isSteamGame() && closeSteam()) {
+        emit waiting(tr("Restarting Steam..."));
+        return true;
+    }
+    return launch();
+}
+
+void LocalGameWindow::end(bool started)
+{
+    m_Timer.stop();
+    runAfter();
+    emit ended(started);
+}
+
 bool LocalGameWindow::launch()
 {
+    emit waiting(tr("Starting %1...").arg(m_Game.name));
+
     // Through Steam rather than its executable, for the launch options set there (which is how
     // mod loaders are started)
     QString program = m_Game.id;
@@ -267,6 +327,7 @@ bool LocalGameWindow::launch()
         qWarning() << "Unable to start" << m_Game.name;
         return false;
     }
+    m_Launched = true;
     m_WindowlessTime.start();
     return true;
 }
@@ -387,7 +448,7 @@ void* LocalGameWindow::findWindow() const
     return search.best;
 }
 
-bool LocalGameWindow::isRunning() const
+bool LocalGame::isRunningFrom(const QString& dir)
 {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) {
@@ -397,14 +458,72 @@ bool LocalGameWindow::isRunning() const
     PROCESSENTRY32W entry = {};
     entry.dwSize = sizeof(entry);
     for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry)) {
-        running = runsFrom(entry.th32ProcessID, m_Game.installDir);
+        running = runsFrom(entry.th32ProcessID, dir);
     }
     CloseHandle(snapshot);
     return running;
 }
 
+bool LocalGameWindow::isRunning() const
+{
+    return LocalGame::isRunningFrom(m_Game.installDir);
+}
+
+// Whether the game still has to wait for a script, moving on once it has ended
+bool LocalGameWindow::waitForScript()
+{
+    if (m_Script == nullptr) {
+        return false;
+    }
+    if (WaitForSingleObject(m_Script, 0) != WAIT_OBJECT_0) {
+        return true;
+    }
+
+    DWORD exitCode = 0;
+    GetExitCodeProcess(m_Script, &exitCode);
+    CloseHandle(m_Script);
+    m_Script = nullptr;
+
+    // Programs a script runs leave their exit codes behind, so one that isn't 0 doesn't have to
+    // mean that it failed
+    if (m_ScriptIsBefore) {
+        qInfo() << "The script before the game ended with" << (int)exitCode;
+    }
+    else if (runBefore()) {
+        return true;
+    }
+    if (!launchOrCloseSteam()) {
+        end(false);
+        return true;
+    }
+    return m_SteamProcess == nullptr;
+}
+
+// Now, or once the game has closed if it's still running
+void LocalGameWindow::runAfter()
+{
+    if (!m_AfterDue) {
+        return;
+    }
+    m_AfterDue = false;
+
+    GameScript script = m_After.withSize(m_Rect.size());
+    const bool starting = m_Launched && !m_EverPlaced;
+    if (m_Script != nullptr || isRunning() || (starting && m_WindowlessTime.elapsed() < START_TIMEOUT_MS)) {
+        script.startAfterGame(m_Game.installDir, m_Script != nullptr ? GetProcessId(m_Script) : 0, starting);
+        return;
+    }
+    if (s_AfterScript != nullptr) {
+        CloseHandle(s_AfterScript);
+    }
+    s_AfterScript = script.start("after");
+}
+
 LocalGameWindow::~LocalGameWindow()
 {
+    if (m_Script != nullptr) {
+        CloseHandle(m_Script);
+    }
     if (m_SteamProcess != nullptr) {
         CloseHandle(m_SteamProcess);
     }
@@ -441,6 +560,10 @@ bool LocalGameWindow::closeSteam()
 
 void LocalGameWindow::tick()
 {
+    if (waitForScript()) {
+        return;
+    }
+
     if (m_SteamProcess != nullptr) {
         bool closed = WaitForSingleObject(m_SteamProcess, 0) == WAIT_OBJECT_0;
         if (!closed && m_SteamCloseTime.elapsed() < STEAM_CLOSE_TIMEOUT_MS) {
@@ -455,11 +578,9 @@ void LocalGameWindow::tick()
         CloseHandle(m_SteamProcess);
         m_SteamProcess = nullptr;
         if (!launch()) {
-            m_Timer.stop();
-            emit ended(false);
+            end(false);
             return;
         }
-        emit steamRestarted();
     }
 
     HWND window = (HWND)m_Window;
@@ -477,8 +598,7 @@ void LocalGameWindow::tick()
             qint64 elapsed = m_WindowlessTime.elapsed();
             if (m_EverPlaced ? (elapsed > WINDOWLESS_TIMEOUT_MS || (elapsed > EXIT_GRACE_MS && !isRunning())) :
                                elapsed > START_TIMEOUT_MS) {
-                m_Timer.stop();
-                emit ended(m_EverPlaced);
+                end(m_EverPlaced);
             }
             return;
         }
@@ -593,6 +713,7 @@ void LocalGameWindow::focus()
 void LocalGameWindow::release()
 {
     m_Timer.stop();
+    runAfter();
     HWND window = (HWND)m_Window;
     m_Window = nullptr;
     if (window == nullptr || !IsWindow(window)) {
@@ -612,6 +733,9 @@ void LocalGameWindow::release()
 
 void* LocalGameWindow::findWindow() const { return nullptr; }
 bool LocalGameWindow::isRunning() const { return false; }
+bool LocalGame::isRunningFrom(const QString&) { return false; }
+bool LocalGameWindow::waitForScript() { return false; }
+void LocalGameWindow::runAfter() {}
 LocalGameWindow::~LocalGameWindow() {}
 bool LocalGameWindow::closeSteam() { return false; }
 void LocalGameWindow::tick() {}

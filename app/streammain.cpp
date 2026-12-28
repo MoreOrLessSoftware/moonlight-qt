@@ -7,6 +7,7 @@
 #include "SDL_compat.h"
 
 #include "appmain.h"
+#include "streaming/gamescript.h"
 #include "streaming/streamprocessmain.h"
 #include "streaming/splitscreenmain.h"
 
@@ -31,5 +32,10 @@ static int runStream(QGuiApplication& app, GlobalCommandLineParser&,
 
 int main(int argc, char *argv[])
 {
+    // Left behind by a split screen, for a local game that plays on
+    if (GameScript::isAfterGameCommand(argc, argv)) {
+        return GameScript::runAfterGame(argc, argv);
+    }
+
     return MoonlightApp::run(argc, argv, "MoonlightStream", runStream);
 }

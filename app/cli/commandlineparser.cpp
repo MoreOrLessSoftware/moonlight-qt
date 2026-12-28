@@ -2,6 +2,8 @@
 #include "streaming/audio/audiooutput.h"
 
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -851,7 +853,8 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
                                                 "video-codec1", "video-codec2", "bitrate1", "bitrate2",
                                                 "audio-output1", "audio-output2",
                                                 "audio-device1", "audio-device2",
-                                                "local-args", "restart-steam" };
+                                                "local-args", "local-before", "local-before-args",
+                                                "local-after", "local-after-args", "restart-steam" };
     parser.addChoiceOption("layout", "the split: vertical (side by side) or horizontal (one above the other)",
                            { "vertical", "horizontal" });
     parser.addValueOption("gamepads1", "the first host's gamepads, as IDs separated with ';'");
@@ -865,6 +868,18 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
     parser.addValueOption(QCommandLineOption("local-args",
                                              "Command line arguments for the game on this PC, when a host is 'local'. "
                                              "{width} and {height} become the size of its half in pixels.",
+                                             "arguments"));
+    parser.addValueOption(QCommandLineOption("local-before",
+                                             "A PowerShell script to run before the game on this PC, which starts once it has ended.",
+                                             "script"));
+    parser.addValueOption(QCommandLineOption("local-before-args",
+                                             "Arguments for the --local-before script, as typed in PowerShell. {width} and {height} work here too.",
+                                             "arguments"));
+    parser.addValueOption(QCommandLineOption("local-after",
+                                             "A PowerShell script to run once the game on this PC has closed, even if the split screen ended before.",
+                                             "script"));
+    parser.addValueOption(QCommandLineOption("local-after-args",
+                                             "Arguments for the --local-after script, as for --local-before-args.",
                                              "arguments"));
     parser.addOption(QCommandLineOption("restart-steam",
                                         "Restart Steam before the game on this PC, so games that use Steam Input don't get the other side's gamepads."));
@@ -915,6 +930,19 @@ void SplitCommandLineParser::parse(const QStringList &args, StreamingPreferences
                                       "The two hosts must be different: a host streams one session at a time");
     }
     m_LocalArguments = QProcess::splitCommand(parser.value("local-args"));
+    m_BeforeScript.arguments = parser.value("local-before-args");
+    m_AfterScript.arguments = parser.value("local-after-args");
+    for (bool before : { true, false }) {
+        QString path = parser.value(before ? "local-before" : "local-after");
+        if (path.isEmpty()) {
+            continue;
+        }
+        // Checked as the game starts, since one that's gone shouldn't keep it from playing
+        if (!path.endsWith(".ps1", Qt::CaseInsensitive)) {
+            parser.showError(QString("Not a PowerShell script (.ps1): %1").arg(path));
+        }
+        (before ? m_BeforeScript : m_AfterScript).path = QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
+    }
     m_RestartSteam = parser.isSet("restart-steam");
 
     if (parser.isSet("layout")) {
@@ -1047,6 +1075,16 @@ bool SplitCommandLineParser::isLocal(int side) const
 bool SplitCommandLineParser::restartSteam() const
 {
     return m_RestartSteam;
+}
+
+GameScript SplitCommandLineParser::getBeforeScript() const
+{
+    return m_BeforeScript;
+}
+
+GameScript SplitCommandLineParser::getAfterScript() const
+{
+    return m_AfterScript;
 }
 
 QStringList SplitCommandLineParser::getLocalArguments() const

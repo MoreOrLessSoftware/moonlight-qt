@@ -1,5 +1,7 @@
 #pragma once
 
+#include "streaming/gamescript.h"
+
 #include "settings/streamingpreferences.h"
 
 #include <QMap>
@@ -139,6 +141,11 @@ public:
     // The local game's own command line arguments (--local-args)
     QStringList getLocalArguments() const;
 
+    // The scripts to run before and after the local game (--local-before, --local-after and
+    // their arguments)
+    GameScript getBeforeScript() const;
+    GameScript getAfterScript() const;
+
     // Whether to restart Steam before the local game (--restart-steam)
     bool restartSteam() const;
 
@@ -181,6 +188,8 @@ private:
     QString m_AudioDevices[2];
     QString m_AudioOutputs[2];
     QStringList m_LocalArguments;
+    GameScript m_BeforeScript;
+    GameScript m_AfterScript;
     bool m_RestartSteam = false;
 };
 

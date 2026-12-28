@@ -96,6 +96,8 @@ private:
         bool local = false;         // a game on this PC, not a stream
         LocalGame localGame;
         QStringList localArguments;
+        GameScript beforeScript;    // around the local game
+        GameScript afterScript;
         bool restartSteam = false;  // before starting the local game
         LocalGameWindow* gameWindow = nullptr;
         GameAudio* gameAudio = nullptr;

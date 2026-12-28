@@ -32,13 +32,21 @@ public:
 
     // The games on this PC, by name: maps with their id, name, arguments (the ones given last
     // time), takesArguments, steam (whether Steam starts it) and restartSteam (whether to
-    // restart Steam first: as last time, or if the game uses Steam Input)
+    // restart Steam first: as last time, or if the game uses Steam Input) and scripts (see
+    // saveGameScripts())
     Q_INVOKABLE QVariantList getLocalGames() const;
 
     // Adds a program to them, returning its id, or an empty string if it isn't one
     Q_INVOKABLE QString addLocalGame(const QUrl& file) const;
 
     Q_INVOKABLE void saveGameOptions(const QString& gameId, const QString& arguments, bool restartSteam) const;
+
+    // The PowerShell scripts to run around a game: a map with before, beforeArguments, after and
+    // afterArguments
+    Q_INVOKABLE void saveGameScripts(const QString& gameId, const QVariantMap& scripts) const;
+
+    // A chosen file's path, as Windows shows it
+    Q_INVOKABLE QString getFilePath(const QUrl& file) const;
 
     // Whether the other side's gamepads can be hidden from a game on this PC
     Q_INVOKABLE bool canHideGamepads() const;
