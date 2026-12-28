@@ -2,6 +2,7 @@
 
 #include <QSettings>
 #include <QThreadPool>
+#include <QUrl>
 
 #define SER_LASTPCUUID "lastpcuuid"
 
@@ -139,6 +140,18 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
             }
         }
         return role == DirectLaunchAppRole ? QVariant(QString()) : QVariant(false);
+    case WebConsoleUrlRole: {
+        // Sunshine and the hosts based on it have it one port above the one for HTTP.
+        // GeForce Experience has none.
+        if (computer->state != NvComputer::CS_ONLINE || computer->isNvidiaServerSoftware || computer->activeAddress.isNull()) {
+            return QString();
+        }
+        QUrl url;
+        url.setScheme("https");
+        url.setHost(computer->activeAddress.address());
+        url.setPort(computer->activeAddress.port() + 1);
+        return url.toString();
+    }
     default:
         return QVariant();
     }
@@ -171,6 +184,7 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[RunningAppRole] = "runningApp";
     names[DirectLaunchAppRole] = "directLaunchApp";
     names[DirectLaunchRunningRole] = "directLaunchRunning";
+    names[WebConsoleUrlRole] = "webConsoleUrl";
 
     return names;
 }

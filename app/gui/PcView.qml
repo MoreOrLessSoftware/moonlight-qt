@@ -363,6 +363,11 @@ ListView {
                     visible: model.online && model.paired
                 }
                 NavigableMenuItem {
+                    text: qsTr("Open Web Console")
+                    onTriggered: Qt.openUrlExternally(model.webConsoleUrl)
+                    visible: model.webConsoleUrl !== "" && SystemProperties.hasBrowser
+                }
+                NavigableMenuItem {
                     text: qsTr("Wake PC")
                     onTriggered: computerModel.wakeComputer(index)
                     visible: !model.online && model.wakeable

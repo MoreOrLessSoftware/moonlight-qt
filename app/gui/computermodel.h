@@ -20,7 +20,8 @@ class ComputerModel : public QAbstractListModel
         InfoRole,
         RunningAppRole,
         DirectLaunchAppRole,
-        DirectLaunchRunningRole
+        DirectLaunchRunningRole,
+        WebConsoleUrlRole
     };
 
 public:
