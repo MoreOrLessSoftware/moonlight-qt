@@ -16,6 +16,9 @@ import GamepadSettingsModel 1.0
 
 Item {
     id: settingsPage
+
+    // Added above a dropdown's title where it's right below another dropdown
+    readonly property int stackedGap: 10
     objectName: qsTr("Settings")
 
     signal languageChanged()
@@ -276,12 +279,12 @@ Item {
             settingsFlickable.contentY = 0
         }
 
-        // A darker strip with a divider under it sets the tabs apart from the
-        // settings. The tabs that aren't selected are dimmed, and the selected
+        // A divider under the tabs sets them apart from the settings, on the
+        // window's own background. The tabs that aren't selected are dimmed, and the selected
         // one is bold in the accent color.
         Material.foreground: "#9e9e9e"
         background: Rectangle {
-            color: "#242424"
+            color: Material.background
 
             Rectangle {
                 anchors {
@@ -353,10 +356,9 @@ Item {
                 width: parent.width / 2
                 spacing: 15
 
-                GroupBox {
+                SettingsGroupBox {
                     id: basicSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Video Settings") + "</font>"
                     font.pointSize: 12
 
@@ -1946,6 +1948,8 @@ Item {
                             // How PyroWave shows frames that aren't all here when they're due
                             Column {
                                 spacing: 5
+                                // Only where the window is too narrow for the two side by side
+                                topPadding: y > 0 ? settingsPage.stackedGap : 0
                                 visible: StreamingPreferences.videoCodecConfig === StreamingPreferences.VCC_FORCE_PYROWAVE
 
                                 Label {
@@ -2005,6 +2009,7 @@ Item {
                             width: parent.width
                             id: windowModeTitle
                             text: qsTr("Display mode")
+                            topPadding: settingsPage.stackedGap
                             font.pointSize: 12
                             wrapMode: Text.Wrap
                             visible: SystemProperties.hasDesktopEnvironment
@@ -2194,11 +2199,10 @@ Item {
                 width: parent.width / 2
                 spacing: 15
 
-                GroupBox {
+                SettingsGroupBox {
 
                     id: framePacingGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     // Says when Frame pacing is off in Video Settings, where these settings don't apply
                     title: "<font color=\"skyblue\">" + (framePacingCheck.checked ? qsTr("Frame Pacing") : qsTr("Frame Pacing (not enabled)")) + "</font>"
                     font.pointSize: 12
@@ -2275,6 +2279,7 @@ Item {
                         // the two don't fit side by side
                         Flow {
                             id: pacingFlow
+                            topPadding: settingsPage.stackedGap
                             spacing: 5
                             width: parent.width
 
@@ -2337,6 +2342,8 @@ Item {
 
                             Column {
                                 spacing: 5
+                                // Only where the window is too narrow for the two side by side
+                                topPadding: y > settingsPage.stackedGap ? settingsPage.stackedGap : 0
 
                                 Label {
                                     enabled: framePacingCheck.checked
@@ -2388,10 +2395,9 @@ Item {
                     }
                 }
 
-                GroupBox {
+                SettingsGroupBox {
                     id: perfStatsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Performance Stats") + "</font>"
                     font.pointSize: 12
 
@@ -2481,6 +2487,8 @@ Item {
 
                             Column {
                                 spacing: 5
+                                // Only where the window is too narrow for the two side by side
+                                topPadding: y > 0 ? settingsPage.stackedGap : 0
 
                                 Label {
                                     text: qsTr("Text color")
@@ -2546,10 +2554,9 @@ Item {
                     }
                 }
 
-                GroupBox {
+                SettingsGroupBox {
                     id: advancedSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Advanced Settings") + "</font>"
                     font.pointSize: 12
 
@@ -2681,6 +2688,7 @@ Item {
                             width: parent.width
                             id: rendererTitle
                             text: qsTr("Renderer")
+                            topPadding: settingsPage.stackedGap
                             font.pointSize: 12
                             wrapMode: Text.Wrap
                             visible: SystemProperties.isDarwin
@@ -2736,10 +2744,12 @@ Item {
                         Row {
                             spacing: 6
                             width: parent.width
+                            topPadding: settingsPage.stackedGap
 
                             Label {
                                 id: fecTitle
                                 anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenterOffset: settingsPage.stackedGap / 2
                                 // A custom percentage is a link that opens fecDialog, to enter one
                                 // the slider can't reach
                                 text: StreamingPreferences.fecPercentage > 0 ?
@@ -2781,6 +2791,7 @@ Item {
                             Image {
                                 id: fecHelp
                                 anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenterOffset: settingsPage.stackedGap / 2
                                 source: "qrc:/res/baseline-help_outline-24px.svg"
                                 sourceSize {
                                     width: 18
@@ -2993,10 +3004,12 @@ Item {
                         Row {
                             spacing: 6
                             width: parent.width
+                            topPadding: settingsPage.stackedGap
 
                             Label {
                                 id: sendRateTitle
                                 anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenterOffset: settingsPage.stackedGap / 2
                                 // A custom rate is a link that opens sendRateDialog, to enter a rate
                                 // the slider can't reach
                                 text: StreamingPreferences.videoSendRateMbps > 0 ?
@@ -3038,6 +3051,7 @@ Item {
                             Image {
                                 id: sendRateHelp
                                 anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenterOffset: settingsPage.stackedGap / 2
                                 source: "qrc:/res/baseline-help_outline-24px.svg"
                                 sourceSize {
                                     width: 18
@@ -3279,11 +3293,10 @@ Item {
                 width: parent.width / 2
                 spacing: 15
 
-                GroupBox {
+                SettingsGroupBox {
 
                     id: audioSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Audio Settings") + "</font>"
                     font.pointSize: 12
 
@@ -3407,10 +3420,9 @@ Item {
                 width: parent.width / 2
                 spacing: 15
 
-                GroupBox {
+                SettingsGroupBox {
                     id: inputSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Input Settings") + "</font>"
                     font.pointSize: 12
 
@@ -3550,10 +3562,9 @@ Item {
                     }
                 }
 
-                GroupBox {
+                SettingsGroupBox {
                     id: overlayMenuSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("In-Stream Menu") + "</font>"
                     font.pointSize: 12
 
@@ -3617,6 +3628,7 @@ Item {
                         Label {
                             width: parent.width
                             text: qsTr("For")
+                            topPadding: settingsPage.stackedGap
                             font.pointSize: 12
                             wrapMode: Text.Wrap
                             enabled: overlayMenuTriggerComboBox.currentIndex >= 0 &&
@@ -3705,10 +3717,9 @@ Item {
                 width: parent.width / 2
                 spacing: 15
 
-                GroupBox {
+                SettingsGroupBox {
                     id: gamepadSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Gamepad Settings") + "</font>"
                     font.pointSize: 12
 
@@ -3793,10 +3804,9 @@ Item {
 
                 // Settings kept for each gamepad (by its serial where it has one), for the
                 // gamepad picked here. Gyro is the only kind so far.
-                GroupBox {
+                SettingsGroupBox {
                     id: perGamepadSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Per-Gamepad Settings") + "</font>"
                     font.pointSize: 12
 
@@ -4085,10 +4095,9 @@ Item {
                 width: parent.width / 2
                 spacing: 15
 
-                GroupBox {
+                SettingsGroupBox {
                     id: hostSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("Host Settings") + "</font>"
                     font.pointSize: 12
 
@@ -4130,10 +4139,9 @@ Item {
                     }
                 }
 
-                GroupBox {
+                SettingsGroupBox {
                     id: uiSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("UI Settings") + "</font>"
                     font.pointSize: 12
 
@@ -4323,6 +4331,7 @@ Item {
                             width: parent.width
                             id: uiDisplayModeTitle
                             text: qsTr("GUI display mode")
+                            topPadding: settingsPage.stackedGap
                             font.pointSize: 12
                             wrapMode: Text.Wrap
                             visible: SystemProperties.hasDesktopEnvironment
@@ -4455,10 +4464,9 @@ Item {
                 width: parent.width / 2
                 spacing: 15
 
-                GroupBox {
+                SettingsGroupBox {
                     id: appSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("App Settings") + "</font>"
                     font.pointSize: 12
 
@@ -4532,10 +4540,9 @@ Item {
                     }
                 }
 
-                GroupBox {
+                SettingsGroupBox {
                     id: updateSettingsGroupBox
                     width: (parent.width - (parent.leftPadding + parent.rightPadding))
-                    padding: 12
                     title: "<font color=\"skyblue\">" + qsTr("App Updates") + "</font>"
                     font.pointSize: 12
                     visible: AutoUpdateChecker.supported

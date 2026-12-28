@@ -1354,7 +1354,7 @@ Flickable {
             }
 
             // The stream settings, which the second side can take from the first
-            GroupBox {
+            SettingsGroupBox {
                 id: streamGroup
                 visible: !panel.local
                 Layout.columnSpan: 2
