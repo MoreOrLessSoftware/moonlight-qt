@@ -465,10 +465,7 @@ ApplicationWindow {
 
                 // Split screens stream in the stream executable, on Windows
                 visible: StreamHandoff.splitAvailable &&
-                         !(stackView.currentItem instanceof AppView) &&
-                         !(stackView.currentItem instanceof SettingsView) &&
-                         !(stackView.currentItem instanceof SplitProfilesView) &&
-                         !(stackView.currentItem instanceof SplitSetupView)
+                         stackView.currentItem instanceof PcView
 
                 iconSource: "qrc:/res/split_screen.svg"
 

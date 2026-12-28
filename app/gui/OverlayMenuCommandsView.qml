@@ -58,21 +58,34 @@ Item {
     }
 
     ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 20
+        // As wide as the split screen profiles, and only as tall as the commands need, so the button
+        // comes right below them until they fill the page
+        anchors.top: parent.top
+        anchors.topMargin: 20
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width - 40, 900)
+        height: Math.min(implicitHeight, parent.height - 40)
         spacing: 10
 
-        Label {
+        // On the same background as the groups of settings
+        SettingsGroupBox {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            font.pointSize: 12
-            text: qsTr("Custom commands run along the bottom of the in-stream menu. Each one presses keys on the host, like a shortcut or a few in a row.")
+
+            contentItem: Label {
+                wrapMode: Text.Wrap
+                font.pointSize: 12
+                text: qsTr("Custom commands appear in the overlay menu and can send keypresses to the host and/or client.")
+            }
         }
 
         ListView {
             id: commandList
+            readonly property int rowHeight: 64
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: count > 0 ? count * (rowHeight + spacing) - spacing : 0
+            visible: count > 0
             clip: true
             spacing: 4
             model: commandModel
@@ -81,7 +94,7 @@ Item {
 
             delegate: ItemDelegate {
                 width: commandList.width
-                height: 64
+                height: commandList.rowHeight
 
                 onClicked: commandEditor.openFor(index)
 
@@ -156,6 +169,7 @@ Item {
         Label {
             Layout.fillWidth: true
             visible: commandList.count === 0
+            horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             font.pointSize: 12
             opacity: 0.7
@@ -163,7 +177,9 @@ Item {
         }
 
         Button {
+            Layout.alignment: Qt.AlignHCenter
             text: qsTr("Add Command")
+            font.pointSize: 12
             onClicked: commandEditor.openFor(-1)
         }
     }
