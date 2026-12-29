@@ -28,7 +28,7 @@ An in-stream menu, drawn over the stream without interrupting it.
 
 Save the Video Settings (resolution, frame rate, codec, bitrate, display mode, V-Sync, frame pacing, HDR and 4:4:4) as named presets, then switch between them from the settings page or the toolbar, or launch an app with a preset from its context menu. Presets can be renamed, reordered and deleted, and `--preset <name>` selects one from the command line.
 
-[![Settings](./screenshots/v1.0.4/settings.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.0.4/settings.webp)
+[![Settings](./screenshots/v1.9.0/settings.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.9.0/settings.webp)
 
 ### Frame Pacing
 
@@ -73,13 +73,50 @@ The **Late frames** setting, beside the video codec when PyroWave is chosen (and
 
 [![Stats](./screenshots/v1.0.0/stats.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.0.0/stats.webp)
 
-### Split-Screen Streaming
+### Split Screen
 
-Stream from two hosts at once on one display, side by side or one above the other, with each player's gamepad going to their own host. Each side streams at the resolution of its half of the display, so it suits hosts with a virtual display that follows the client's mode. A full-screen chooser lets each player push their gamepad to a side and confirm, and both hosts start together. Each side can have its own resolution, frame rate, codec and bitrate, and its own audio device, speakers and volume. One side can also be a game installed on this PC, from Steam, Playnite or anywhere else, instead of a stream. Windows only, started from the split-screen button in the top bar, a PC's or an app's menu, or the command line with `Moonlight.exe split <host1> <app1> <host2> <app2>`. See [Split-Screen Streaming](docs/split_screen.md).
+Two players share one display, side by side or one above the other, each with their own gamepad, picture and sound. Windows only. There are two ways to use it:
+
+#### Two Streams
+
+Stream from two hosts at once, one on each side. Each player's gamepad goes to their own host, and this PC only has to decode the video.
+
+- Each side streams at the resolution of its half of the display, so it suits hosts with a virtual display that follows the client's mode.
+- Each side can have its own resolution, frame rate, codec and bitrate.
+- With MoreOrLessSoftware Sunshine's Steam or Playnite plugin, each host can start its own game.
+
+#### A Stream and a Game on This PC
+
+Stream from one host on one side, and play a game installed on this PC on the other, so two players need only one other PC.
+
+- Pick a game from Steam or Playnite, or add any other program. Its window is moved to its half of the display.
+- The streaming player's gamepads are hidden from the local game with [HidHide](https://github.com/nefarius/HidHide/releases), which is installed separately.
+- The game can have its own launch arguments, and PowerShell scripts to run before it starts and after it closes, such as to switch it to windowed mode and back.
 
 [![A split screen with a game on this PC on the left and a stream on the right](./screenshots/v1.8.0/split_screen_ingame.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_ingame.webp)
 
-[![Split screen setup page](./screenshots/v1.8.0/split_screen_setup.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_setup.webp)
+#### In Both
+
+- A full-screen chooser lets each player push their gamepad to a side and confirm, then both sides start together.
+- Each side can have its own audio device, speakers and volume.
+- The split can be moved during the stream, to give one side up to 70% of the display.
+- Split screens can be saved as profiles, to start, edit or duplicate from a list.
+
+Start one from the split-screen button in the top bar of the PC list, from an app's menu, or from the command line:
+
+```
+MoonlightStream.exe split "<profile name>"
+MoonlightStream.exe split <host1> <app1> <host2> <app2>
+MoonlightStream.exe split <host> <app> local <game>
+```
+
+See [Split-Screen Streaming](docs/split_screen.md) for setup, all the options and the limitations.
+
+[![Split screen setup page, with a stream on the left and a game on this PC on the right](./screenshots/v1.9.0/split_screen_setup.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.9.0/split_screen_setup.webp)
+
+### PC List
+
+The PCs are shown as a list, each with its address, its codecs and a button to open, pair or wake it. The host software and its version are shown for MoreOrLessSoftware Sunshine, Rubylight and GeForce Experience. **Open Web Console** in a PC's menu opens the web console of Sunshine and hosts based on it.
 
 ### Input
 
@@ -95,7 +132,7 @@ Settings for each gamepad, on the Input tab. Gamepads are remembered by their se
 - Swap A/B and X/Y (a Nintendo-style layout) for each gamepad.
 - Forget a gamepad's settings, or open **Saved Gamepads…** to forget any gamepad with saved settings, connected or not.
 
-[![Input Settings](./screenshots/v1.1.0/input_settings.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.1.0/input_settings.webp)
+[![Input Settings](./screenshots/v1.9.0/settings_input.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.9.0/settings_input.webp)
 
 ### Gyro Filtering
 

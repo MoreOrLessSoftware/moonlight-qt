@@ -1,15 +1,27 @@
 # Split-Screen Streaming
 
-Stream from two hosts at once on one display, each in half of the screen, with each player's gamepad going to their own host. One half can also be [a game installed on this PC](#a-game-on-this-pc) instead of a stream. Windows only. Start one from Moonlight's split-screen page or from the command line.
+Two players share one display, each with half of the screen and their own gamepad. Windows only. There are two kinds:
+
+- **Two streams:** each side streams from its own host, and each player's gamepad goes to their host.
+- **A stream and a game on this PC:** one side streams from a host, and the other plays a game installed here. See [A Game on This PC](#a-game-on-this-pc) for what's different about that side.
+
+Everything else here applies to both kinds unless it says otherwise. Start one from Moonlight's split-screen page or from the command line.
 
 [![A split screen with a game on this PC on the left and a stream on the right](../screenshots/v1.8.0/split_screen_ingame.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_ingame.webp)
 
 ## Requirements
 
 - `MoonlightStream.exe` next to `Moonlight.exe`, as in every Windows install. The split screen runs in it, whichever of the two you start it from.
-- Two different hosts, both paired with this client, or one host and a game on this PC. One host can't stream two sessions to the same client, so the same host twice is refused.
-- A host that makes its display match the resolution the client asks for, such as a virtual display that follows the client's mode. Each side asks for the size of its half (see [Layout](#layout)), so a host that streams its normal display would be scaled down to fit.
-- For a game on this PC: [HidHide](https://github.com/nefarius/HidHide/releases), to keep the other side's gamepads out of the game, and Microsoft GameInput for Xbox controllers. The setup page warns when either is missing.
+- For each stream, a host that makes its display match the resolution the client asks for, such as a virtual display that follows the client's mode. Each side asks for the size of its half (see [Layout](#layout)), so a host that streams its normal display would be scaled down to fit.
+
+For two streams:
+
+- Two different hosts, both paired with this client. One host can't stream two sessions to the same client, so the same host twice is refused.
+
+For a stream and a game on this PC:
+
+- One host, paired with this client.
+- [HidHide](https://github.com/nefarius/HidHide/releases), to keep the other side's gamepads out of the game, and Microsoft GameInput for Xbox controllers. The setup page warns when either is missing.
 
 ## Starting from Moonlight
 
@@ -19,7 +31,7 @@ The split-screen button in the top bar of the PC list opens the list of your sav
 
 The page has a name at the top, filled in from the two sides if you leave it empty, and a column for each side:
 
-[![Split screen setup page](../screenshots/v1.8.0/split_screen_setup.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.8.0/split_screen_setup.webp)
+[![Split screen setup page, with a stream on the left and a game on this PC on the right](../screenshots/v1.9.0/split_screen_setup.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.9.0/split_screen_setup.webp)
 
 - **Host:** the paired hosts that are online, and **This PC** for [a game installed here](#a-game-on-this-pc). What the other side has isn't listed.
 - **App:** what to stream from that host. A host comes up with the app running there, if there is one, which is marked "(running)". If another app is running, starting asks whether to quit it.
@@ -40,15 +52,15 @@ With a gamepad, left and right on the D-pad move between the two sides, and **St
 ## Starting a Split Screen from the Command Line
 
 ```
-Moonlight.exe split "<name>" [options]
+MoonlightStream.exe split "<name>" [options]
 ```
 
-This starts a split screen saved in Moonlight, by its name in upper or lower case. Options after the name win over what's saved, for this time only: `Moonlight.exe split "Couch co-op" --stats-overlay minimal`. `--bitrate`, `--fps` and `--video-codec` then apply to both sides.
+This starts a split screen saved in Moonlight, by its name in upper or lower case. Options after the name win over what's saved, for this time only: `MoonlightStream.exe split "Couch co-op" --stats-overlay minimal`. `--bitrate`, `--fps` and `--video-codec` then apply to both sides.
 
 Without a saved one:
 
 ```
-Moonlight.exe split <host1> <app1> <host2> <app2> [options]
+MoonlightStream.exe split <host1> <app1> <host2> <app2> [options]
 ```
 
 The first host goes on the left (or the top), the second on the right (or the bottom). Hosts and apps are given as for `stream`: a host's name, UUID or IP address, and an app's name.
@@ -56,7 +68,7 @@ The first host goes on the left (or the top), the second on the right (or the bo
 Either host can be `local`, for a game on this PC. Its app is then the game's name in Steam, its Steam app ID or the path of its executable. For example, a local game on the left and a stream on the right:
 
 ```
-Moonlight.exe split local "Stardew Valley" nr200 "Virtual Display"
+MoonlightStream.exe split local "Stardew Valley" nr200 "Virtual Display"
 ```
 
 | Option | |
@@ -83,13 +95,13 @@ Every other `stream` option applies to both streams, unless a side has its own a
 For example, two hosts on a 1 Gbps client network:
 
 ```
-Moonlight.exe split nr200 "Virtual Display" ryzen "Virtual Display" --bitrate 200000 --fps-auto --video-send-rate 600 --video-fec 10
+MoonlightStream.exe split nr200 "Virtual Display" ryzen "Virtual Display" --bitrate 200000 --fps-auto --video-send-rate 600 --video-fec 10
 ```
 
 To start a different game on each host with Sunshine's Playnite plugin:
 
 ```
-Moonlight.exe split nr200 "Virtual Display" ryzen "Virtual Display" --launch-arg1 playnite.game=Tinykin --launch-arg2 playnite.game=Hades
+MoonlightStream.exe split nr200 "Virtual Display" ryzen "Virtual Display" --launch-arg1 playnite.game=Tinykin --launch-arg2 playnite.game=Hades
 ```
 
 ## A Game on This PC
@@ -140,12 +152,12 @@ A game on this PC would normally see every gamepad that's connected, including t
 
 Before the streams start, a full-screen chooser shows a card for each connected gamepad. Each player:
 
-1. Pushes their gamepad left or right (up or down for a horizontal split), with the D-pad or the left stick, to move its card to their host. A card in the middle doesn't play.
+1. Pushes their gamepad left or right (up or down for a horizontal split), with the D-pad or the left stick, to move its card to their side. A card in the middle doesn't play.
 2. Presses **Start** or **A** to confirm. The card turns green and stays put; **B** takes it back.
 
 Pressing any button lights up that gamepad's card and gives it a short rumble, so each player can tell which card is theirs. Cards keep their row, so they don't move about when another one changes side.
 
-Both hosts start together once every connected gamepad has a side and is confirmed. **X** on any gamepad, **Enter** or the green **Start** button above the instructions starts them straight away, for when a connected gamepad isn't playing. **Back** (View / Select), **Esc** or the **Quit** button in the top right corner leaves without streaming.
+Both sides start together once every connected gamepad has a side and is confirmed. **X** on any gamepad, **Enter** or the green **Start** button above the instructions starts them straight away, for when a connected gamepad isn't playing. **Back** (View / Select), **Esc** or the **Quit** button in the top right corner leaves without streaming.
 
 The chooser remembers each gamepad's side for next time, so they're already where they were when it opens.
 
