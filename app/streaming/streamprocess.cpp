@@ -26,6 +26,11 @@ static QString siblingExecutable(const QString& baseName)
 #endif
 }
 
+QString executablePath()
+{
+    return siblingExecutable("MoonlightStream");
+}
+
 static qint64 startDetached(const QString& program, const QStringList& args)
 {
     // The working directory is ours, which is where portable.dat is looked for

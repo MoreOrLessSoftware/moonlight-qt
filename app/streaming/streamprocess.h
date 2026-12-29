@@ -11,6 +11,9 @@ class NvApp;
 // Running the stream in its own process: the GUI starts it, hides and waits for it to end.
 namespace StreamProcess
 {
+    // The stream executable's path, next to us, whether or not it's there
+    QString executablePath();
+
     // Whether the GUI should hand streams off: on Windows, when the stream executable is next
     // to us, unless MOONLIGHT_STREAM_PROCESS=1 or 0 says otherwise.
     bool isHandoffEnabled();

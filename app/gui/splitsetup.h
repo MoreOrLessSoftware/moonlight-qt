@@ -71,6 +71,6 @@ public:
     // AudioOutput::names()) and text. The selected one is always among them.
     Q_INVOKABLE QVariantList getAudioOutputs(const QString& device, const QString& selected) const;
 
-    // This executable, which takes the split command, as a native path
+    // The stream executable, which runs split screens, as a native path
     Q_INVOKABLE QString getProgramPath() const;
 };

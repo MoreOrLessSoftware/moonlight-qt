@@ -6,6 +6,7 @@
 #include "streaming/localgame.h"
 #include "streaming/splitprofiles.h"
 #include "streaming/splitxboxgamepads.h"
+#include "streaming/streamprocess.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -202,7 +203,7 @@ QVariantList SplitSetup::getAudioOutputs(const QString& device, const QString& s
 
 QString SplitSetup::getProgramPath() const
 {
-    return QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+    return QDir::toNativeSeparators(StreamProcess::executablePath());
 }
 
 QSize SplitSetup::getHalfSize(int x, int y, bool horizontal) const
