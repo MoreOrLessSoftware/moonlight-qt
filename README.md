@@ -116,7 +116,7 @@ See [Split-Screen Streaming](docs/split_screen.md) for setup, all the options an
 
 ### PC List
 
-The PCs are shown as a list, each with its address, its codecs and a button to open, pair or wake it. The host software and its version are shown for MoreOrLessSoftware Sunshine, Rubylight and GeForce Experience. **Open Web Console** in a PC's menu opens the web console of Sunshine and hosts based on it.
+The PCs are shown as a list, each with its address, its codecs and a button to open, pair or wake it. The host software and its version are shown for MoreOrLessSoftware Sunshine and Rubylight. **Open Web Console** in a PC's menu opens the web console of Sunshine and hosts based on it.
 
 ### Input
 
