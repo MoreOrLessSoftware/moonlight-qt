@@ -186,7 +186,8 @@ public:
              bool requestSessionTrace,
              QString& sessionTraceId,
              const QString& launchArgs,
-             QStringList& launchArgsPlugins);
+             QStringList& launchArgsPlugins,
+             int fpsLimitX1000);
 
     QVector<NvApp>
     getAppList();

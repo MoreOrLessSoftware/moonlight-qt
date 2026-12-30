@@ -494,6 +494,10 @@ void StreamCommandLineParser::addOptions(CommandLineParser& parser) const
     parser.addToggleOption("vsync", "V-Sync");
     parser.addValueOption("fps", "FPS, or an exact rate such as 99.98 to ask the host for");
     parser.addToggleOption("fps-auto", "the display's exact refresh rate, asked of the host and allowing for its clock (as the FPS too without --fps, or a whole fraction of it near --fps)");
+    parser.addValueOption(QCommandLineOption("fps-limit",
+                                             "Frame rate limit to ask a MoreOrLessSoftware Sunshine host for: match (the stream's), "
+                                             "vrr (3 under the stream's FPS), or an FPS such as 78 or 78.5.",
+                                             "limit"));
     parser.addValueOption("bitrate", "bitrate in Kbps");
     parser.addValueOption("video-send-rate", "the rate in Mbps the host sends video at (0 for the host's own)");
     parser.addValueOption("video-fec", "the percentage of video error correction (-1 for the host's own)");
@@ -616,6 +620,25 @@ void StreamCommandLineParser::applyOptions(CommandLineParser& parser, StreamingP
     }
     else if (fpsAuto == 0) {
         preferences->autoExactFps = false;
+    }
+
+    // Resolve --fps-limit option
+    if (parser.isSet("fps-limit")) {
+        QString value = parser.value("fps-limit");
+        if (value.compare("match", Qt::CaseInsensitive) == 0) {
+            preferences->fpsLimitMode = StreamingPreferences::FLM_MATCH_STREAM;
+        }
+        else if (value.compare("vrr", Qt::CaseInsensitive) == 0) {
+            preferences->fpsLimitMode = StreamingPreferences::FLM_VRR;
+        }
+        else {
+            int limitX1000 = StreamingPreferences::parseFpsLimitX1000(value);
+            if (limitX1000 <= 0) {
+                parser.showError(QString("Invalid fps-limit value: %1 (use match, vrr, or 1 - 1000 FPS)").arg(value));
+            }
+            preferences->fpsLimitMode = StreamingPreferences::FLM_CUSTOM;
+            preferences->customFpsLimitX1000 = limitX1000;
+        }
     }
 
     // Resolve --packet-size option

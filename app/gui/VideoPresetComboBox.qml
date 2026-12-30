@@ -95,6 +95,7 @@ AutoResizingComboBox {
 
         function onDisplayModeChanged() { updateSelection("") }
         function onBitrateChanged() { updateSelection("") }
+        function onFpsLimitChanged() { updateSelection("") }
         function onEnableVsyncChanged() { updateSelection("") }
         function onFramePacingChanged() { updateSelection("") }
         function onVideoCodecConfigChanged() { updateSelection("") }
@@ -154,5 +155,5 @@ AutoResizingComboBox {
     ToolTip.text: currentIndex > 0 ?
                       selectedPresetName()
                     :
-                      qsTr("Saved groups of video settings. Choosing one applies its resolution, frame rate, codec, bitrate, display mode, V-Sync, frame pacing, HDR, and YUV 4:4:4 settings.")
+                      qsTr("Saved groups of video settings. Choosing one applies its resolution, frame rate, codec, bitrate, FPS limit, display mode, V-Sync, frame pacing, HDR, and YUV 4:4:4 settings.")
 }

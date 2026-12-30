@@ -209,7 +209,8 @@ NvHTTP::startApp(QString verb,
                  bool requestSessionTrace,
                  QString& sessionTraceId,
                  const QString& launchArgs,
-                 QStringList& launchArgsPlugins)
+                 QStringList& launchArgsPlugins,
+                 int fpsLimitX1000)
 {
     int riKeyId;
 
@@ -244,6 +245,9 @@ NvHTTP::startApp(QString verb,
                                         "&clientRefreshRateX100="+QString::number(streamConfig->clientRefreshRateX100))+
                                    (isGfe || streamConfig->clientRefreshRateUhz <= 0 ? QString() :
                                         "&clientRefreshRateUhz="+QString::number(streamConfig->clientRefreshRateUhz))+
+                                   // The frame rate limit for the host's games, for this fork's
+                                   (isGfe || fpsLimitX1000 <= 0 ? QString() :
+                                        "&fpsLimitX1000="+QString::number(fpsLimitX1000))+
                                    // Hosts that trace sessions answer with the trace's ID; others ignore it
                                    (requestSessionTrace ? "&sessionTrace=1" : "")+
                                    // Arguments for the host's plugins

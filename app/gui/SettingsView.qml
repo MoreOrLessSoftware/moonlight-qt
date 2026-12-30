@@ -258,6 +258,7 @@ Item {
         windowModeComboBox.reinitialize()
 
         slider.value = StreamingPreferences.bitrateKbps
+        fpsLimitComboBox.syncFromPreferences()
 
         vsyncCheck.checked = Qt.binding(function() { return StreamingPreferences.enableVsync })
         framePacingCheck.checked = Qt.binding(function() { return StreamingPreferences.enableVsync && StreamingPreferences.framePacing })
@@ -1833,6 +1834,246 @@ Item {
                                     StreamingPreferences.bitrateKbps = defaultBitrate
                                     StreamingPreferences.autoAdjustBitrate = true
                                     slider.value = defaultBitrate
+                                }
+                            }
+                        }
+
+                        Row {
+                            spacing: 6
+                            width: parent.width
+
+                            Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("FPS limit")
+                                font.pointSize: 12
+                            }
+
+                            // Hover shows the help, and a click (or a tap) keeps it open until clicked again
+                            Image {
+                                id: fpsLimitHelp
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: "qrc:/res/baseline-help_outline-24px.svg"
+                                sourceSize {
+                                    width: 18
+                                    height: 18
+                                }
+                                opacity: fpsLimitHelpArea.containsMouse || pinned ? 1.0 : 0.6
+
+                                property bool pinned: false
+
+                                function updateTip() {
+                                    if (fpsLimitHelpArea.containsMouse || pinned) {
+                                        fpsLimitHelpTip.open()
+                                    }
+                                    else {
+                                        fpsLimitHelpTip.close()
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: fpsLimitHelpArea
+                                    // Within the icon, so a click on it doesn't count as outside the tip's parent and close it first
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onContainsMouseChanged: parent.updateTip()
+                                    onClicked: {
+                                        parent.pinned = !parent.pinned
+                                        parent.updateTip()
+                                    }
+                                }
+
+                                ToolTip {
+                                    id: fpsLimitHelpTip
+                                    width: Math.min(implicitWidth, 450)
+                                    // Just above the icon, centered on it; the window's edges push it back in
+                                    x: (fpsLimitHelp.width - width) / 2
+                                    y: -height - 6
+                                    // Closed by a click elsewhere, it isn't kept open any more
+                                    onClosed: fpsLimitHelp.pinned = false
+                                    text: qsTr("The frame rate the host limits games to. VRR is 3 FPS under the stream's frame rate, which avoids extra latency when games run right at it.") + "\n\n" +
+                                          qsTr("Only works on supported hosts, like MoreOrLessSoftware Sunshine with its RTSS Frame Limit plugin turned on. Other hosts ignore it.")
+                                }
+                            }
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 10
+
+                            AutoResizingComboBox {
+                                id: fpsLimitComboBox
+                                maximumWidth: parent.width / 2
+                                textRole: "text"
+                                model: ListModel {
+                                    id: fpsLimitListModel
+                                    ListElement {
+                                        text: qsTr("Match stream")
+                                        val: StreamingPreferences.FLM_MATCH_STREAM
+                                    }
+                                    ListElement {
+                                        text: qsTr("VRR")
+                                        val: StreamingPreferences.FLM_VRR
+                                    }
+                                    ListElement {
+                                        text: qsTr("Custom")
+                                        val: StreamingPreferences.FLM_CUSTOM
+                                    }
+                                }
+
+                                function syncFromPreferences() {
+                                    currentIndex = 0
+                                    for (var i = 0; i < fpsLimitListModel.count; i++) {
+                                        if (fpsLimitListModel.get(i).val === StreamingPreferences.fpsLimitMode) {
+                                            currentIndex = i
+                                            break
+                                        }
+                                    }
+                                }
+
+                                Component.onCompleted: {
+                                    syncFromPreferences()
+                                    recalculateWidth()
+                                    languageChanged.connect(recalculateWidth)
+                                }
+
+                                // ::onActivated must be used, as it only listens for when the index is changed by a human
+                                onActivated: {
+                                    var mode = fpsLimitListModel.get(currentIndex).val
+                                    // Starts at the stream's frame rate, until one is entered
+                                    if (mode === StreamingPreferences.FLM_CUSTOM && StreamingPreferences.customFpsLimitX1000 <= 0) {
+                                        StreamingPreferences.customFpsLimitX1000 = StreamingPreferences.fps * 1000
+                                    }
+                                    StreamingPreferences.fpsLimitMode = mode
+                                }
+                            }
+
+                            // What is asked for. A custom limit is a link that opens fpsLimitDialog.
+                            Label {
+                                id: fpsLimitValue
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                readonly property bool custom: StreamingPreferences.fpsLimitMode === StreamingPreferences.FLM_CUSTOM
+                                readonly property string rate: {
+                                    // Read here, so the text follows them
+                                    var fps = StreamingPreferences.fps
+                                    var customLimit = StreamingPreferences.customFpsLimitX1000
+
+                                    if (StreamingPreferences.fpsLimitMode === StreamingPreferences.FLM_MATCH_STREAM) {
+                                        // The host limits games to the exact rate it's asked for
+                                        return "" + (exactFrameRateCheck.active ? Number(exactFrameRateCheck.exactRate.toFixed(2)) : fps)
+                                    }
+                                    return StreamingPreferences.formatFpsX1000(StreamingPreferences.requestedFpsLimitX1000())
+                                }
+
+                                text: custom ? "<a href=\"#\">" + qsTr("%1 FPS").arg(rate) + "</a>" : qsTr("%1 FPS").arg(rate)
+                                textFormat: Text.StyledText
+                                font.pointSize: 12
+
+                                onLinkActivated: fpsLimitDialog.open()
+
+                                // Focusable, so keyboard and gamepad navigation can reach the link.
+                                // The gamepad's A button sends Space in UI nav mode.
+                                activeFocusOnTab: custom
+                                Keys.enabled: custom
+                                Keys.onSpacePressed: fpsLimitDialog.openFromKeys()
+                                Keys.onReturnPressed: fpsLimitDialog.openFromKeys()
+                                Keys.onEnterPressed: fpsLimitDialog.openFromKeys()
+
+                                // Highlights the text while the label has the focus
+                                Rectangle {
+                                    z: -1
+                                    x: -4
+                                    y: -2
+                                    width: parent.contentWidth + 8
+                                    height: parent.contentHeight + 4
+                                    radius: 3
+                                    color: Material.accent
+                                    opacity: 0.25
+                                    visible: parent.activeFocus
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.NoButton
+                                    cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                }
+                            }
+                        }
+
+                        NavigableDialog {
+                            id: fpsLimitDialog
+                            standardButtons: Dialog.Ok | Dialog.Cancel
+                            title: qsTr("FPS limit")
+
+                            // Set when the keyboard or gamepad opened the dialog, to give the
+                            // focus back to the link when it closes
+                            property bool restoreFocus: false
+
+                            function openFromKeys() {
+                                restoreFocus = true
+                                open()
+                            }
+
+                            onClosed: {
+                                if (restoreFocus) {
+                                    restoreFocus = false
+                                    // After NavigableDialog has given the focus to the stackView
+                                    Qt.callLater(function() { fpsLimitValue.forceActiveFocus(Qt.TabFocus) })
+                                }
+                            }
+
+                            // In thousandths, or 0 if what was entered isn't a valid limit
+                            function enteredX1000() {
+                                return StreamingPreferences.parseFpsLimitX1000(fpsLimitField.text)
+                            }
+
+                            function updateOkButton() {
+                                // standardButton() was added in Qt 5.10, so we must check for it first
+                                if (fpsLimitDialog.standardButton) {
+                                    fpsLimitDialog.standardButton(Dialog.Ok).enabled = enteredX1000() > 0
+                                }
+                            }
+
+                            function acceptIfValid() {
+                                if (enteredX1000() > 0) {
+                                    accept()
+                                }
+                            }
+
+                            onOpened: {
+                                fpsLimitField.text = StreamingPreferences.formatFpsX1000(StreamingPreferences.requestedFpsLimitX1000())
+
+                                // Force keyboard focus on the textbox so keyboard navigation works
+                                fpsLimitField.forceActiveFocus()
+                                fpsLimitField.selectAll()
+                                updateOkButton()
+                            }
+
+                            onAccepted: {
+                                var limit = enteredX1000()
+                                if (limit > 0) {
+                                    StreamingPreferences.customFpsLimitX1000 = limit
+                                }
+                            }
+
+                            ColumnLayout {
+                                Label {
+                                    text: qsTr("Enter an FPS limit, such as 78 or 78.5:")
+                                    font.bold: true
+                                }
+
+                                TextField {
+                                    id: fpsLimitField
+                                    Layout.minimumWidth: 200
+                                    Layout.maximumWidth: 200
+                                    focus: true
+                                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+
+                                    onTextChanged: fpsLimitDialog.updateOkButton()
+
+                                    Keys.onReturnPressed: fpsLimitDialog.acceptIfValid()
+                                    Keys.onEnterPressed: fpsLimitDialog.acceptIfValid()
                                 }
                             }
                         }

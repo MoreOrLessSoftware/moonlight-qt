@@ -26,9 +26,19 @@ An in-stream menu, drawn over the stream without interrupting it.
 
 ### Video Presets
 
-Save the Video Settings (resolution, frame rate, codec, bitrate, display mode, V-Sync, frame pacing, HDR and 4:4:4) as named presets, then switch between them from the settings page or the toolbar, or launch an app with a preset from its context menu. Presets can be renamed, reordered and deleted, and `--preset <name>` selects one from the command line.
+Save the Video Settings (resolution, frame rate, codec, bitrate, FPS limit, display mode, V-Sync, frame pacing, HDR and 4:4:4) as named presets, then switch between them from the settings page or the toolbar, or launch an app with a preset from its context menu. Presets can be renamed, reordered and deleted, and `--preset <name>` selects one from the command line.
 
 [![Settings](./screenshots/v1.9.0/settings.webp)](https://raw.githubusercontent.com/MoreOrLessSoftware/moonlight-qt/mlsoft-custom2/screenshots/v1.9.0/settings.webp)
+
+### FPS Limit
+
+The **FPS limit** setting, below the bitrate, picks the frame rate the host limits games to while streaming:
+
+- **Match stream** (the default) sends no limit of its own, so the host uses the stream's frame rate.
+- **VRR** is 3 FPS under the stream's frame rate, such as 97 for a 100 FPS stream, which avoids the extra latency games can get running right at it.
+- **Custom** is any rate from 1 to 1000 FPS, with up to three decimals.
+
+It only works on supported hosts, like [MoreOrLessSoftware Sunshine](https://github.com/MoreOrLessSoftware/Sunshine) with its RTSS Frame Limit plugin turned on. From the command line, use `--fps-limit match`, `--fps-limit vrr` or a rate such as `--fps-limit 78.5`.
 
 ### Frame Pacing
 

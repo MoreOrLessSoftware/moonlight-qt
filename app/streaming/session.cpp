@@ -1917,7 +1917,8 @@ bool Session::startConnectionAsync()
                       isSessionTracingRequested() && !m_Computer->isNvidiaServerSoftware,
                       m_SessionTraceId,
                       m_LaunchArgs,
-                      launchArgsPlugins);
+                      launchArgsPlugins,
+                      m_Preferences->requestedFpsLimitX1000());
     } catch (const GfeHttpResponseException& e) {
         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
         return false;

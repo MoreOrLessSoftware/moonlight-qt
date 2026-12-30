@@ -19,6 +19,8 @@
 #define SER_HEIGHT "height"
 #define SER_FPS "fps"
 #define SER_BITRATE "bitrate"
+#define SER_FPSLIMITMODE "fpslimitmode"
+#define SER_CUSTOMFPSLIMIT "customfpslimitx1000"
 #define SER_AUTOADJUSTBITRATE "autoadjustbitrate"
 #define SER_FULLSCREEN "fullscreen"
 #define SER_VSYNC "vsync"
@@ -43,6 +45,31 @@
 #define SER_FECPERCENT "fecpercent"
 #define SER_EXACTFRAMERATE "exactframerate"
 #define SER_VIDEOSENDRATE "videosendrate"
+
+// How far under the stream's frame rate the VRR limit is, and the limits Sunshine takes
+#define VRR_FPS_LIMIT_MARGIN 3
+#define MIN_FPS_LIMIT_X1000 1000
+#define MAX_FPS_LIMIT_X1000 1000000
+
+static StreamingPreferences::FpsLimitMode fpsLimitModeFromSetting(const QVariant& value)
+{
+    int mode = value.toInt();
+    return mode >= StreamingPreferences::FLM_MATCH_STREAM && mode <= StreamingPreferences::FLM_CUSTOM ?
+                static_cast<StreamingPreferences::FpsLimitMode>(mode) : StreamingPreferences::FLM_MATCH_STREAM;
+}
+
+static int fpsLimitX1000(StreamingPreferences::FpsLimitMode mode, int customX1000, int fps)
+{
+    switch (mode) {
+    case StreamingPreferences::FLM_VRR:
+        return qMax(fps - VRR_FPS_LIMIT_MARGIN, 1) * 1000;
+    case StreamingPreferences::FLM_CUSTOM:
+        return customX1000 > 0 ? customX1000 : fps * 1000;
+    case StreamingPreferences::FLM_MATCH_STREAM:
+    default:
+        return 0;
+    }
+}
 
 // The video send rates Sunshine takes (its video_send_rate range)
 
@@ -161,6 +188,8 @@ void StreamingPreferences::reload()
     enableYUV444 = settings.value(SER_YUV444, false).toBool();
     bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444,
                                                                 settings.value(SER_VIDEOCFG, VCC_AUTO).toInt())).toInt();
+    fpsLimitMode = fpsLimitModeFromSetting(settings.value(SER_FPSLIMITMODE));
+    customFpsLimitX1000 = settings.value(SER_CUSTOMFPSLIMIT, 0).toInt();
     autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
     enableVsync = settings.value(SER_VSYNC, true).toBool();
     gameOptimizations = settings.value(SER_GAMEOPTS, true).toBool();
@@ -441,6 +470,8 @@ void StreamingPreferences::save()
     settings.setValue(SER_HEIGHT, height);
     settings.setValue(SER_FPS, fps);
     settings.setValue(SER_BITRATE, bitrateKbps);
+    settings.setValue(SER_FPSLIMITMODE, fpsLimitMode);
+    settings.setValue(SER_CUSTOMFPSLIMIT, customFpsLimitX1000);
     settings.setValue(SER_AUTOADJUSTBITRATE, autoAdjustBitrate);
     settings.setValue(SER_VSYNC, enableVsync);
     settings.setValue(SER_GAMEOPTS, gameOptimizations);
@@ -563,6 +594,34 @@ int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool
     return qRound(resolutionFactor * frameRateFactor) * 1000;
 }
 
+int StreamingPreferences::requestedFpsLimitX1000() const
+{
+    return fpsLimitX1000(fpsLimitMode, customFpsLimitX1000, fps);
+}
+
+QString StreamingPreferences::formatFpsX1000(int fpsX1000)
+{
+    QString text = QString::number(fpsX1000 / 1000.0, 'f', 3);
+    while (text.endsWith('0')) {
+        text.chop(1);
+    }
+    if (text.endsWith('.')) {
+        text.chop(1);
+    }
+    return text;
+}
+
+int StreamingPreferences::parseFpsLimitX1000(const QString& text)
+{
+    bool ok;
+    double value = text.trimmed().toDouble(&ok) * 1000;
+    // Also false for NaN
+    if (!ok || !(value >= MIN_FPS_LIMIT_X1000 && value <= MAX_FPS_LIMIT_X1000)) {
+        return 0;
+    }
+    return qRound(value);
+}
+
 namespace {
 
 struct VideoPreset
@@ -572,6 +631,8 @@ struct VideoPreset
     int height;
     int fps;
     int bitrateKbps;
+    StreamingPreferences::FpsLimitMode fpsLimitMode;
+    int customFpsLimitX1000;
     bool autoAdjustBitrate;
     bool enableVsync;
     bool framePacing;
@@ -586,6 +647,9 @@ struct VideoPreset
     {
         return width == other.width && height == other.height && fps == other.fps &&
                bitrateKbps == other.bitrateKbps &&
+               fpsLimitMode == other.fpsLimitMode &&
+               // Only streamed with in the custom mode
+               (fpsLimitMode != StreamingPreferences::FLM_CUSTOM || customFpsLimitX1000 == other.customFpsLimitX1000) &&
                enableVsync == other.enableVsync && framePacing == other.framePacing &&
                videoCodecConfig == other.videoCodecConfig && enableHdr == other.enableHdr &&
                enableYUV444 == other.enableYUV444 && windowMode == other.windowMode;
@@ -611,6 +675,8 @@ QList<VideoPreset> loadVideoPresets()
         preset.height = settings.value(SER_HEIGHT, 720).toInt();
         preset.fps = settings.value(SER_FPS, 60).toInt();
         preset.bitrateKbps = settings.value(SER_BITRATE, 10000).toInt();
+        preset.fpsLimitMode = fpsLimitModeFromSetting(settings.value(SER_FPSLIMITMODE));
+        preset.customFpsLimitX1000 = settings.value(SER_CUSTOMFPSLIMIT, 0).toInt();
         preset.autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
         preset.enableVsync = settings.value(SER_VSYNC, true).toBool();
         preset.framePacing = settings.value(SER_FRAMEPACING, false).toBool();
@@ -642,6 +708,8 @@ void storeVideoPresets(const QList<VideoPreset>& presets)
         settings.setValue(SER_HEIGHT, preset.height);
         settings.setValue(SER_FPS, preset.fps);
         settings.setValue(SER_BITRATE, preset.bitrateKbps);
+        settings.setValue(SER_FPSLIMITMODE, preset.fpsLimitMode);
+        settings.setValue(SER_CUSTOMFPSLIMIT, preset.customFpsLimitX1000);
         settings.setValue(SER_AUTOADJUSTBITRATE, preset.autoAdjustBitrate);
         settings.setValue(SER_VSYNC, preset.enableVsync);
         settings.setValue(SER_FRAMEPACING, preset.framePacing);
@@ -695,6 +763,15 @@ QString StreamingPreferences::suggestedVideoPresetName()
     }
     parts.last() += QString(" @ %1 FPS").arg(fps);
 
+    // The FPS limit, if it isn't just the stream's frame rate
+    int limitX1000 = requestedFpsLimitX1000();
+    if (fpsLimitMode == FLM_VRR) {
+        parts.last() += " VRR";
+    }
+    else if (fpsLimitMode == FLM_CUSTOM && limitX1000 != fps * 1000) {
+        parts.last() += QString(" (%1 FPS)").arg(formatFpsX1000(limitX1000));
+    }
+
     switch (videoCodecConfig) {
     case VCC_FORCE_H264:
         parts.append("H.264");
@@ -738,6 +815,8 @@ QString StreamingPreferences::matchingVideoPreset()
     current.height = height;
     current.fps = fps;
     current.bitrateKbps = bitrateKbps;
+    current.fpsLimitMode = fpsLimitMode;
+    current.customFpsLimitX1000 = customFpsLimitX1000;
     current.enableVsync = enableVsync;
     current.framePacing = framePacing;
     current.videoCodecConfig = videoCodecConfig;
@@ -766,6 +845,8 @@ bool StreamingPreferences::saveVideoPreset(const QString& name)
     preset.height = height;
     preset.fps = fps;
     preset.bitrateKbps = bitrateKbps;
+    preset.fpsLimitMode = fpsLimitMode;
+    preset.customFpsLimitX1000 = customFpsLimitX1000;
     preset.autoAdjustBitrate = autoAdjustBitrate;
     preset.enableVsync = enableVsync;
     preset.framePacing = framePacing;
@@ -803,6 +884,11 @@ bool StreamingPreferences::applyVideoPreset(const QString& name)
     height = preset.height;
     fps = preset.fps;
     bitrateKbps = preset.bitrateKbps;
+    fpsLimitMode = preset.fpsLimitMode;
+    // A preset without a custom limit leaves the last one entered alone
+    if (preset.fpsLimitMode == FLM_CUSTOM) {
+        customFpsLimitX1000 = preset.customFpsLimitX1000;
+    }
     autoAdjustBitrate = preset.autoAdjustBitrate;
     enableVsync = preset.enableVsync;
     framePacing = preset.framePacing;
@@ -815,6 +901,7 @@ bool StreamingPreferences::applyVideoPreset(const QString& name)
     emit displayModeChanged();
     emit autoAdjustBitrateChanged();
     emit bitrateChanged();
+    emit fpsLimitChanged();
     emit enableVsyncChanged();
     emit framePacingChanged();
     emit videoCodecConfigChanged();
@@ -902,10 +989,19 @@ QString StreamingPreferences::videoPresetDetails(const QString& name)
         bitrate += " " + tr("(follows resolution and frame rate)");
     }
 
+    QString fpsLimit = tr("Match stream");
+    if (preset.fpsLimitMode != FLM_MATCH_STREAM) {
+        fpsLimit = tr("%1 FPS").arg(formatFpsX1000(fpsLimitX1000(preset.fpsLimitMode, preset.customFpsLimitX1000, preset.fps)));
+        if (preset.fpsLimitMode == FLM_VRR) {
+            fpsLimit += " " + tr("(VRR)");
+        }
+    }
+
     QStringList lines;
     lines.append(tr("Resolution: %1x%2").arg(preset.width).arg(preset.height));
     lines.append(tr("Frame rate: %1 FPS").arg(preset.fps));
     lines.append(tr("Bitrate: %1").arg(bitrate));
+    lines.append(tr("FPS limit: %1").arg(fpsLimit));
     lines.append(tr("Video codec: %1").arg(codec));
     lines.append(tr("Display mode: %1").arg(displayMode));
     lines.append(tr("V-Sync: %1").arg(onOff(preset.enableVsync)));

@@ -51,6 +51,15 @@ public:
     };
     Q_ENUM(VideoCodecConfig)
 
+    // The frame rate limit to ask the host for
+    enum FpsLimitMode
+    {
+        FLM_MATCH_STREAM, // None, which leaves it to the host
+        FLM_VRR, // A little under the stream's frame rate
+        FLM_CUSTOM
+    };
+    Q_ENUM(FpsLimitMode)
+
     enum VideoDecoderSelection
     {
         VDS_AUTO,
@@ -194,6 +203,8 @@ public:
     Q_PROPERTY(int height MEMBER height NOTIFY displayModeChanged)
     Q_PROPERTY(int fps MEMBER fps NOTIFY displayModeChanged)
     Q_PROPERTY(int bitrateKbps MEMBER bitrateKbps NOTIFY bitrateChanged)
+    Q_PROPERTY(FpsLimitMode fpsLimitMode MEMBER fpsLimitMode NOTIFY fpsLimitChanged)
+    Q_PROPERTY(int customFpsLimitX1000 MEMBER customFpsLimitX1000 NOTIFY fpsLimitChanged)
     Q_PROPERTY(bool autoAdjustBitrate MEMBER autoAdjustBitrate NOTIFY autoAdjustBitrateChanged)
     Q_PROPERTY(bool enableVsync MEMBER enableVsync NOTIFY enableVsyncChanged)
     Q_PROPERTY(bool gameOptimizations MEMBER gameOptimizations NOTIFY gameOptimizationsChanged)
@@ -253,6 +264,14 @@ public:
     // on the keyboard
     Q_INVOKABLE QString overlayMenuHint(const QList<int>& triggers) const;
 
+    // The frame rate limit to ask the host for, in thousandths of a frame per second, or 0 for
+    // none (FLM_MATCH_STREAM)
+    Q_INVOKABLE int requestedFpsLimitX1000() const;
+    // A rate in thousandths as "78" or "78.5", with only the decimals it needs
+    Q_INVOKABLE static QString formatFpsX1000(int fpsX1000);
+    // The rate entered as text in thousandths, or 0 if it isn't one that can be a limit
+    Q_INVOKABLE static int parseFpsLimitX1000(const QString& text);
+
     // Video presets: named snapshots of the settings in the Video Settings section.
     // Unlike the other preferences, these are written to disk immediately.
     Q_INVOKABLE QStringList videoPresetNames();
@@ -278,6 +297,9 @@ public:
     int height;
     int fps;
     int bitrateKbps;
+    FpsLimitMode fpsLimitMode;
+    // The last custom limit entered, kept while another mode is chosen, or 0 if there's none yet
+    int customFpsLimitX1000;
     bool autoAdjustBitrate;
     bool enableVsync;
     bool gameOptimizations;
@@ -358,6 +380,7 @@ public:
 signals:
     void displayModeChanged();
     void bitrateChanged();
+    void fpsLimitChanged();
     void autoAdjustBitrateChanged();
     void enableVsyncChanged();
     void gameOptimizationsChanged();
