@@ -29,7 +29,7 @@ jobs:
       # The deps' FFmpeg with --enable-amf, laid over the stock deps from setup-deps.ps1
       FFMPEG_AMF_URL: https://github.com/${{ github.repository }}/releases/download/deps-ffmpeg-9.0.2-amf/ffmpeg-9.0.2-amf-windows-x64.zip
       # Keep on the same commit as the Linux build below
-      PYROWAVE_COMMIT: 7fe0e2667cd3076b8b2bf04bcb80bc8d691b800b
+      PYROWAVE_COMMIT: 85a8dd5326566d09a20ad4e51b00c4c34494332d
 
     steps:
       - name: Checkout Repository
@@ -65,13 +65,15 @@ jobs:
         shell: msys2 {0}
         run: |
           set -e
-          git clone https://github.com/Themaister/pyrowave deps/pyrowave
+          git clone https://github.com/MoreOrLessSoftware/pyrowave deps/pyrowave
           cd deps/pyrowave
           git checkout "$PYROWAVE_COMMIT"
           ./checkout_granite.sh
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --target pyrowave-shared
           test -f build/libpyrowave-shared-1.dll
+          # Moonlight looks this up at runtime, so an older PyroWave would only lose the setting
+          grep -q pyrowave_device_keep_warm build/libpyrowave-shared-1.dll
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -258,8 +260,8 @@ jobs:
       - name: Checkout PyroWave
         uses: actions/checkout@v5
         with:
-          repository: Themaister/pyrowave
-          ref: 7fe0e2667cd3076b8b2bf04bcb80bc8d691b800b
+          repository: MoreOrLessSoftware/pyrowave
+          ref: 85a8dd5326566d09a20ad4e51b00c4c34494332d
           path: deps/pyrowave
 
       - name: Build PyroWave
@@ -271,6 +273,7 @@ jobs:
           cmake --build build --target pyrowave-shared -j$(nproc)
           PYROWAVE_LIBRARY=$(find $PWD/build -name 'libpyrowave-shared.so.1' -print -quit)
           [ -n "$PYROWAVE_LIBRARY" ] || { echo "libpyrowave-shared.so.1 wasn't built" 1>&2; exit 1; }
+          grep -q pyrowave_device_keep_warm "$PYROWAVE_LIBRARY" || { echo "PyroWave has no pyrowave_device_keep_warm" 1>&2; exit 1; }
           echo "PYROWAVE_LIBRARY=$PYROWAVE_LIBRARY" >> "${GITHUB_ENV}"
 
       - name: Install linuxdeploy
