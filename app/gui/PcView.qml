@@ -215,6 +215,7 @@ ListView {
 
         readonly property bool offline: !model.online && !model.statusUnknown
         readonly property bool unpaired: model.online && !model.paired
+        readonly property color warningColor: "#ffb74d"
         // Opening the PC starts or resumes an app. With another one running, it shows the apps.
         readonly property bool startsApp: model.online && model.paired && model.directLaunchApp !== "" &&
                                           (model.directLaunchRunning || model.runningApp === "")
@@ -266,9 +267,9 @@ ListView {
                     // they stand on. The middle of the label is higher up.
                     y: Math.round(nameColumn.y + nameLabel.y + nameLabel.baselineOffset -
                                   (nameMetrics.xHeight + height) / 2 - parent.y)
-                    color: Material.color(Material.Green)
+                    color: row.unpaired ? row.warningColor : Material.color(Material.Green)
                     Accessible.role: Accessible.Indicator
-                    Accessible.name: qsTr("Online")
+                    Accessible.name: row.unpaired ? qsTr("Online, not paired") : qsTr("Online")
                 }
             }
 
@@ -313,7 +314,7 @@ ListView {
                                                                            : row.startsApp ? qsTr("Starts %1").arg(model.directLaunchApp) : ""
                 textFormat: Text.PlainText
                 font.pointSize: 12
-                color: row.offline || row.unpaired ? "#ffb74d" : Material.foreground
+                color: row.offline || row.unpaired ? row.warningColor : Material.foreground
                 elide: Text.ElideRight
             }
 
